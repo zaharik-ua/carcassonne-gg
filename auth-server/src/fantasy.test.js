@@ -645,8 +645,10 @@ async function scoredLeague(t) {
   await save(api, USERS.admin, CHEAP_FIVE, "Admin Five");
   await save(api, USERS.other, ["s1"], "Just a Draft");
   api.clock.now = LATE;
-  const late = await commit(api, USERS.stranger, ["s1", "s3", "s4", "s5", "s7"], "Late Five");
+  const late = await commit(api, USERS.stranger, ["s1", "s3", "s4", "s5", "s7"], "Late Five", "late_bga");
   assert.equal(late.status, 200);
+  // A team saved before the BGA nickname was asked for: no nickname at all.
+  await exec(db, "UPDATE fantasy_teams SET claimed_bga_nickname = NULL WHERE team_name = 'Admin Five'");
   api.clock.now = new Date("2026-12-02T00:00:00Z");
   const ids = Object.fromEntries((await all(db, "SELECT id, team_name FROM fantasy_teams")).map((row) => [row.team_name, row.id]));
   return { db, api, ids };
@@ -672,13 +674,14 @@ test("the leaderboard ranks locked teams by the points of their players' matches
   assert.equal(result.status, 200);
   assert.equal(result.body.available, true);
   assert.deepEqual(
-    result.body.teams.map((row) => [row.rank, row.team_name, row.points, row.owner, row.entry_type]),
+    result.body.teams.map((row) => [row.rank, row.team_name, row.points, row.owner, row.owner_verified, row.entry_type]),
     [
-      [1, "Jan's Five", 14, "Jan", "main"],
-      [2, "Admin Five", 12, null, "main"],
-      [2, "Meeple Masters", 12, null, "main"],
+      // The linked BGA nickname is verified; a typed one is shown unverified; without either, no owner.
+      [1, "Jan's Five", 14, "Jan", true, "main"],
+      [2, "Admin Five", 12, null, false, "main"],
+      [2, "Meeple Masters", 12, "fan_bga", false, "main"],
       // Only m5 (at the second of its Commit) and m3 count: p4 3 + p7 3.
-      [4, "Late Five", 6, null, "late"],
+      [4, "Late Five", 6, "late_bga", false, "late"],
     ]
   );
   assert.equal(result.body.teams.find((row) => row.team_name === "Late Five").committed_at, LATE.toISOString());

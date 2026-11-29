@@ -857,9 +857,12 @@ export function registerFantasyRoutes(app, {
     });
   }));
 
-  // The owner shown in public: the linked BGA nickname only; without it the page shows "Pending verification".
-  // Account names, emails and user ids never go into public answers.
-  const publicOwner = (team) => text(team.bga_nickname) || null;
+  // The owner shown in public: the linked BGA nickname (owner_verified), else the BGA nickname the owner typed
+  // (not verified yet), else null. Account names, emails and user ids never go into public answers.
+  const publicOwner = (team) => ({
+    owner: text(team.bga_nickname) || text(team.claimed_bga_nickname) || null,
+    owner_verified: Boolean(text(team.bga_nickname)),
+  });
   const committedAt = (team) => (team.entry_type === "late" ? team.locked_at || null : null);
 
   // Public, from the main deadline: locked teams ranked by points. Before it: { available: false }.
@@ -883,7 +886,7 @@ export function registerFantasyRoutes(app, {
       teams: rankTeams(scoring.map((entry) => ({
         team_id: entry.team.id,
         team_name: entry.team.team_name,
-        owner: publicOwner(entry.team),
+        ...publicOwner(entry.team),
         entry_type: entry.team.entry_type,
         committed_at: committedAt(entry.team),
         points: entry.points,
@@ -906,7 +909,7 @@ export function registerFantasyRoutes(app, {
       team: {
         id: entry.team.id,
         team_name: entry.team.team_name,
-        owner: publicOwner(entry.team),
+        ...publicOwner(entry.team),
         entry_type: entry.team.entry_type,
         committed_at: committedAt(entry.team),
         points: entry.points,

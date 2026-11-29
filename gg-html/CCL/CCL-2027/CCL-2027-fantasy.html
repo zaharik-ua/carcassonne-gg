@@ -959,6 +959,18 @@
   .ff-lb-row:hover td { background: #f3f8fd; }
   .ff-lb-row.mine td { background: var(--green-soft); font-weight: 600; }
   .ff-lb-row .chevron { width: 18px; color: var(--muted); }
+  /* Owner not verified yet: a muted (?) after the typed nickname (or alone), explained on hover / tap / focus, shown to the right
+     so the scrolling table wrap doesn't clip it above the first row. */
+  .ff-info.ff-owner-pending { color: var(--muted); font-size: 13px; }
+  .ff-info.ff-owner-pending:hover, .ff-info.ff-owner-pending:focus-visible { color: var(--muted); }
+  .ff-info.ff-owner-pending::after {
+    right: auto;
+    bottom: auto;
+    left: calc(100% + 6px);
+    top: 50%;
+    max-width: 200px;
+    transform: translateY(-50%);
+  }
   .ff-lb-detail-row td { padding: 0; background: #f0f6fb; }
   .ff-lb-detail { display: grid; gap: 6px; padding: 10px 12px 12px 34px; }
   .ff-lb-meta { color: var(--muted); font-size: 12px; }
@@ -2514,7 +2526,7 @@
         chevron,
         el("td", "num", String(row.rank)),
         nameCell,
-        el("td", row.owner ? "" : "ff-tag", row.owner || "Pending verification"),
+        ownerCell(row.owner, row.owner_verified),
         el("td", "num", String(row.points))
       );
       tr.addEventListener("click", () => toggleTeamRow(row.team_id));
@@ -2538,6 +2550,29 @@
     wrap.appendChild(table);
     panel.appendChild(wrap);
     return panel;
+  }
+
+  // Owner column: the linked BGA nickname as it is; a nickname the owner typed (no linked BGA profile yet)
+  // with a muted (?); no nickname at all: only the (?). The tooltip never shows account names or emails.
+  // owner_verified missing (an older server): a shown owner is the linked one.
+  const OWNER_TIP_CLAIMED = "BGA nickname given by the team's owner. It hasn't been verified yet: the account is not linked to this BGA profile.";
+  const OWNER_TIP_NONE = "Owner pending verification: the team's owner hasn't linked a BGA profile yet.";
+  function ownerCell(owner, verified) {
+    if (owner && verified !== false) return el("td", "", owner);
+    const cell = el("td");
+    const tip = owner ? OWNER_TIP_CLAIMED : OWNER_TIP_NONE;
+    const info = el("span", "ff-info ff-owner-pending");
+    info.tabIndex = 0;
+    info.setAttribute("role", "img");
+    info.setAttribute("aria-label", tip);
+    info.dataset.tip = tip;
+    info.appendChild(el("i", "fa-solid fa-circle-question"));
+    // Tapping the icon shows the tip; it must not also expand the row.
+    info.addEventListener("click", (event) => event.stopPropagation());
+    info.addEventListener("keydown", (event) => event.stopPropagation());
+    if (owner) cell.append(owner, " ");
+    cell.appendChild(info);
+    return cell;
   }
 
   const STATUS_LABELS = { eliminated: "Eliminated", qualified: "Qualified to League", playing: "" };

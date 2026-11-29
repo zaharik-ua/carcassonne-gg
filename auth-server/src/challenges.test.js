@@ -1186,6 +1186,59 @@ test("allows only one simultaneous accept for the same pair in different Rivals 
   assert.equal(Number((await get(firstDb, "SELECT COUNT(*) AS count FROM duels"))?.count), 1);
 });
 
+test("requires different opponents within a period that has no linked Rivals tournament", async (t) => {
+  const db = await createChallengeAcceptanceDatabase(t);
+  await exec(
+    db,
+    `
+      INSERT INTO challenge_periods (id, rivals_tournament_id, max_matches_per_player) VALUES
+        ('week-1', NULL, 3),
+        ('week-2', NULL, 3);
+    `
+  );
+
+  await acceptChallengeMatchWithGuards(db, {
+    duelId: "duel-week-1-ab",
+    requestId: "request-week-1-ab",
+    periodId: "week-1",
+    player1Id: "A",
+    player2Id: "B",
+    maxMatchesPerPlayer: 3,
+  });
+
+  await assert.rejects(
+    acceptChallengeMatchWithGuards(db, {
+      duelId: "duel-week-1-ba",
+      requestId: "request-week-1-ba",
+      periodId: "week-1",
+      player1Id: "B",
+      player2Id: "A",
+      maxMatchesPerPlayer: 3,
+    }),
+    (error) => error?.code === "rivals_pair_used"
+  );
+
+  await acceptChallengeMatchWithGuards(db, {
+    duelId: "duel-week-1-ac",
+    requestId: "request-week-1-ac",
+    periodId: "week-1",
+    player1Id: "A",
+    player2Id: "C",
+    maxMatchesPerPlayer: 3,
+  });
+  await acceptChallengeMatchWithGuards(db, {
+    duelId: "duel-week-2-ab",
+    requestId: "request-week-2-ab",
+    periodId: "week-2",
+    player1Id: "A",
+    player2Id: "B",
+    maxMatchesPerPlayer: 3,
+  });
+
+  const duelIds = (await all(db, "SELECT id FROM duels ORDER BY id")).map((row) => row.id);
+  assert.deepEqual(duelIds, ["duel-week-1-ab", "duel-week-1-ac", "duel-week-2-ab"]);
+});
+
 test("adds the pending-request limit to a legacy period table idempotently", async (t) => {
   const db = await createDatabase(t);
   await ensureChallengePeriodConfigurationSchema(db);

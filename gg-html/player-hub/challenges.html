@@ -8713,7 +8713,11 @@
       else if (currentPlayerAtMatchLimit) inviteBtn.title = "You have reached this period's match limit.";
       else if (opponentAtMatchLimit) inviteBtn.title = "This player has reached the match limit.";
       else if (isSameAssociation) inviteBtn.title = "Players from the same association cannot play each other.";
-      else if (hasRivalsMatch) inviteBtn.title = "You already played this opponent in the linked Rivals tournament.";
+      else if (hasRivalsMatch) {
+        inviteBtn.title = String(period?.rivals_tournament_id || "").trim()
+          ? "You already played this opponent in the linked Rivals tournament."
+          : "You already have a match with this opponent in this period.";
+      }
       else if (hasPendingRequest) inviteBtn.title = "A pending request already exists with this player.";
       else if (reasons.includes("current_player_unavailable")) inviteBtn.title = "Your status is Not playing this week.";
       else inviteBtn.title = "Challenge requests are not available right now.";
@@ -8742,7 +8746,10 @@
         if (hasRivalsMatch) {
           showChallengeInfoDialog(
             "Invite unavailable",
-            "You already have a Challenge match with this player in the linked Rivals tournament."
+            String(period?.rivals_tournament_id || "").trim()
+              ? "You already have a Challenge match with this player in the linked Rivals tournament."
+              : "You already have a Challenge match with this player in this period. "
+                + "Each match in a period must be against a different opponent."
           );
           return;
         }

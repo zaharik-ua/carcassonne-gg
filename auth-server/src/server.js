@@ -10354,6 +10354,15 @@ function createChallengeTprTargetReachedError(progress, subject = "You") {
   return error;
 }
 
+function getChallengePairBlockedMessage(period, subject = "These players") {
+  const scope = normalizeNullableText(period?.rivals_tournament_id)
+    ? "in the linked Rivals tournament"
+    : "in this Challenge period";
+  return subject === "You"
+    ? `You already have a Challenge match with this opponent ${scope}`
+    : `${subject} already have a Challenge match ${scope}`;
+}
+
 async function loadChallengeBlockingRivalsDuel(period, player1Id, player2Id, options = {}) {
   return loadChallengeBlockingRivalsPairDuel(db, {
     periodId: period?.id,
@@ -11322,7 +11331,7 @@ app.post("/challenge-periods/:id/requests", requireAuthenticated, async (req, re
         throw createChallengeTprTargetReachedError(opponentTournamentProgress, "Opponent");
       }
       if (blockingPairDuel) {
-        const error = new Error("You already have a Challenge match with this opponent in the linked Rivals tournament");
+        const error = new Error(getChallengePairBlockedMessage(lockedPeriod, "You"));
         error.httpStatus = 409;
         throw error;
       }
@@ -11993,7 +12002,7 @@ app.patch("/challenge-periods/:id/matches/:duelId", requireAdmin, async (req, re
       if (blockingPairDuel) {
         return res.status(409).json({
           ok: false,
-          message: "These players already have a Challenge match in the linked Rivals tournament",
+          message: getChallengePairBlockedMessage(period),
         });
       }
     }
@@ -13020,7 +13029,7 @@ app.patch("/challenge-periods/:id/requests/:requestId/accept", requireAuthentica
         );
       }
       if (blockingPairDuel) {
-        const error = new Error("These players already have a Challenge match in the linked Rivals tournament");
+        const error = new Error(getChallengePairBlockedMessage(lockedPeriod));
         error.httpStatus = 409;
         throw error;
       }
