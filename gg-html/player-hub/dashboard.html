@@ -950,6 +950,12 @@
     color: #b42318;
   }
 
+  /* The match time set for after the deadline (Deadline passed). */
+  .dash-om-meta.is-scheduled {
+    font-weight: 600;
+    color: #067647;
+  }
+
   /* .match-right */
   .dash-om-right {
     display: flex;
@@ -1097,7 +1103,7 @@
   const filtersEl = document.getElementById("dashFilters");
   const tournamentSlot = document.getElementById("dashTournament");
   // Deadline within: the server default (DEFAULT_DAYS_BEFORE_DEADLINE); the list has no Deadline within filter.
-  const DEFAULT_DAYS = "5";
+  const DEFAULT_DAYS = "7";
   // Unplanned matches with an active time proposal, by when the proposed time is (PROPOSED_TIME_WINDOWS on the server).
   // "passed" (Already passed) is set by the Proposed time passed tile, so it is not in the dropdown.
   const PROPOSED_TIME_OPTIONS = [
@@ -1412,6 +1418,16 @@
       : el("div", "dash-om-meta is-overdue", `Proposed time passed ${durationText(-left)} ago`);
   }
 
+  // Deadline passed, but the match already has a time (set for after the deadline): "Match in: 6 hours" in green.
+  function scheduledTimeLine(item) {
+    if (item.planning_status !== "deadline_passed") return null;
+    const ts = Date.parse(item.time_utc || "");
+    if (!Number.isFinite(ts)) return null;
+    const left = ts - Date.now();
+    return el("div", "dash-om-meta is-scheduled",
+      left > 0 ? `Match in: ${durationText(left)}` : `Match time was ${durationText(-left)} ago`);
+  }
+
   // Flag, name with a link to the player's profile, a clock icon for the player who proposed the time,
   // and a red user icon for a player without a site user.
   function matchPlayerLine(player, isProposer) {
@@ -1448,8 +1464,10 @@
   // A row of team-official-matches.html: time | tournament logo | players | status and View.
   function renderUnplannedDuel(item) {
     const row = el("div", "dash-om-row");
-    // The time column shows the proposed time, or nothing while no time is proposed.
-    row.appendChild(el("div", "dash-om-time", hasActiveProposal(item) ? formatMatchTime(item.proposed_time_utc) : ""));
+    // The time column shows the proposed time, the match time of a Deadline passed match, or nothing.
+    const timeIso = hasActiveProposal(item) ? item.proposed_time_utc
+      : (item.planning_status === "deadline_passed" ? item.time_utc : "");
+    row.appendChild(el("div", "dash-om-time", timeIso ? formatMatchTime(timeIso) : ""));
     row.appendChild(el("div", "dash-om-divider"));
     const logo = el("div", "dash-om-logo");
     if (item.tournament?.logo) {
@@ -1468,6 +1486,8 @@
     players.appendChild(matchPlayerLine(item.player_2, !!proposerId && item.player_2?.id === proposerId));
     const deadline = deadlineText(item);
     if (deadline) players.appendChild(el("div", "dash-om-meta", deadline));
+    const scheduledTime = scheduledTimeLine(item);
+    if (scheduledTime) players.appendChild(scheduledTime);
     const proposedTime = proposedTimeLine(item);
     if (proposedTime) players.appendChild(proposedTime);
     row.appendChild(players);

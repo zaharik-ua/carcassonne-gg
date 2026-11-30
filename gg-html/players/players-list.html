@@ -390,6 +390,14 @@
     return raw === "1" || raw === "true" || raw === "yes" || raw === "on" || raw === "master" || raw === "captain";
   }
 
+  function hasNoPlayedMatches(player) {
+    const matches = Number(String(player?.matches ?? "").trim());
+    if (Number.isFinite(matches) && matches > 0) return false;
+    const rawElo = String(player?.gg_elo ?? "").trim();
+    const elo = Number(rawElo);
+    return rawElo === "" || !Number.isFinite(elo) || elo === 1500;
+  }
+
   function hasRatingChange(player) {
     const rawElo = String(player?.gg_elo ?? "").trim();
     const rawDelta = String(player?.gg_elo_period_delta ?? "").trim();
@@ -421,7 +429,7 @@
 
     const tdRank = document.createElement("td");
     tdRank.className = "col-rank";
-    tdRank.textContent = String(player.rank ?? (index + 1));
+    tdRank.textContent = player.unrated ? "" : String(player.rank ?? (index + 1));
     tr.appendChild(tdRank);
 
     const tdPlayer = document.createElement("td");
@@ -485,7 +493,9 @@
       const rawDelta = (player.gg_elo_period_delta ?? "").toString().trim();
       const val = Number(rawElo);
       const deltaVal = Number(rawDelta);
-      if (rawElo !== "" && Number.isFinite(val)) {
+      if (player.unrated) {
+        tdElo.textContent = "";
+      } else if (rawElo !== "" && Number.isFinite(val)) {
         const span = document.createElement("span");
         span.classList.add("elo-rating");
         span.textContent = String(Math.trunc(val));
@@ -733,7 +743,7 @@
       });
     }
 
-    filtered.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+    filtered.sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0));
 
     const container = document.getElementById("players-container");
     const countEl = document.getElementById("players-count");
@@ -805,7 +815,10 @@
         };
       });
 
+      allPlayers = allPlayers.map(p => ({ ...p, unrated: hasNoPlayedMatches(p) }));
       const fullSorted = [...allPlayers].sort((a, b) => {
+        if (a.unrated !== b.unrated) return a.unrated ? 1 : -1;
+        if (a.unrated) return a.player.localeCompare(b.player, undefined, { sensitivity: "base" });
         const aRaw = (a.gg_elo ?? "").toString().trim();
         const bRaw = (b.gg_elo ?? "").toString().trim();
         const aNum = Number(aRaw);
@@ -819,7 +832,10 @@
         return a.player.localeCompare(b.player);
       });
       const rankById = new Map(fullSorted.map((p, idx) => [String(p.id), idx + 1]));
-      allPlayers = allPlayers.map(p => ({ ...p, rank: rankById.get(String(p.id)) }));
+      allPlayers = allPlayers.map(p => {
+        const sortIndex = rankById.get(String(p.id));
+        return { ...p, sortIndex, rank: p.unrated ? null : sortIndex };
+      });
 
       renderFilteredPlayers();
     } catch (error) {

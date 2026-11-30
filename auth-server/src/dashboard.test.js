@@ -127,11 +127,11 @@ async function createDatabase(t) {
   return db;
 }
 
-test("days before deadline defaults to 3 and is clamped", () => {
-  assert.equal(parseDaysBeforeDeadline(undefined), 5);
-  assert.equal(parseDaysBeforeDeadline("7"), 7);
-  assert.equal(parseDaysBeforeDeadline("-1"), 5);
-  assert.equal(parseDaysBeforeDeadline("abc"), 5);
+test("days before deadline defaults to 7 and is clamped", () => {
+  assert.equal(parseDaysBeforeDeadline(undefined), 7);
+  assert.equal(parseDaysBeforeDeadline("10"), 10);
+  assert.equal(parseDaysBeforeDeadline("-1"), 7);
+  assert.equal(parseDaysBeforeDeadline("abc"), 7);
   assert.equal(parseDaysBeforeDeadline("1000"), 60);
 });
 

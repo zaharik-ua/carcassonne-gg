@@ -3036,7 +3036,9 @@
     const avatar = buildBgaAvatarUrl(playerId, bga.avatar || dbProfile?.avatar);
     const nick = profile ? String(profile.bga_nickname || profile.bga_name || profile.nickname || "") : "";
     const realName = profile && profile.name ? String(profile.name) : "";
-    const rating = String(profile?.gg_elo ?? "").trim();
+    const playerMatchStats = profile ? getPlayerMatchStats(profile, playerId, dbOfficialDuelsPayload) : null;
+    const hasPlayedMatches = Number(playerMatchStats?.total) > 0;
+    const rating = hasPlayedMatches ? String(profile?.gg_elo ?? "").trim() : "";
 
     const card = document.createElement("div");
     card.className = "player-card";
@@ -3159,7 +3161,7 @@
     }
 
     if (profile) {
-      const matchStats = getPlayerMatchStats(profile, playerId, dbOfficialDuelsPayload);
+      const matchStats = playerMatchStats;
       const statsWrap = document.createElement("div");
       statsWrap.className = "player-stats";
 

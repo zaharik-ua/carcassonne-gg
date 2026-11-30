@@ -2712,6 +2712,7 @@ function getMatchesTodayAndTomorrow(matchesToday, matchesScheduled) {
     const source = matchesToday || [];
     if (!source.length) return [];
     const filtered = source.filter(match => {
+      if (String(match?.status || "").trim().toUpperCase() === "IN PROGRESS") return true;
       const ts = getMatchTimestamp(match);
       return ts !== null && ts >= startOfToday && ts < startOfTomorrow;
     });
@@ -3619,6 +3620,28 @@ function isFriendlyFinishedWithinLastDays(isoValue, days = 7) {
   return ts <= nowTs && ts >= (nowTs - maxAgeMs);
 }
 
+function isTestEntity(entity) {
+  if (!entity) return false;
+  if (entity.is_test === true || entity.is_test === 1) return true;
+  const raw = String(entity.is_test ?? "").trim().toLowerCase();
+  return ["1", "true", "yes", "on"].includes(raw);
+}
+
+function buildBgaAvatarUrl(playerId, avatarValue) {
+  const playerIdText = String(playerId || "").trim();
+  const avatarText = String(avatarValue || "").trim();
+  if (!avatarText) return "";
+  if (/^https?:\/\//i.test(avatarText)) return avatarText;
+  if (avatarText === "x00000") return "https://x.boardgamearena.net/data/avatar/default_184.jpg";
+  const defaultMatch = avatarText.match(/^_def_(\d+)$/);
+  if (defaultMatch) {
+    return `https://x.boardgamearena.net/data/avatar/defaults/default-${defaultMatch[1].padStart(4, "0")}.jpg`;
+  }
+  if (!/^\d+$/.test(playerIdText)) return "";
+  const id = Number(playerIdText);
+  return `https://x.boardgamearena.net/data/avatar/${Math.floor(id / 1000000000)}/${Math.floor(id / 1000000)}/${Math.floor(id / 1000)}/${playerIdText}_184.jpg?h=${encodeURIComponent(avatarText)}`;
+}
+
 function adaptDbMainPageMatchesData(data) {
   const result = {
     matches_today: [],
@@ -3657,7 +3680,86 @@ function adaptDbMainPageMatchesData(data) {
     duelsByMatchId.get(matchId).push(duel);
   });
 
+  // Standalone player duels from DB: CCL duels and challenge duels with an agreed time.
+  const standaloneDuels = [
+    ...(Array.isArray(data?.ccl_duels) ? data.ccl_duels : [])
+      .map((duel) => ({ duel, sourceType: "ccl" })),
+    ...(Array.isArray(data?.challenge_duels) ? data.challenge_duels : [])
+      .map((duel) => ({ duel, sourceType: "challenge" }))
+  ];
+  standaloneDuels.forEach(({ duel, sourceType }) => {
+    if (isTestEntity(duel)) return;
+    const timeUtc = String(duel?.time_utc || "").trim();
+    if (!timeUtc || !Number.isFinite(Date.parse(timeUtc))) return;
+
+    const isInProgress = String(duel?.status || "").trim().toUpperCase() === "IN PROGRESS";
+    const sectionKey = isInProgress ? "today" : getFriendlySectionKeyByLocalTime(timeUtc);
+    if (sectionKey === "finished" && !isFriendlyFinishedWithinLastDays(timeUtc, 7)) return;
+
+    const isCcl = sourceType === "ccl";
+    const tournamentId = String((isCcl ? duel?.tournament_id : duel?.challenge_period_id) || "").trim();
+    const tournamentName = isCcl
+      ? String(duel?.tournament_name || duel?.tournament_short_title || tournamentId || "CCL").trim()
+      : String(duel?.challenge_period_name || tournamentId || "Challenges").trim();
+    const tournamentShortTitle = isCcl
+      ? String(duel?.tournament_short_title || tournamentName).trim()
+      : tournamentName;
+    const tournamentLogo = String((isCcl ? duel?.tournament_logo : duel?.challenge_period_logo) || "").trim();
+    const tournamentLink = isCcl
+      ? String(duel?.tournament_link || "").trim()
+      : "https://carcassonne.gg/player-hub/challenges/";
+    const tournamentKey = `${tournamentName}||${tournamentLink}`;
+
+    if (!tournamentsByKey[sectionKey].has(tournamentKey)) {
+      tournamentsByKey[sectionKey].set(tournamentKey, {
+        name: tournamentName,
+        shortTitle: tournamentShortTitle,
+        logo: tournamentLogo,
+        link: tournamentLink,
+        type: "Individual"
+      });
+    }
+
+    const ggRating = duel?.gg_rating;
+    const hasGgRating = ggRating !== null && ggRating !== undefined && String(ggRating).trim() !== "";
+    const normalizedDuel = {
+      id: String(duel?.id || "").trim(),
+      isDbMainPageMatch: true,
+      source_type: sourceType,
+      tournament: tournamentName,
+      tournament_short_title: tournamentShortTitle,
+      tournament_logo: tournamentLogo,
+      tournament_link: tournamentLink,
+      tournament_type: "Individual",
+      time: formatUtcIsoAsLegacyTime(timeUtc),
+      team1: String(duel?.player_1_name || duel?.player_1_id || "").trim(),
+      team2: String(duel?.player_2_name || duel?.player_2_id || "").trim(),
+      opponent1_id: String(duel?.player_1_id || "").trim(),
+      opponent2_id: String(duel?.player_2_id || "").trim(),
+      flag1: String(duel?.player_1_association_flag || buildBgaAvatarUrl(duel?.player_1_id, duel?.player_1_avatar) || "").trim(),
+      flag2: String(duel?.player_2_association_flag || buildBgaAvatarUrl(duel?.player_2_id, duel?.player_2_avatar) || "").trim(),
+      format: String(duel?.duel_format || "").trim(),
+      status: String(duel?.status || "").trim().toUpperCase(),
+      gw1: duel?.dw1,
+      gw2: duel?.dw2,
+      rating: hasGgRating ? ggRating : duel?.rating,
+      stage: String(duel?.stage || "").trim(),
+      round: String(duel?.round_name || "").trim(),
+      streams: Array.isArray(duel?.streams)
+        ? duel.streams.map((value) => String(value || "").trim()).filter(Boolean)
+        : [],
+      streamers: Array.isArray(duel?.streamers)
+        ? duel.streamers.map((value) => String(value || "").trim()).filter(Boolean)
+        : []
+    };
+
+    if (sectionKey === "today") result.matches_today.push(normalizedDuel);
+    else if (sectionKey === "scheduled") result.matches_scheduled.push(normalizedDuel);
+    else result.matches_finished.push(normalizedDuel);
+  });
+
   (Array.isArray(data?.matches) ? data.matches : []).forEach((match) => {
+    if (isTestEntity(match)) return;
     const sectionKey = getFriendlySectionKeyByLocalTime(match?.time_utc);
     if (sectionKey === "finished" && !isFriendlyFinishedWithinLastDays(match?.time_utc, 7)) {
       return;
@@ -3697,7 +3799,7 @@ function adaptDbMainPageMatchesData(data) {
       team2: String(match?.team_2_name || match?.team_2 || "").trim(),
       flag1: String(match?.team_1_flag || "").trim(),
       flag2: String(match?.team_2_flag || "").trim(),
-      status: String(match?.status || "").trim(),
+      status: String(match?.status || "").trim().toUpperCase(),
       dw1: match?.dw1,
       dw2: match?.dw2,
       gw1: match?.gw1,

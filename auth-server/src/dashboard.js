@@ -8,7 +8,7 @@
 // Blocks list records with a link; open cases can be closed or deleted (tournament-cases.js).
 
 export const DASHBOARD_BLOCK_LIMIT = 10;
-export const DEFAULT_DAYS_BEFORE_DEADLINE = 5;
+export const DEFAULT_DAYS_BEFORE_DEADLINE = 7;
 export const MAX_DAYS_BEFORE_DEADLINE = 60;
 export const NEW_USERS_DAYS = 7;
 // The unplanned duels, error duels and new users blocks are paged; the other blocks show their first DASHBOARD_BLOCK_LIMIT records.
