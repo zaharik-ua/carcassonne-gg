@@ -389,6 +389,20 @@
     background: #f8bcbc;
   }
 
+  /* Requests received: the site blue; white text keeps 4.5:1 contrast. Requests sent use tone-info. */
+  .dash-tile.tone-blue {
+    background: #1a73b7;
+    color: #fff;
+  }
+
+  .dash-tile.tone-blue:hover {
+    background: #155d94;
+  }
+
+  .dash-tile.tone-blue .dash-tile-count {
+    color: #fff;
+  }
+
   .dash-tile.tone-warn-soft .dash-tile-count {
     color: #5c4300;
   }
@@ -956,6 +970,220 @@
     color: #067647;
   }
 
+  /* ---------- Challenge requests: the request cards of player-hub/challenges ---------- */
+
+  .dash-req-list {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .dash-req-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 12px;
+    align-items: start;
+    padding: 9px;
+    border: 1px solid #edf1f6;
+    border-radius: 6px;
+    background: #fbfcfe;
+  }
+
+  .dash-req-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    min-width: 0;
+  }
+
+  /* Sent: light blue, Received: blue, as their tiles. */
+  .dash-req-kind {
+    border-radius: 4px;
+    padding: 3px 7px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .dash-req-kind.is-sent {
+    background: #bfdbf7;
+    color: #0f4c81;
+  }
+
+  .dash-req-kind.is-received {
+    background: #1a73b7;
+    color: #fff;
+  }
+
+  .dash-req-rank {
+    color: #333;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  .dash-req-opponent {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    color: #172232;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-decoration: none;
+  }
+
+  .dash-req-opponent:hover,
+  .dash-req-opponent:focus-visible {
+    color: #1a73b7;
+    text-decoration: underline;
+  }
+
+  .dash-req-opponent span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dash-req-flag {
+    width: 14px;
+    height: 10px;
+    border-radius: 2px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .dash-req-ratings {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    color: #475467;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .dash-req-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .dash-req-rating b {
+    color: #333;
+    font-weight: 600;
+  }
+
+  .dash-req-status {
+    border: 1px solid #cfe1f3;
+    border-radius: 4px;
+    background: #edf6ff;
+    color: #155d95;
+    padding: 3px 7px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .dash-req-status.is-new_time_requested {
+    border-color: #d8cafa;
+    background: #f4efff;
+    color: #6042a6;
+  }
+
+  .dash-req-meta {
+    grid-column: 1;
+    display: grid;
+    gap: 3px;
+    color: #475467;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .dash-req-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 18px;
+    min-width: 0;
+  }
+
+  .dash-req-group {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .dash-req-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    box-sizing: border-box;
+    border: 1px solid #d9e2ec;
+    border-radius: 4px;
+    background: #fff;
+    padding: 3px 6px;
+    color: #344054;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .dash-req-comment {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .dash-req-comment-text {
+    min-width: 0;
+    color: #344054;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .dash-req-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    display: grid;
+    min-width: 90px;
+  }
+
+  /* The secondary button of player-hub/challenges (challenge-btn challenge-btn-small). */
+  .dash-req-view {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 23px;
+    box-sizing: border-box;
+    border: 1px solid #c8ced8;
+    border-radius: 2px;
+    background: #fff;
+    padding: 3px 8px;
+    color: #2f3947;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+
+  .dash-req-view:hover,
+  .dash-req-view:focus-visible {
+    border-color: #1a73b7;
+    color: #1a73b7;
+  }
+
   /* .match-right */
   .dash-om-right {
     display: flex;
@@ -1041,6 +1269,16 @@
     .dash-om-right {
       width: 100%;
       margin: 4px 0 0;
+    }
+
+    .dash-req-card {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dash-req-actions {
+      grid-column: 1;
+      grid-row: auto;
+      justify-self: start;
     }
 
     .dash-tiles,
@@ -1136,6 +1374,8 @@
     check: '<path d="M20 6 9 17l-5-5"/>',
     chevronDown: '<path d="m6 9 6 6 6-6"/>',
     clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    send: '<path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/>',
+    mailOpen: '<path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z"/><path d="m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M5 21v-1a7 7 0 0 1 14 0v1Z"/>',
   };
 
@@ -1236,6 +1476,7 @@
     change_pending: { label: "Time being renegotiated", tone: "warn" },
   };
   const PLAYER_PROFILE_URL = "https://carcassonne.gg/player/?id=";
+  const CHALLENGES_URL = "https://carcassonne.gg/player-hub/challenges/";
 
   const PLAYER_ACTION = {
     accept_time: { label: "Accept or counter the proposed time", tone: "attention" },
@@ -1256,6 +1497,7 @@
     { key: "new_users", title: "New users", tile: "New users", icon: "userPlus", render: renderNewUser, info: true },
     { key: "my_duels", title: "My matches", tile: "My matches: action needed", icon: "swords", render: renderMyDuel, countKey: "action_count" },
     { key: "my_cases", title: "My cases", tile: "My open cases", icon: "fileText", render: renderMyCase, countKey: "active_count" },
+    { key: "my_challenge_requests", title: "Challenge requests", icon: "send" },
   ];
 
   function readUrlState() {
@@ -1864,6 +2106,101 @@
     });
   }
 
+  // Times of a Challenge request in the viewer's time zone: "22 Nov (Sun) 19:00", as on player-hub/challenges.
+  function formatRequestTime(iso) {
+    const date = new Date(iso || "");
+    if (!Number.isFinite(date.getTime())) return "";
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+    }).formatToParts(date);
+    const part = (type) => parts.find((item) => item.type === type)?.value || "";
+    return `${part("day").replace(/^0(?=\d)/, "")} ${part("month")} (${part("weekday")}) ${part("hour").replace(/^0(?=\d)/, "")}:${part("minute")}`;
+  }
+
+  function requestGroup(label, values, suffix) {
+    const group = el("div", "dash-req-group");
+    group.appendChild(el("span", "", label));
+    (values.length ? values : ["-"]).forEach((value) => group.appendChild(el("span", "dash-req-pill", value)));
+    if (suffix) group.appendChild(el("span", "", suffix));
+    return group;
+  }
+
+  // A request card of player-hub/challenges: Sent/Received, opponent with ratings, status, options and View.
+  function renderChallengeRequest(item) {
+    const card = el("div", "dash-req-card");
+    const head = el("div", "dash-req-head");
+    head.appendChild(el("span", `dash-req-kind is-${item.kind}`, item.kind === "sent" ? "Sent" : "Received"));
+    const opponent = item.opponent || {};
+    if (Number.isFinite(opponent.gg_rank)) head.appendChild(el("span", "dash-req-rank", `#${Math.trunc(opponent.gg_rank)}`));
+    const name = el(opponent.id ? "a" : "span", "dash-req-opponent");
+    if (opponent.id) name.href = `${PLAYER_PROFILE_URL}${encodeURIComponent(opponent.id)}`;
+    if (opponent.association_flag) {
+      const flag = el("img", "dash-req-flag");
+      flag.src = opponent.association_flag;
+      flag.alt = "";
+      name.appendChild(flag);
+    }
+    const nameText = el("span", "", opponent.name || "Unknown player");
+    nameText.title = nameText.textContent;
+    name.appendChild(nameText);
+    head.appendChild(name);
+    const ratings = el("span", "dash-req-ratings");
+    [
+      [Number.isFinite(opponent.gg_elo) ? String(Math.trunc(opponent.gg_elo)) : "unrated (new)", "GG Elo"],
+      [Number.isFinite(opponent.bga_elo) ? String(Math.trunc(opponent.bga_elo)) : "-", "BGA Elo"],
+    ].forEach(([value, label]) => {
+      const rating = el("span", "dash-req-rating");
+      rating.appendChild(el("b", "", value));
+      rating.appendChild(document.createTextNode(label));
+      ratings.appendChild(rating);
+    });
+    head.appendChild(ratings);
+    head.appendChild(el("span", `dash-req-status is-${item.status}`,
+      item.status === "new_time_requested" ? "Requested new time" : "Pending"));
+    card.appendChild(head);
+
+    const meta = el("div", "dash-req-meta");
+    const options = el("div", "dash-req-options");
+    options.appendChild(requestGroup("Options:", (item.time_options_utc || []).map(formatRequestTime), "your time"));
+    options.appendChild(requestGroup("Format:", item.formats || []));
+    meta.appendChild(options);
+    if (item.comment) {
+      const comment = el("div", "dash-req-comment");
+      comment.appendChild(el("span", "", "Comment:"));
+      comment.appendChild(el("span", "dash-req-comment-text", item.comment));
+      meta.appendChild(comment);
+    }
+    card.appendChild(meta);
+
+    const actions = el("div", "dash-req-actions");
+    const view = el("a", "dash-req-view", "View");
+    view.href = item.link || CHALLENGES_URL;
+    actions.appendChild(view);
+    card.appendChild(actions);
+    return card;
+  }
+
+  // One list of sent and received requests; the server puts the ones that wait for the player first.
+  function renderChallengeRequestsSection(config, block) {
+    const section = el("section", "dash-om");
+    section.id = `dash-${config.key}`;
+    const title = el("h2", "dash-om-title");
+    title.appendChild(el("span", "", config.title));
+    title.appendChild(el("span", "dash-om-count", `${block?.sent_count || 0} sent · ${block?.received_count || 0} received`));
+    section.appendChild(title);
+    const card = el("div", "dash-om-card");
+    const items = block?.items || [];
+    if (items.length) {
+      const list = el("div", "dash-req-list");
+      items.forEach((item) => list.appendChild(renderChallengeRequest(item)));
+      card.appendChild(list);
+    } else {
+      card.appendChild(el("div", "dash-om-row is-empty", "No open Challenge requests."));
+    }
+    section.appendChild(card);
+    return section;
+  }
+
   function blockCount(block, config) {
     return Number(block?.[config.countKey || "count"] || 0);
   }
@@ -1999,6 +2336,17 @@
         unplannedTiles(block).forEach((tile) => tiles.appendChild(tile));
         return;
       }
+      if (config.key === "my_challenge_requests") {
+        tiles.appendChild(createTile({
+          label: "Requests sent", count: Number(block?.sent_count || 0), iconName: "send", tone: "tone-info",
+          onClick: () => scrollToSection(config.key),
+        }));
+        tiles.appendChild(createTile({
+          label: "Requests received", count: Number(block?.received_count || 0), iconName: "mailOpen", tone: "tone-blue",
+          onClick: () => scrollToSection(config.key),
+        }));
+        return;
+      }
       tiles.appendChild(createTile({
         label: config.tile,
         count: blockCount(block, config),
@@ -2058,6 +2406,7 @@
       const block = data.blocks[config.key];
       const special = {
         unplanned_duels: renderUnplannedSection, error_duels: renderErrorSection, new_users: renderNewUsersSection,
+        my_challenge_requests: renderChallengeRequestsSection,
       }[config.key];
       wrap.appendChild(special ? special(config, block) : renderSection(config, block, data));
     });

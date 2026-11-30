@@ -10,6 +10,7 @@ import {
   getPlanningStatus,
   getPlayerDuelAction,
   loadUnplannedDuels,
+  loadMyChallengeRequests,
   matchesProposedTimeWindow,
   parseDaysBeforeDeadline,
   parsePage,
@@ -36,7 +37,7 @@ async function createDatabase(t) {
   await exec(db, `
     CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, bga_id TEXT, admin INTEGER, created_at TEXT);
     CREATE TABLE profiles (id TEXT PRIMARY KEY, bga_nickname TEXT, name TEXT, association TEXT, bga_elo INTEGER,
-      telegram TEXT, whatsapp TEXT, discord TEXT, contact_email TEXT, deleted_at TEXT);
+      gg_elo REAL, gg_rating_position INTEGER, telegram TEXT, whatsapp TEXT, discord TEXT, contact_email TEXT, deleted_at TEXT);
     CREATE TABLE associations (code TEXT, name TEXT, flag TEXT);
     INSERT INTO associations VALUES ('UA', 'Ukraine', 'ua.png'), ('PL', 'Poland', NULL), ('DE', 'Germany', 'de.png'), ('FR', 'France', 'fr.png');
     CREATE TABLE tournament_players (id INTEGER PRIMARY KEY, tournament_id TEXT, player_id TEXT, association_id TEXT);
@@ -64,6 +65,13 @@ async function createDatabase(t) {
       deadline_utc TEXT, proposed_time_status TEXT, proposed_time_utc TEXT, proposed_time_by_player_id TEXT,
       player_1_id TEXT, player_2_id TEXT, results_last_error TEXT, results_checked_at TEXT, is_test INTEGER DEFAULT 0,
       deleted_at TEXT, updated_at TEXT);
+
+    CREATE TABLE challenge_periods (id TEXT PRIMARY KEY, name TEXT, short_name TEXT, status TEXT);
+    CREATE TABLE challenge_requests (id TEXT PRIMARY KEY, period_id TEXT, player_1_id TEXT, player_2_id TEXT,
+      created_by_player_id TEXT, awaiting_player_id TEXT, status TEXT, time_option_1_utc TEXT, time_option_2_utc TEXT,
+      time_option_3_utc TEXT, allows_bo3 INTEGER, allows_bo5 INTEGER, comment TEXT, hidden_by_creator_at TEXT,
+      created_at TEXT, updated_at TEXT);
+    CREATE TABLE audit_trail (id INTEGER PRIMARY KEY, entity_type TEXT, event_type TEXT, record_id TEXT);
 
     INSERT INTO users VALUES
       (1, 'Admin', 'p-admin', 1, '2026-01-01 10:00:00'),
@@ -363,6 +371,52 @@ test("player sees the cases they submitted in every tournament, active first", a
   assert.equal(myCases.items[0].link, "/player-hub/tournaments?id=WTCOC");
   assert.equal(myCases.items[1].resolution, "Fixed");
   assert.equal(myCases.items[1].resolved_at, "2026-11-03T10:00:00.000Z");
+});
+
+test("player sees their open Challenge requests, sent and received", async (t) => {
+  const db = await createDatabase(t);
+  await exec(db, `
+    UPDATE profiles SET gg_elo = 1510.6, gg_rating_position = 12 WHERE id = 'p2';
+    INSERT INTO challenge_periods VALUES
+      ('cp1', 'Challenge November', 'Nov', 'active'), ('cp-old', 'Challenge October', NULL, 'archived');
+    INSERT INTO challenge_requests (id, period_id, player_1_id, player_2_id, created_by_player_id, awaiting_player_id,
+      status, time_option_1_utc, time_option_2_utc, allows_bo3, allows_bo5, comment, hidden_by_creator_at, created_at, updated_at) VALUES
+      ('sent', 'cp1', 'p1', 'p2', 'p1', 'p2', 'pending', '2026-11-22 18:00:00', NULL, 1, 0, 'Evening?', NULL, '2026-11-19 10:00:00', '2026-11-19 10:00:00'),
+      ('received', 'cp1', 'p3', 'p1', 'p3', 'p1', 'pending', '2026-11-23 18:00:00', '2026-11-24 19:00:00', 1, 1, NULL, NULL, '2026-11-18 10:00:00', '2026-11-18 10:00:00'),
+      ('countered', 'cp1', 'p1', 'p-admin', 'p1', 'p1', 'pending', '2026-11-25 18:00:00', NULL, 0, 1, NULL, NULL, '2026-11-17 10:00:00', '2026-11-17 10:00:00'),
+      ('accepted', 'cp1', 'p1', 'p3', 'p1', 'p3', 'accepted', '2026-11-25 18:00:00', NULL, 1, 0, NULL, NULL, '2026-11-17 10:00:00', '2026-11-17 10:00:00'),
+      ('removed', 'cp1', 'p1', 'p3', 'p1', 'p3', 'pending', '2026-11-25 18:00:00', NULL, 1, 0, NULL, '2026-11-18', '2026-11-17 10:00:00', '2026-11-17 10:00:00'),
+      ('old-period', 'cp-old', 'p1', 'p2', 'p2', 'p1', 'pending', '2026-10-25 18:00:00', NULL, 1, 0, NULL, NULL, '2026-10-17 10:00:00', '2026-10-17 10:00:00'),
+      ('other-players', 'cp1', 'p2', 'p3', 'p2', 'p3', 'pending', '2026-11-25 18:00:00', NULL, 1, 0, NULL, NULL, '2026-11-17 10:00:00', '2026-11-17 10:00:00');
+    INSERT INTO audit_trail (entity_type, event_type, record_id) VALUES ('challenge_request', 'challenge_request.countered', 'countered');
+  `);
+  const dashboard = await buildDashboard(db, USERS.player, { now: NOW });
+  const requests = dashboard.blocks.my_challenge_requests;
+  // Requests that wait for the player first, then the newest.
+  assert.deepEqual(requests.items.map((item) => [item.id, item.kind, item.status]), [
+    ["received", "received", "pending"],
+    ["countered", "sent", "new_time_requested"],
+    ["sent", "sent", "pending"],
+  ]);
+  assert.equal(requests.count, 3);
+  assert.equal(requests.sent_count, 2);
+  assert.equal(requests.received_count, 1);
+  const sent = requests.items.find((item) => item.id === "sent");
+  assert.deepEqual(sent.opponent, { id: "p2", name: "two", association_flag: null, gg_elo: 1510.6, bga_elo: 260, gg_rank: 12 });
+  assert.deepEqual(sent.period, { id: "cp1", name: "Nov" });
+  assert.deepEqual(sent.time_options_utc, ["2026-11-22T18:00:00.000Z"]);
+  assert.deepEqual(sent.formats, ["Bo3"]);
+  assert.equal(sent.comment, "Evening?");
+  assert.equal(sent.link, "https://carcassonne.gg/player-hub/challenges/");
+  const received = requests.items.find((item) => item.id === "received");
+  assert.equal(received.opponent.association_flag, "de.png");
+  assert.equal(received.awaiting_me, true);
+  assert.deepEqual(received.formats, ["Bo3", "Bo5"]);
+
+  assert.deepEqual(await loadMyChallengeRequests(db, { playerId: "" }), { count: 0, sent_count: 0, received_count: 0, items: [] });
+  // Admins without a player profile get no Challenge requests block.
+  const admin = await buildDashboard(db, USERS.tournamentAdmin, { now: NOW });
+  assert.equal(admin.blocks.my_challenge_requests, undefined);
 });
 
 test("player case links never open the admin edit mode", () => {

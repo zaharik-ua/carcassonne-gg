@@ -4,7 +4,8 @@
 // - Tournament admins: only tournaments where the user has role = admin in tournament_access_users
 //   (global admins too): open cases of those tournaments (global admins see all), unplanned duels
 //   with a structured deadline (tournament_stages, CCL for now) and duels in Error.
-// - Players with a linked profile: their own active duels and the cases they submitted (all tournaments).
+// - Players with a linked profile: their own active duels, the cases they submitted (all tournaments)
+//   and their open Challenge requests, sent and received.
 // Blocks list records with a link; open cases can be closed or deleted (tournament-cases.js).
 
 export const DASHBOARD_BLOCK_LIMIT = 10;
@@ -609,6 +610,84 @@ export async function loadMyDuels(db, { playerId, nowIso }) {
   };
 }
 
+// Open Challenge requests: pending ones of a period that takes requests, not removed by their creator.
+const CHALLENGE_REQUEST_PERIOD_STATUSES = ["planning_open", "active"];
+export const CHALLENGE_REQUESTS_URL = "https://carcassonne.gg/player-hub/challenges/";
+
+// The player's open Challenge requests, sent (created by the player) and received: requests that wait
+// for the player first, then the newest.
+export async function loadMyChallengeRequests(db, { playerId }) {
+  const empty = { count: 0, sent_count: 0, received_count: 0, items: [] };
+  if (!playerId) return empty;
+  const rows = await dbAll(
+    db,
+    `
+      SELECT cr.id, cr.period_id, cr.player_1_id, cr.player_2_id, cr.created_by_player_id, cr.awaiting_player_id,
+        cr.status, cr.time_option_1_utc, cr.time_option_2_utc, cr.time_option_3_utc, cr.allows_bo3, cr.allows_bo5,
+        cr.comment, cr.created_at, cr.updated_at,
+        EXISTS (
+          SELECT 1 FROM audit_trail audit
+          WHERE audit.entity_type = 'challenge_request'
+            AND audit.event_type IN ('challenge_request.countered', 'challenge_request.reschedule_requested')
+            AND audit.record_id = cr.id
+        ) AS has_counter_offer,
+        cp.name AS period_name, cp.short_name AS period_short_name,
+        op.id AS opponent_id, op.bga_nickname AS opponent_nickname, op.name AS opponent_name,
+        op.association AS opponent_association, op.bga_elo AS opponent_bga_elo, op.gg_elo AS opponent_gg_elo,
+        op.gg_rating_position AS opponent_gg_rank,
+        (
+          SELECT a.flag FROM associations a
+          WHERE trim(COALESCE(a.flag, '')) <> ''
+            AND (upper(trim(COALESCE(a.code, ''))) = upper(trim(COALESCE(op.association, '')))
+              OR lower(trim(COALESCE(a.name, ''))) = lower(trim(COALESCE(op.association, ''))))
+          LIMIT 1
+        ) AS opponent_flag
+      FROM challenge_requests cr
+      JOIN challenge_periods cp ON cp.id = cr.period_id
+      LEFT JOIN profiles op
+        ON op.id = CASE WHEN cr.player_1_id = ? THEN cr.player_2_id ELSE cr.player_1_id END
+       AND op.deleted_at IS NULL
+      WHERE (cr.player_1_id = ? OR cr.player_2_id = ?)
+        AND cr.status = 'pending'
+        AND cr.hidden_by_creator_at IS NULL
+        AND cp.status IN (${sqlList(CHALLENGE_REQUEST_PERIOD_STATUSES)})
+      ORDER BY CASE WHEN cr.awaiting_player_id = ? THEN 0 ELSE 1 END,
+        julianday(COALESCE(cr.updated_at, cr.created_at)) DESC, cr.id ASC
+    `,
+    [playerId, playerId, playerId, playerId]
+  );
+  const items = rows.map((row) => {
+    const opponentId = text(row.opponent_id) || (text(row.player_1_id) === playerId ? text(row.player_2_id) : text(row.player_1_id));
+    const number = (value) => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
+    return {
+      id: row.id,
+      kind: text(row.created_by_player_id) === playerId ? "sent" : "received",
+      awaiting_me: text(row.awaiting_player_id) === playerId,
+      status: Number(row.has_counter_offer) === 1 ? "new_time_requested" : "pending",
+      period: { id: text(row.period_id), name: text(row.period_short_name) || text(row.period_name) || text(row.period_id) },
+      opponent: {
+        id: opponentId,
+        name: text(row.opponent_nickname) || text(row.opponent_name) || opponentId,
+        association_flag: text(row.opponent_flag) || null,
+        gg_elo: number(row.opponent_gg_elo),
+        bga_elo: number(row.opponent_bga_elo),
+        gg_rank: number(row.opponent_gg_rank),
+      },
+      time_options_utc: [row.time_option_1_utc, row.time_option_2_utc, row.time_option_3_utc].map(toIso).filter(Boolean),
+      formats: [row.allows_bo3 ? "Bo3" : "", row.allows_bo5 ? "Bo5" : ""].filter(Boolean),
+      comment: text(row.comment) || null,
+      created_at: toIso(row.created_at),
+      link: CHALLENGE_REQUESTS_URL,
+    };
+  });
+  return {
+    count: items.length,
+    sent_count: items.filter((item) => item.kind === "sent").length,
+    received_count: items.filter((item) => item.kind === "received").length,
+    items,
+  };
+}
+
 export async function buildDashboard(db, user, { query = {}, now = new Date() } = {}) {
   const nowIso = now.toISOString();
   const isGlobalAdmin = Number(user?.admin) === 1;
@@ -650,6 +729,7 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
   if (playerId) {
     blocks.my_duels = await loadMyDuels(db, { playerId, nowIso });
     blocks.my_cases = await loadMyCases(db, { playerId, userId, nowIso });
+    blocks.my_challenge_requests = await loadMyChallengeRequests(db, { playerId });
   }
 
   return {
