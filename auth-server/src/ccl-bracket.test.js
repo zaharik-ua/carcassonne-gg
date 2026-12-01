@@ -157,7 +157,13 @@ async function createDatabase(t) {
       round_order INTEGER, deadline_utc TEXT, proposed_time_utc TEXT, proposed_time_by_player_id TEXT,
       proposed_time_status TEXT, cancellation_reason TEXT, badge_name TEXT, badge_color TEXT,
       main_event INTEGER NOT NULL DEFAULT 0, created_by TEXT, updated_by TEXT, deleted_by TEXT, deleted_at TEXT,
+      results_last_error TEXT, results_checked_at TEXT, result_type TEXT, forfeit_player_id TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE games (
+      id TEXT PRIMARY KEY, duel_id TEXT NOT NULL, bga_table_id TEXT, game_number INTEGER, player_1_score INTEGER,
+      player_2_score INTEGER, player_1_rank INTEGER, player_2_rank INTEGER, player_1_clock INTEGER NOT NULL DEFAULT 0,
+      player_2_clock INTEGER NOT NULL DEFAULT 0, status TEXT, deleted_at TEXT
     );
     INSERT INTO tournaments (id, name, type, category, ranking, is_test, format_key)
       VALUES ('CCL-2027', 'CCL 2027', 'Individuals', 'CCL', 1, 0, 'ccl-2027');
@@ -187,7 +193,7 @@ async function createDatabase(t) {
   return db;
 }
 
-function createApi(db) {
+function createApi(db, bracketOptions = {}) {
   const routes = new Map();
   const app = {};
   for (const method of ["get", "post", "patch", "delete"]) {
@@ -196,7 +202,7 @@ function createApi(db) {
   const audit = [];
   const options = { db, requireAuthenticated: () => {}, logAuditEvent: (entry, done) => { audit.push(entry); done(); }, logger: { error() {}, warn() {} } };
   registerCclDrawRoutes(app, { ...options, nextSeed: () => 77 });
-  registerCclBracketRoutes(app, options);
+  registerCclBracketRoutes(app, { ...options, ...bracketOptions });
   registerCclMatchRoutes(app, options);
   const call = async (route, { params = {}, body = {} } = {}) => {
     const handler = routes.get(route);
@@ -317,4 +323,57 @@ test("bracket matches keep their players and place; they cannot be deleted", asy
   });
   assert.equal(timed.status, 200, JSON.stringify(timed.body));
   assert.equal(timed.body.match.is_bracket, true);
+});
+
+test("Forfeit Win: the opponent wins games_to_win:0 and goes on; nothing is left to edit", async (t) => {
+  const db = await createDatabase(t);
+  const changed = [];
+  const api = createApi(db, {
+    onResultChanged: ({ duel_id: duelId }) => changed.push(duelId),
+    now: () => new Date("2026-11-20T12:00:00Z"),
+  });
+  await api.call("POST /ccl/:tournamentId/stages/:stageKey/draw", { params: { stageKey: "Q3" } });
+  const byNo = async () => new Map((await groupMatches(db, "X")).map((match) => [match.bracket_no, match]));
+  const forfeit = (id, body) => api.call("POST /ccl/matches/:id/result", { params: { id }, body });
+  let matches = await byNo();
+  const first = matches.get(1);
+
+  assert.equal((await forfeit(first.id, { forfeit_player_id: "nobody" })).status, 400);
+  assert.equal((await forfeit(matches.get(7).id, { forfeit_player_id: "q3-1" })).status, 409); // no players yet
+  // A match with a played game is not a forfeit: its result is edited instead.
+  await run(db, "INSERT INTO games (id, duel_id, game_number, player_1_score, player_2_score) VALUES ('g1', ?, 1, 80, 70)", [matches.get(2).id]);
+  assert.equal((await forfeit(matches.get(2).id, { forfeit_player_id: matches.get(2).player_1_id })).status, 409);
+
+  // An empty game row goes away with the forfeit.
+  await run(db, "INSERT INTO games (id, duel_id, game_number) VALUES ('g-empty', ?, 1)", [first.id]);
+  const saved = await forfeit(first.id, { forfeit_player_id: first.player_1_id, reason: "Cannot play this week" });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const [row] = await all(db, "SELECT * FROM duels WHERE id = ?", [first.id]);
+  assert.deepEqual(
+    [row.status, row.dw1, row.dw2, row.result_type, row.forfeit_player_id, row.time_utc],
+    ["Done", 0, 2, "forfeit", first.player_1_id, "2026-11-20T12:00:00.000Z"]
+  );
+  assert.equal((await all(db, "SELECT deleted_at FROM games WHERE id = 'g-empty'")).at(0).deleted_at !== null, true);
+  matches = await byNo();
+  assert.equal(matches.get(7).player_1_id, first.player_2_id);
+  const entry = api.audit.find((item) => item.event_type === "ccl.match.forfeit_set");
+  assert.equal(entry.metadata.reason, "Cannot play this week");
+  assert.deepEqual(changed, [first.id]);
+
+  // Bo5 → 3:0; a match with an agreed time keeps it.
+  const third = matches.get(3);
+  await run(db, "UPDATE duels SET duel_format = 'Bo5', time_utc = '2026-11-22T18:00:00Z' WHERE id = ?", [third.id]);
+  assert.equal((await forfeit(third.id, { forfeit_player_id: third.player_2_id })).status, 200);
+  const [bo5] = await all(db, "SELECT dw1, dw2, time_utc FROM duels WHERE id = ?", [third.id]);
+  assert.deepEqual([bo5.dw1, bo5.dw2, bo5.time_utc], [3, 0, "2026-11-22T18:00:00Z"]);
+
+  // The match list marks the forfeit; even an admin cannot edit games of it.
+  const list = await api.call("GET /ccl/:tournamentId/matches");
+  const listed = list.body.matches.find((match) => match.id === first.id);
+  assert.deepEqual([listed.result_type, listed.forfeit_player_id, listed.can_edit_result], ["forfeit", first.player_1_id, false]);
+
+  // Clear removes the forfeit.
+  assert.equal((await forfeit(first.id, { clear: true })).status, 200);
+  const [cleared] = await all(db, "SELECT status, dw1, result_type, forfeit_player_id FROM duels WHERE id = ?", [first.id]);
+  assert.deepEqual([cleared.status, cleared.dw1, cleared.result_type, cleared.forfeit_player_id], ["Planned", null, null, null]);
 });

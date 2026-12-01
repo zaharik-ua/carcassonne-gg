@@ -948,6 +948,11 @@
     color: #b42318;
   }
 
+  /* Forfeit Win of a CCL match, in place of the match time. */
+  .cp-match-time-text.cp-ccl-forfeit {
+    color: #b54708;
+  }
+
   .cp-edit-form {
     background: #fff;
     border: 1px solid var(--border);
@@ -9482,6 +9487,77 @@
     ));
   }
 
+  // Why a Forfeit Win cannot be set for the match, or "" (the server checks the same).
+  function getCclForfeitBlock(match) {
+    if (!match.player_1?.id || !match.player_2?.id) return "The match has no two players yet.";
+    if (String(match.status || "").trim().toLowerCase() === "cancelled") return "The match is cancelled.";
+    if ((match.games || []).some(isCclGamePlayed)) return "The match has played games; edit its result instead.";
+    return "";
+  }
+
+  // Games the winner of a Forfeit Win gets: 2 in Bo3, 3 in Bo5 (games_to_win of the format).
+  function cclGamesToWin(duelFormat) {
+    const bestOf = Number(/bo\s*(\d+)/i.exec(String(duelFormat || ""))?.[1]);
+    return Number.isFinite(bestOf) && bestOf > 0 ? Math.floor(bestOf / 2) + 1 : null;
+  }
+
+  // Admin: one player concedes the whole match before any game; the opponent wins games_to_win:0.
+  function openCclForfeitModal(match) {
+    const ui = createCclModal("Forfeit Win");
+    ui.fields.appendChild(createCclMatchTitle(match));
+    const players = [match.player_1, match.player_2];
+    const winnerInput = createCclDropdown(
+      players.map((player) => ({ value: player.id, label: cclPlayerName(player), logo: player.association_flag || "" })),
+      { placeholder: "Select the winner", onChange: () => refreshSummary() }
+    );
+    ui.addField("Winner", winnerInput.root);
+    const reason = createCclCaseTextarea();
+    reason.maxLength = 1000;
+    reason.placeholder = "Optional: why the player conceded (kept in the audit log)";
+    ui.addField("Reason", reason);
+    const summary = document.createElement("div");
+    summary.className = "cp-lineup-reset-warning";
+    ui.fields.appendChild(summary);
+    const gamesToWin = cclGamesToWin(match.duel_format);
+    const sides = () => {
+      const winnerId = winnerInput.getValue();
+      return {
+        winner: players.find((player) => player.id === winnerId) || null,
+        loser: winnerId ? players.find((player) => player.id !== winnerId) || null : null,
+      };
+    };
+    function refreshSummary() {
+      const { winner, loser } = sides();
+      summary.textContent = winner
+        ? `${cclPlayerName(loser)} concedes the match. ${cclPlayerName(winner)} wins`
+          + `${gamesToWin ? ` ${gamesToWin}:0` : ""}; the result counts like a played one: bracket, GG rating and Fantasy.`
+        : "Choose the winner: the opponent concedes the whole match without playing a game.";
+    }
+    refreshSummary();
+    ui.addButton("Cancel", "cp-btn-secondary", ui.close);
+    ui.addButton("Save Forfeit Win", "cp-btn-primary", () => ui.submit(async () => {
+      const { loser } = sides();
+      if (!loser) throw new Error("Choose the winner.");
+      await cclRequest(`${CCL_MATCH_URL(match.id)}/result`, "POST", { forfeit_player_id: loser.id, reason: reason.value.trim() });
+      cclMatchPageNotice = { matchId: match.id, type: "success", text: "Forfeit Win saved." };
+    }));
+  }
+
+  function openCclRemoveForfeitModal(match) {
+    const ui = createCclModal("Remove Forfeit Win");
+    ui.fields.appendChild(createCclMatchTitle(match));
+    const warning = document.createElement("div");
+    warning.className = "cp-lineup-reset-warning";
+    warning.textContent = "The result is cleared and the match goes back to Planned. "
+      + "The match time stays as it is: change it if the match is going to be played.";
+    ui.fields.appendChild(warning);
+    ui.addButton("Cancel", "cp-btn-secondary", ui.close);
+    ui.addButton("Remove", "cp-btn-danger", () => ui.submit(async () => {
+      await cclRequest(`${CCL_MATCH_URL(match.id)}/result`, "POST", { clear: true });
+      cclMatchPageNotice = { matchId: match.id, type: "success", text: "Forfeit Win removed. The match is Planned again." };
+    }));
+  }
+
   // The same minute, or both empty (a 23:59:59 deadline equals its 23:59 input).
   function isSameCclMinute(a, b) {
     const minuteOf = (value) => {
@@ -9507,7 +9583,8 @@
     contentEl.innerHTML = "";
 
     const isPlanned = String(match.status || "Planned").trim().toLowerCase() === "planned";
-    const hasResults = isCclResultEditableStatus(match.status);
+    const isForfeit = isCclForfeit(match);
+    const hasResults = isCclResultEditableStatus(match.status) && !isForfeit;
     const form = document.createElement("form");
     form.className = "cp-edit-form";
     form.noValidate = true;
@@ -9526,9 +9603,19 @@
     const saveButton = createButton("Save", "cp-btn-primary", () => save());
     const cancelButton = createButton("Cancel", "cp-btn-secondary", () => resetCaptainSubview(CAPTAIN_VIEWS.MATCHES));
     const getResultsButton = createButton("Get Results", "cp-btn-secondary", () => getResults());
-    if (!hasValue(match.time_utc)) {
+    const canGetResults = hasValue(match.time_utc) && !isForfeit;
+    if (!canGetResults) {
       getResultsButton.disabled = true;
-      getResultsButton.title = "Set the match time first.";
+      getResultsButton.title = isForfeit ? "Remove the Forfeit Win first." : "Set the match time first.";
+    }
+    // Forfeit Win: a player concedes the whole match before any game; Remove Forfeit takes it back.
+    const forfeitBlock = getCclForfeitBlock(match);
+    const forfeitButton = isForfeit
+      ? createButton("Remove Forfeit", "cp-btn-secondary", () => openCclRemoveForfeitModal(match))
+      : createButton("Forfeit Win", "cp-btn-secondary", () => openCclForfeitModal(match));
+    if (!isForfeit && forfeitBlock) {
+      forfeitButton.disabled = true;
+      forfeitButton.title = forfeitBlock;
     }
     const deleteButton = createButton("Delete", "cp-btn-danger", () => {
       if (!match.is_bracket) openCclMatchDeleteModal(match);
@@ -9538,7 +9625,7 @@
       deleteButton.setAttribute("aria-disabled", "true");
       deleteButton.title = "A bracket match cannot be deleted; regenerate the structure instead.";
     }
-    actions.append(saveButton, cancelButton, getResultsButton, deleteButton);
+    actions.append(saveButton, cancelButton, getResultsButton, forfeitButton, deleteButton);
     const errorEl = document.createElement("div");
     errorEl.className = "cp-edit-error cp-hidden";
     const setError = (message) => {
@@ -9564,6 +9651,16 @@
     if (cclMatchPageNotice?.matchId === match.id) setStatus(cclMatchPageNotice.text, cclMatchPageNotice.type);
     cclMatchPageNotice = null;
     form.append(actions, errorEl, statusEl);
+    if (isForfeit) {
+      const conceded = [match.player_1, match.player_2].find((player) => player?.id && player.id === match.forfeit_player_id);
+      const winner = [match.player_1, match.player_2].find((player) => player?.id && player.id !== match.forfeit_player_id);
+      const note = document.createElement("div");
+      note.className = "cp-lineup-reset-warning cp-ccl-form-full";
+      const score = [Number(match.dw1) || 0, Number(match.dw2) || 0];
+      note.textContent = `Forfeit Win: ${cclPlayerName(winner)} wins ${Math.max(...score)}:${Math.min(...score)}. `
+        + `${conceded ? cclPlayerName(conceded) : match.forfeit_player_id} conceded the match.`;
+      form.appendChild(note);
+    }
 
     const addRow = (parent, labelText, control) => {
       const row = document.createElement("div");
@@ -9796,7 +9893,7 @@
       } catch (requestError) {
         setError(requestError?.message || "Failed to save match.");
         buttons.forEach((button) => { button.disabled = false; });
-        getResultsButton.disabled = !hasValue(match.time_utc);
+        getResultsButton.disabled = !canGetResults;
         saveButton.textContent = "Save";
       }
     }
@@ -9822,13 +9919,15 @@
       } catch (requestError) {
         setStatus(requestError?.message || "Failed to update match results.", "error");
         buttons.forEach((button) => { button.disabled = false; });
-        getResultsButton.disabled = !hasValue(match.time_utc);
+        getResultsButton.disabled = !canGetResults;
         getResultsButton.textContent = "Get Results";
       }
     }
   }
 
   const isCclResultEditableStatus = (status) => ["done", "error"].includes(String(status || "").trim().toLowerCase());
+  // Forfeit Win: a player conceded before any game (duels.result_type, auth-server/src/ccl-bracket.js).
+  const isCclForfeit = (match) => String(match?.result_type || "").trim().toLowerCase() === "forfeit";
   const isCclNoShowGame = (game) => String(game?.status || "").trim().toLowerCase() === "no show";
   const isCclPendingGame = (game) => !!game?.isNewLocal && !game.bgaResultLoaded && !isCclNoShowGame(game);
   // A game with a score, a rank or a No show (isCclGamePlayed in auth-server/src/ccl-cases.js).
@@ -10818,7 +10917,9 @@
     time.className = "cp-match-time";
     const timeText = document.createElement("div");
     timeText.className = "cp-match-time-text";
-    timeText.textContent = hasValue(match.time_utc) ? formatMatchTime(match.time_utc) : "Time TBD";
+    const isForfeit = isCclForfeit(match);
+    timeText.textContent = isForfeit ? "Forfeit Win" : hasValue(match.time_utc) ? formatMatchTime(match.time_utc) : "Time TBD";
+    if (isForfeit) timeText.classList.add("cp-ccl-forfeit");
     time.appendChild(timeText);
     const divider = document.createElement("div");
     divider.className = "cp-divider-vertical";

@@ -89,6 +89,9 @@ export function buildPublicGroupRows({ tournamentId, stageKey, groupKey, setting
     const sameSideNext = nextWin && sideOf(byNo.get(nextWin)) === sideOf(match) ? String(nextWin) : "";
     const dates = formatRoundDates(match.deadline_utc);
     const done = text(match.status) === "Done";
+    // A live match (In progress) shows the games won so far; the BGA updater keeps dw1/dw2 current.
+    const live = text(match.status) === "In progress";
+    const scoreOf = (value) => (done ? String(value ?? "") : live ? String(value ?? 0) : "");
     return {
       tournament_id: tournamentId,
       duel_id: match.id,
@@ -104,9 +107,12 @@ export function buildPublicGroupRows({ tournamentId, stageKey, groupKey, setting
       player1_id: player1.id,
       player2: player2.name,
       player2_id: player2.id,
-      score1: done ? String(match.dw1 ?? "") : "",
-      score2: done ? String(match.dw2 ?? "") : "",
+      score1: scoreOf(match.dw1),
+      score2: scoreOf(match.dw2),
       status: text(match.status),
+      is_live: live,
+      // 'forfeit': the bracket shows Forfeit Win instead of the match time.
+      result_type: done ? text(match.result_type) : "",
       duel_format: match.duel_format || "",
       time: formatMatchTime(match.time_utc),
     };
@@ -164,7 +170,7 @@ export async function loadPublicCclBrackets(db, tournament) {
   const duels = await dbAll(
     db,
     `SELECT id, group_id, bracket_no, bracket_side, round_name, deadline_utc, duel_format, time_utc,
-            COALESCE(NULLIF(trim(status), ''), 'Draft') AS status, cancellation_reason, dw1, dw2,
+            COALESCE(NULLIF(trim(status), ''), 'Draft') AS status, cancellation_reason, dw1, dw2, result_type,
             player_1_id, player_2_id, p1_source, p2_source, is_conditional
      FROM duels
      WHERE upper(trim(tournament_id)) = upper(trim(?)) AND group_id IS NOT NULL AND deleted_at IS NULL`,

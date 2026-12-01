@@ -95,6 +95,7 @@ async function createDatabase(t) {
       source_type TEXT, is_test INTEGER NOT NULL DEFAULT 0, stage TEXT, group_name TEXT, round_name TEXT,
       round_order INTEGER, deadline_utc TEXT, proposed_time_utc TEXT, proposed_time_by_player_id TEXT,
       proposed_time_status TEXT, cancellation_reason TEXT, created_by TEXT, updated_by TEXT, deleted_at TEXT,
+      result_type TEXT, forfeit_player_id TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     INSERT INTO tournaments VALUES ('CCL-2027', 'Carcassonne Champions League 2027', 'CCL 2027', 'Individuals', 'CCL', 1, 0, 'ccl-2027');
@@ -164,6 +165,10 @@ test("public brackets: placeholders before the draw, players, Byes and scores af
 
   await call("POST /ccl/:tournamentId/stages/:stageKey/draw", { tournamentId: "CCL-2027", stageKey: "Q2" }, { id: 1, admin: 1 });
   const played = (await all(db, "SELECT id, player_1_id FROM duels WHERE stage = 'Q2' AND bracket_no = 1 AND status = 'Planned' LIMIT 1"))[0];
+  // A live match shows its score so far, 0 for a side without a won game yet.
+  await run(db, "UPDATE duels SET dw1 = 1, dw2 = NULL, status = 'In progress', time_utc = '2026-11-25T19:30:00Z' WHERE id = ?", [played.id]);
+  const live = (await call(route, { tournamentId: "CCL-2027" })).body.duels.find((item) => item.duel_id === played.id);
+  assert.deepEqual([live.score1, live.score2, live.is_live], ["1", "0", true]);
   await run(db, "UPDATE duels SET dw1 = 2, dw2 = 1, status = 'Done', time_utc = '2026-11-25T19:30:00Z' WHERE id = ?", [played.id]);
   await syncCclBrackets(db, "CCL-2027");
 

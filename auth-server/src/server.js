@@ -5808,6 +5808,10 @@ function ensureDuelsSchema() {
         addColumnIfMissing(columns, "duels", "badge_name", "TEXT");
         addColumnIfMissing(columns, "duels", "badge_color", "TEXT");
         addColumnIfMissing(columns, "duels", "main_event", "INTEGER NOT NULL DEFAULT 0 CHECK (main_event IN (0, 1))");
+        // How a Done result came about: NULL = played; 'forfeit' = a player conceded before any game
+        // (forfeit_player_id), the opponent wins games_to_win:0. The result counts like a played one.
+        addColumnIfMissing(columns, "duels", "result_type", "TEXT CHECK (result_type IS NULL OR result_type IN ('forfeit'))");
+        addColumnIfMissing(columns, "duels", "forfeit_player_id", "TEXT");
         db.run(
           "UPDATE duels SET ranking = 1 WHERE ranking IS NULL",
           (normalizeErr) => {
@@ -8583,6 +8587,8 @@ registerCclBracketRoutes(app, {
   requireAuthenticated,
   getAuditActor,
   logAuditEvent,
+  // An admin result or a Forfeit Win changes the players' GG Elo.
+  onResultChanged: () => scheduleProfileGgEloAutoRecalculation(),
 });
 
 registerCclPublicBracketRoutes(app, { db });
@@ -19342,6 +19348,7 @@ app.post("/duels/:id/games/save", (req, res) => {
         d.player_1_id,
         d.player_2_id,
         d.status AS duel_status,
+        d.result_type,
         COALESCE(d.ranking, 0) AS ranking,
         d.challenge_period_id,
         d.challenge_request_id,

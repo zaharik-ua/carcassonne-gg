@@ -10,6 +10,7 @@
 // Group Final Reset: played only when the lower-bracket finalist (player 2) wins the Group Final;
 // otherwise it is Cancelled with cancellation_reason 'not_needed'.
 
+import { isCclGamePlayed } from "./ccl-cases.js";
 import { loadCclTournament, writeCclQualificationResult } from "./ccl-routes.js";
 import { buildBracketLinks, parseSlotSource } from "./double-elimination.js";
 import { hasTournamentAdminAccess } from "./tournament-admin-access.js";
@@ -380,10 +381,14 @@ function requestError(status, message, data = undefined) {
   return Object.assign(new Error(message), { status, data });
 }
 
+async function loadGamesToWin(db, duel) {
+  const format = await dbGet(db, "SELECT games_to_win FROM duel_formats WHERE lower(trim(format)) = lower(trim(?)) LIMIT 1", [duel.duel_format]);
+  return Math.max(1, Number(format?.games_to_win) || 1);
+}
+
 // "2:1" in the duel's format: the winner has exactly games_to_win, the loser fewer.
 async function validateScore(db, duel, dw1, dw2) {
-  const format = await dbGet(db, "SELECT games_to_win FROM duel_formats WHERE lower(trim(format)) = lower(trim(?)) LIMIT 1", [duel.duel_format]);
-  const gamesToWin = Math.max(1, Number(format?.games_to_win) || 1);
+  const gamesToWin = await loadGamesToWin(db, duel);
   const valid = [dw1, dw2].every((value) => Number.isInteger(value) && value >= 0)
     && Math.max(dw1, dw2) === gamesToWin && Math.min(dw1, dw2) < gamesToWin;
   if (!valid) throw requestError(400, `The score must be won ${gamesToWin} games to fewer (${duel.duel_format || "format"})`);
@@ -395,6 +400,9 @@ export function registerCclBracketRoutes(app, {
   getAuditActor = () => ({}),
   logAuditEvent = null,
   logger = console,
+  // Called after an admin result changes a match (e.g. to recalculate the GG Elo).
+  onResultChanged = null,
+  now = () => new Date(),
 }) {
   if (!app || !db || typeof requireAuthenticated !== "function") {
     throw new Error("app, db and requireAuthenticated are required");
@@ -442,32 +450,79 @@ export function registerCclBracketRoutes(app, {
     return res.json({ ok: true, ...result });
   }));
 
-  // Admin result of a bracket match (a no-show, a result entered by hand), or { clear: true }.
-  // Refused when it would change the players of a match that has already started.
+  // Admin result of a CCL match, one of:
+  // - { dw1, dw2 }: a result entered by hand;
+  // - { forfeit_player_id }: Forfeit Win — that player concedes the whole match before any game is played,
+  //   the opponent wins games_to_win:0 (2:0 in Bo3, 3:0 in Bo5). It counts like a played result (standings,
+  //   GG Elo, Fantasy). A match without a time gets the forfeit moment as its time (GG Elo orders by it);
+  // - { clear: true }: back to Planned (Draft without two players).
+  // For a bracket match, refused when it would change the players of a match that has already started.
   app.post("/ccl/matches/:id/result", requireAuthenticated, handle("Failed to save the match result", async (req, res) => {
     const duel = await dbGet(
       db,
       `SELECT * FROM duels WHERE upper(trim(id)) = upper(trim(?)) AND deleted_at IS NULL
-         AND source_type = 'ccl' AND group_id IS NOT NULL LIMIT 1`,
+         AND source_type = 'ccl' LIMIT 1`,
       [text(req.params.id)]
     );
-    if (!duel) throw requestError(404, "Bracket match not found");
+    if (!duel) throw requestError(404, "Match not found");
     const tournament = await requireAdmin(req, duel.tournament_id);
+    const isBracket = !!text(duel.group_id);
     const clear = req.body?.clear === true;
-    const dw1 = clear ? null : Number(req.body?.dw1);
-    const dw2 = clear ? null : Number(req.body?.dw2);
+    const forfeitPlayerId = clear ? "" : text(req.body?.forfeit_player_id);
+    const playerIds = [text(duel.player_1_id), text(duel.player_2_id)];
+    let dw1 = null;
+    let dw2 = null;
     if (!clear) {
-      if (!text(duel.player_1_id) || !text(duel.player_2_id)) throw requestError(409, "The match has no two players yet");
-      await validateScore(db, duel, dw1, dw2);
+      if (!playerIds[0] || !playerIds[1]) throw requestError(409, "The match has no two players yet");
+      if (forfeitPlayerId) {
+        if (!playerIds.includes(forfeitPlayerId)) throw requestError(400, "The player who forfeits must play in this match");
+        if (text(duel.status) === "Cancelled") throw requestError(409, "The match is cancelled");
+        const games = await dbAll(
+          db,
+          "SELECT player_1_score, player_2_score, player_1_rank, player_2_rank, status FROM games WHERE duel_id = ? AND deleted_at IS NULL",
+          [duel.id]
+        );
+        if (games.some(isCclGamePlayed)) {
+          throw requestError(409, "The match already has played games; edit its result instead of a Forfeit Win");
+        }
+        const gamesToWin = await loadGamesToWin(db, duel);
+        dw1 = forfeitPlayerId === playerIds[0] ? 0 : gamesToWin;
+        dw2 = forfeitPlayerId === playerIds[1] ? 0 : gamesToWin;
+      } else {
+        dw1 = Number(req.body?.dw1);
+        dw2 = Number(req.body?.dw2);
+        await validateScore(db, duel, dw1, dw2);
+      }
     }
+    const status = clear ? (playerIds[0] && playerIds[1] ? "Planned" : "Draft") : "Done";
     const by = actorId(req.user);
     const synced = await inTransaction(async () => {
-      const before = new Set((await planCclBracketSync(db, tournament.id)).conflicts.map((conflict) => conflict.duel_id));
-      await dbRun(
-        db,
-        `UPDATE duels SET dw1 = ?, dw2 = ?, status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-        [dw1, dw2, clear ? (text(duel.player_1_id) && text(duel.player_2_id) ? "Planned" : "Draft") : "Done", by, duel.id]
-      );
+      const before = isBracket
+        ? new Set((await planCclBracketSync(db, tournament.id)).conflicts.map((conflict) => conflict.duel_id))
+        : null;
+      if (forfeitPlayerId) {
+        // Empty game rows of the match (no game was played) go with it; any pending time proposal ends.
+        await dbRun(db, "UPDATE games SET deleted_at = CURRENT_TIMESTAMP WHERE duel_id = ? AND deleted_at IS NULL", [duel.id]);
+        await dbRun(
+          db,
+          `UPDATE duels
+           SET dw1 = ?, dw2 = ?, status = 'Done', result_type = 'forfeit', forfeit_player_id = ?,
+             time_utc = COALESCE(NULLIF(trim(time_utc), ''), ?),
+             proposed_time_utc = NULL, proposed_time_by_player_id = NULL, proposed_time_status = 'accepted',
+             results_last_error = NULL, results_checked_at = CURRENT_TIMESTAMP,
+             updated_by = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [dw1, dw2, forfeitPlayerId, now().toISOString(), by, duel.id]
+        );
+      } else {
+        await dbRun(
+          db,
+          `UPDATE duels SET dw1 = ?, dw2 = ?, status = ?, result_type = NULL, forfeit_player_id = NULL,
+             updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+          [dw1, dw2, status, by, duel.id]
+        );
+      }
+      if (!isBracket) return {};
       const result = await syncCclBracketsInTransaction(db, tournament.id, { actorId: by });
       const added = result.conflicts.filter((conflict) => !before.has(conflict.duel_id));
       if (added.length) {
@@ -475,15 +530,42 @@ export function registerCclBracketRoutes(app, {
       }
       return result;
     });
+    const after = await dbGet(
+      db,
+      "SELECT id, status, dw1, dw2, time_utc, result_type, forfeit_player_id FROM duels WHERE id = ?",
+      [duel.id]
+    );
+    const changes = {};
+    ["status", "dw1", "dw2", "time_utc", "result_type", "forfeit_player_id"].forEach((field) => {
+      const old = duel[field] ?? null;
+      const next = after?.[field] ?? null;
+      if (old !== next) changes[field] = { old, new: next };
+    });
     audit(req, {
-      event_type: clear ? "ccl.match.result_cleared" : "ccl.match.result_set",
+      event_type: clear ? "ccl.match.result_cleared" : forfeitPlayerId ? "ccl.match.forfeit_set" : "ccl.match.result_set",
       entity_type: "duel",
       action: "update",
       record_id: duel.id,
-      changes: { dw1: { old: duel.dw1 ?? null, new: dw1 }, dw2: { old: duel.dw2 ?? null, new: dw2 } },
-      metadata: { tournament_id: tournament.id },
+      changes,
+      metadata: {
+        tournament_id: tournament.id,
+        ...(forfeitPlayerId && text(req.body?.reason) ? { reason: text(req.body.reason).slice(0, 1000) } : {}),
+      },
     });
     if (synced.updates?.length || synced.stages?.length || synced.results?.length) audit(req, bracketAuditEntry(synced));
-    return res.json({ ok: true, updates: synced.updates || [], results: synced.results || [], stages: synced.stages || [] });
+    if (typeof onResultChanged === "function") {
+      try {
+        onResultChanged({ duel_id: duel.id, tournament_id: tournament.id });
+      } catch (error) {
+        logger.error?.("Failed to run onResultChanged", error);
+      }
+    }
+    return res.json({
+      ok: true,
+      match: after,
+      updates: synced.updates || [],
+      results: synced.results || [],
+      stages: synced.stages || [],
+    });
   }));
 }

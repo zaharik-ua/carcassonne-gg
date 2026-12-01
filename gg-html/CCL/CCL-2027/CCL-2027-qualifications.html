@@ -523,6 +523,23 @@
     padding: 0 7px; 
   }
 
+  /* Live match (In progress): LIVE icon next to the time, the score so far on a background. */
+  .match-live-icon {
+    height: 12px;
+    width: auto;
+    margin-left: 6px;
+    vertical-align: -2px;
+  }
+  .match-score-live {
+    min-width: 10px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: #fde3e3;
+    color: #c81e1e;
+    font-weight: 700;
+    text-align: center;
+  }
+
   .highlight-player {
     background-color: #fde7ea !important;
   }
@@ -760,6 +777,12 @@
   .challenge-match-result__status--completed {
     background: #d5ead5;
     color: #2b6f2b;
+  }
+
+  /* Forfeit Win: a player conceded the match before any game. */
+  .challenge-match-result__status--forfeit {
+    background: #fdead7;
+    color: #b54708;
   }
 
   .challenge-match-result__score {
@@ -2107,7 +2130,10 @@
         }
 
         // Add meta labels above match box
-        const hasTime = m.time !== null && m.time !== undefined && String(m.time).trim() !== "";
+        // Forfeit Win (a player conceded before any game) is shown in place of the match time.
+        const isForfeit = String(m.result_type || "").trim().toLowerCase() === "forfeit";
+        const isLive = m.is_live === true || String(m.status || "").trim().toLowerCase() === "in progress";
+        const hasTime = isForfeit || (m.time !== null && m.time !== undefined && String(m.time).trim() !== "");
         const isCOC = tournamentType !== "TEAM"; // COC-type brackets use duels data
         const hasKnockoutId = m.knockout_id !== null && m.knockout_id !== undefined && String(m.knockout_id).trim() !== "";
         if (hasTime || (isCOC && m.duel_format) || hasKnockoutId) {
@@ -2142,9 +2168,18 @@
           if (hasTime) {
             // Plain text time (no chip background), like earlier behavior
             const timeText = document.createElement("span");
-            timeText.textContent = formatMatchTime(m.time);
+            timeText.textContent = isForfeit ? "Forfeit Win" : formatMatchTime(m.time);
             if (isCOC && m.duel_format) timeText.style.marginLeft = "6px";
             metaWrap.appendChild(timeText);
+          }
+
+          if (isLive) {
+            const liveIcon = document.createElement("img");
+            liveIcon.className = "match-live-icon";
+            liveIcon.src = "https://carcassonne.gg/gallery_gen/f4d6792e3ac5f7356502e64aefa51f32_60x28_fit.png";
+            liveIcon.alt = "LIVE";
+            liveIcon.title = "Live";
+            metaWrap.appendChild(liveIcon);
           }
 
           container.appendChild(metaWrap);
@@ -2215,7 +2250,8 @@
         } else {
 
           // додаємо плейофф матчі з гравцями
-          opponent1Div.className = m.score1 > m.score2 ? "match-row-winner" : "match-row-loser";
+          // A live match has no winner yet: both rows stay plain.
+          opponent1Div.className = !isLive && m.score1 > m.score2 ? "match-row-winner" : "match-row-loser";
           // Player 1: logo + link
           let player1Logo = null;
           const player1Avatar = players.find(pl => pl.player_id === m.player1_id)?.avatar;
@@ -2254,6 +2290,7 @@
           player1Info.appendChild(player1Link);
           const score1Span = document.createElement("span");
           score1Span.textContent = m.score1;
+          if (isLive) score1Span.className = "match-score-live";
           opponent1Div.appendChild(player1Info);
           opponent1Div.appendChild(score1Span);
           // Add data-opponent-name attribute
@@ -2262,7 +2299,7 @@
             opponent1Div.setAttribute("data-player-id", player1IdStr);
           }
           
-          opponent2Div.className = m.score1 < m.score2 ? "match-row-winner" : "match-row-loser";
+          opponent2Div.className = !isLive && m.score1 < m.score2 ? "match-row-winner" : "match-row-loser";
           // Player 2: logo + link
           let player2Logo = null;
           const player2Avatar = players.find(pl => pl.player_id === m.player2_id)?.avatar;
@@ -2301,6 +2338,7 @@
           player2Info.appendChild(player2Link);
           const score2Span = document.createElement("span");
           score2Span.textContent = m.score2;
+          if (isLive) score2Span.className = "match-score-live";
           opponent2Div.appendChild(player2Info);
           opponent2Div.appendChild(score2Span);
           // Add data-opponent-name attribute
@@ -2716,6 +2754,7 @@
       team2: bracketDuel.player2,
       format: String(cclDuel?.duel_format || bracketDuel.duel_format || "").trim(),
       status: String(cclDuel?.status || bracketDuel.status || "").trim(),
+      isForfeit: String(bracketDuel.result_type || cclDuel?.result_type || "").trim().toLowerCase() === "forfeit",
       gw1: cclDuel ? cclDuel.dw1 : (hasBracketScore ? bracketDuel.score1 : null),
       gw2: cclDuel ? cclDuel.dw2 : (hasBracketScore ? bracketDuel.score2 : null),
       games: Array.isArray(cclDuel?.games) ? cclDuel.games.filter(Boolean) : [],
@@ -2937,8 +2976,11 @@
     result.className = "challenge-match-result";
 
     const status = document.createElement("div");
-    status.className = `challenge-match-result__status${isCompleted ? " challenge-match-result__status--completed" : ""}`;
-    status.textContent = isCompleted ? "COMPLETED" : "IN PROGRESS";
+    const isForfeit = isCompleted && match?.isForfeit === true;
+    status.className = `challenge-match-result__status${isForfeit
+      ? " challenge-match-result__status--forfeit"
+      : isCompleted ? " challenge-match-result__status--completed" : ""}`;
+    status.textContent = isForfeit ? "FORFEIT WIN" : isCompleted ? "COMPLETED" : "IN PROGRESS";
     result.appendChild(status);
 
     const score = document.createElement("div");

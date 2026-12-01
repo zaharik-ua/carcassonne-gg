@@ -105,6 +105,8 @@ async function createDatabase(t) {
       badge_name TEXT,
       badge_color TEXT,
       main_event INTEGER NOT NULL DEFAULT 0,
+      result_type TEXT,
+      forfeit_player_id TEXT,
       created_by TEXT,
       updated_by TEXT,
       deleted_by TEXT,

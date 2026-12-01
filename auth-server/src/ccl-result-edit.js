@@ -10,6 +10,12 @@ export function isCclResultEditableStatus(status) {
   return ["done", "error"].includes(text(status).toLowerCase());
 }
 
+// Forfeit Win (duels.result_type): no games were played, so there is nothing to edit;
+// an admin removes the forfeit (Clear result) first.
+export function isCclForfeit(duel) {
+  return text(duel?.result_type).toLowerCase() === "forfeit";
+}
+
 // ISO end of the players' editing window, or null when the match has no start time.
 export function getCclResultEditUntil(timeUtc) {
   const startTs = Date.parse(text(timeUtc));
@@ -22,6 +28,9 @@ export function getCclResultEditAccess({ duel, playerId, isAdmin, now = new Date
   const until = getCclResultEditUntil(duel?.time_utc);
   if (!isCclResultEditableStatus(duel?.status)) {
     return { allowed: false, expired: false, until, message: "Match results can be edited only for Done or Error matches" };
+  }
+  if (isCclForfeit(duel)) {
+    return { allowed: false, expired: false, until, forfeit: true, message: "The match ended with a Forfeit Win; remove it before editing the games" };
   }
   if (isAdmin) return { allowed: true, expired: false, until };
   const id = text(playerId);

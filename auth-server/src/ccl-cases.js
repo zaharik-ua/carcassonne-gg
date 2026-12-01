@@ -62,7 +62,7 @@ export function isCclGamePlayed(game) {
 //   change proposal (Report a problem next to the time button);
 // - no_show: Error and no game played (Resolve: a no-show, an agreed reschedule or Other);
 // - incomplete: Error with at least one game played (Resolve);
-// - result_dispute: Done and the players' result editing window is over (Report a problem).
+// - result_dispute: Done and the players' result editing window is over, or a Forfeit Win (Report a problem).
 export function getCclCaseScenario({ match, games = [], playerId, now = new Date() }) {
   if (!getDuelSide(match, playerId)) return null;
   if (!text(match?.player_1_id) || !text(match?.player_2_id)) return null;
@@ -74,7 +74,7 @@ export function getCclCaseScenario({ match, games = [], playerId, now = new Date
   if (status === "error") return (games || []).some(isCclGamePlayed) ? "incomplete" : "no_show";
   if (status === "done") {
     const access = getCclResultEditAccess({ duel: match, playerId, isAdmin: false, now });
-    return access.expired ? "result_dispute" : null;
+    return access.expired || access.forfeit ? "result_dispute" : null;
   }
   return null;
 }
@@ -84,7 +84,7 @@ async function loadCclDuel(db, duelId) {
     db,
     `
       SELECT id, tournament_id, status, time_utc, player_1_id, player_2_id, deadline_utc,
-        proposed_time_utc, proposed_time_by_player_id, proposed_time_status
+        proposed_time_utc, proposed_time_by_player_id, proposed_time_status, result_type
       FROM duels
       WHERE deleted_at IS NULL
         AND source_type = ?

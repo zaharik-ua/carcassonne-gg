@@ -89,7 +89,25 @@ ID дуелі: `<tournament_id>-<8 символів uuid>` — стабільн�
 `player-hub-menu.html`, `player-hub.html` — `canSeeTournament` пропускає CCL-турніри
 для адмінів і учасників.
 
-## 6. Рішення та наступні кроки
+## 6. Forfeit Win
+
+Гравець відмовляється від усього матчу **до першої зіграної гри**; адмін турніру фіксує це
+на сторінці матчу (Player Hub → Admin mode → View → *Forfeit Win*).
+
+- Дані: `duels.status = 'Done'`, переможцю `games_to_win` формату (Bo3 → 2:0, Bo5 → 3:0), плюс
+  `duels.result_type = 'forfeit'` і `duels.forfeit_player_id` (хто здався). Порожні рядки `games` м'яко видаляються.
+- Матч без часу отримує `time_utc` = момент фіксації (GG Elo впорядковує дуелі за часом); погоджений час лишається.
+- Результат рахується як зіграний: сітка, особиста статистика, GG Elo (перерахунок запускається одразу), Fantasy.
+- API: `POST /ccl/matches/:id/result` з `{ forfeit_player_id, reason? }`; `{ clear: true }` знімає forfeit
+  (матч знову `Planned`, час не змінюється). Причина — в `audit_trail` (`ccl.match.forfeit_set`).
+- Відмова: немає двох гравців, матч `Cancelled`, або вже є зіграна гра (тоді редагують результат).
+- Ігри forfeit-матчу не редагуються ні гравцями, ні адміном, *Get Results* недоступний — спершу *Remove Forfeit*.
+  Гравець може оскаржити результат через *Report a problem*.
+- Показ: у Player Hub і в сітці кваліфікацій «Forfeit Win» замість часу; у попапі матчу статус FORFEIT WIN
+  (помаранчевий) замість COMPLETED.
+- Пізніше: подвійний forfeit (`double_forfeit`, без переможця).
+
+## 7. Рішення та наступні кроки
 
 Вирішено:
 

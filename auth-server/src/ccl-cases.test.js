@@ -30,7 +30,8 @@ async function createDatabase(t) {
       id TEXT PRIMARY KEY, tournament_id TEXT, source_type TEXT, status TEXT, time_utc TEXT,
       player_1_id TEXT, player_2_id TEXT, deadline_utc TEXT, dw1 INTEGER, dw2 INTEGER,
       proposed_time_utc TEXT, proposed_time_by_player_id TEXT, proposed_time_status TEXT,
-      results_last_error TEXT, results_checked_at TEXT, updated_by TEXT, updated_at TEXT, deleted_at TEXT
+      results_last_error TEXT, results_checked_at TEXT, updated_by TEXT, updated_at TEXT, deleted_at TEXT,
+      result_type TEXT, forfeit_player_id TEXT
     );
     CREATE TABLE games (
       id INTEGER PRIMARY KEY, duel_id TEXT, player_1_score INTEGER, player_2_score INTEGER,

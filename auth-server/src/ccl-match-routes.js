@@ -19,7 +19,7 @@ import {
   planDuelTimeProposalDeletion,
 } from "./duel-time-proposals.js";
 import { calculateGgDuelRating, loadGgRatingContext } from "./gg-ratings.js";
-import { getCclResultEditAccess, isCclResultEditableStatus } from "./ccl-result-edit.js";
+import { getCclResultEditAccess, isCclForfeit, isCclResultEditableStatus } from "./ccl-result-edit.js";
 import { getCclCaseScenario, restoreDuelResult, snapshotDuelResult } from "./ccl-cases.js";
 import { canManageTournamentAccessUsers, hasTournamentAdminAccess } from "./tournament-admin-access.js";
 
@@ -46,7 +46,9 @@ const MATCH_SELECT_SQL = `
     group_id,
     badge_name,
     badge_color,
-    COALESCE(main_event, 0) AS main_event
+    COALESCE(main_event, 0) AS main_event,
+    result_type,
+    forfeit_player_id
   FROM duels
   WHERE deleted_at IS NULL
     AND source_type = '${CCL_MATCH_SOURCE_TYPE}'
@@ -259,6 +261,9 @@ function formatMatch(match, context, viewerPlayerId, { isAdmin = false, games = 
     status: match.status,
     dw1: match.dw1 ?? null,
     dw2: match.dw2 ?? null,
+    // 'forfeit': Forfeit Win, forfeit_player_id conceded (ccl-bracket.js, POST /ccl/matches/:id/result).
+    result_type: match.result_type || null,
+    forfeit_player_id: match.forfeit_player_id || null,
     player_1: formatPlayer(match.player_1_id, context),
     player_2: formatPlayer(match.player_2_id, context),
     proposed_time_utc: match.proposed_time_utc || null,
@@ -493,6 +498,7 @@ export function registerCclMatchRoutes(app, {
     const { match, tournament, actor } = await loadMatchContext(db, req.user, req.params.id);
     if (!actor.isAdmin) throw requestError(403, "Forbidden");
     if (!text(match.time_utc)) throw requestError(409, "Set the match time first");
+    if (isCclForfeit(match)) throw requestError(409, "The match ended with a Forfeit Win; remove it first");
     if (refreshingDuels.has(match.id)) throw requestError(409, "Results of this match are being checked. Try again in a minute");
 
     refreshingDuels.add(match.id);
