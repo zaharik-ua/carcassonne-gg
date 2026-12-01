@@ -14,8 +14,8 @@ import { loadAssociationsById, loadCclTournament } from "./ccl-routes.js";
 // - Until the late deadline a user without a locked team saves a draft and commits it: Commit cannot be undone,
 //   it locks the team and only matches that start after it count (scoring_from).
 // - Points are counted from the CCL matches (duels) on every request, never stored: 2:0 → 3, 2:1 → 2, 1:2 → 1,
-//   0:2 → 0 per player; a team scores the sum of its players. From the main deadline the leaderboard and the
-//   locked teams are public.
+//   0:2 → 0 per player; a team scores the sum of its players (equal points: the cheaper team ranks higher).
+//   From the main deadline the leaderboard and the locked teams are public.
 //
 // No foreign keys to tournament_players: the CCL module rebuilds that table, and a deleted slot must not
 // take a saved team with it.
@@ -581,14 +581,19 @@ export function resultCounts(result, scoringFrom) {
   return at !== null && at >= timeOf(scoringFrom);
 }
 
-// Most points first; equal points share a place (1, 2, 2, 4), then by team name.
+// Most points first; on equal points the cheaper team (less spent) is higher. Teams equal on both
+// share a place (1, 2, 2, 4) and are listed by team name.
 export function rankTeams(rows) {
+  const cost = (row) => halves(row.spent ?? 0);
   const sorted = [...rows].sort((left, right) => (
-    right.points - left.points || String(left.team_name).localeCompare(String(right.team_name))
+    right.points - left.points
+    || cost(left) - cost(right)
+    || String(left.team_name).localeCompare(String(right.team_name))
   ));
   let rank = 0;
   return sorted.map((row, index) => {
-    if (index === 0 || row.points !== sorted[index - 1].points) rank = index + 1;
+    const previous = sorted[index - 1];
+    if (index === 0 || row.points !== previous.points || cost(row) !== cost(previous)) rank = index + 1;
     return { rank, ...row };
   });
 }
@@ -865,7 +870,7 @@ export function registerFantasyRoutes(app, {
   });
   const committedAt = (team) => (team.entry_type === "late" ? team.locked_at || null : null);
 
-  // Public, from the main deadline: locked teams ranked by points. Before it: { available: false }.
+  // Public, from the main deadline: locked teams ranked by points, then by the lower cost. Before it: { available: false }.
   app.get("/public/fantasy/:leagueId/leaderboard", handle("Failed to load the leaderboard", async (req, res) => {
     const { league } = await requireLeague(req.params.leagueId);
     const current = now();
@@ -890,6 +895,7 @@ export function registerFantasyRoutes(app, {
         entry_type: entry.team.entry_type,
         committed_at: committedAt(entry.team),
         points: entry.points,
+        spent: entry.players.reduce((sum, player) => sum + halves(player.price_at_pick), 0) / 2,
       }))),
     });
   }));

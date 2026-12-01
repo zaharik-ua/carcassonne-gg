@@ -102,3 +102,19 @@ test("detects a stale proposal snapshot", () => {
     expected_proposed_time_utc: null, expected_proposed_time_by_player_id: null, expected_proposed_time_status: null,
   }), false);
 });
+
+test("a stale proposal of a played match: either player or a tournament admin cancels it", () => {
+  const played = planned({
+    status: "Done",
+    time_utc: "2026-11-24T13:00:00.000Z",
+    proposed_time_utc: "2026-11-24T19:15:00.000Z",
+    proposed_time_by_player_id: "olena",
+    proposed_time_status: "change_pending",
+  });
+  const cleared = { proposed_time_utc: null, proposed_time_by_player_id: null, proposed_time_status: "accepted" };
+  assert.deepEqual(planDuelTimeProposalDeletion({ duel: played, actorPlayerId: "olena" }).value, cleared);
+  assert.deepEqual(planDuelTimeProposalDeletion({ duel: played, actorPlayerId: "taras" }).value, cleared);
+  assert.equal(planDuelTimeProposalDeletion({ duel: played, actorPlayerId: "juan" }).status, 403);
+  // An admin cancels a pending proposal of a planned match too.
+  assert.deepEqual(planDuelTimeProposalDeletion({ duel: { ...played, status: "Planned" }, actorPlayerId: null, asAdmin: true }).value, cleared);
+});

@@ -974,6 +974,8 @@
   .ff-lb-detail-row td { padding: 0; background: #f0f6fb; }
   .ff-lb-detail { display: grid; gap: 6px; padding: 10px 12px 12px 34px; }
   .ff-lb-meta { color: var(--muted); font-size: 12px; }
+  .ff-lb-cost { color: var(--muted); }
+  .ff-lb-note { margin-bottom: 8px; }
   .ff-lb-player {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2503,13 +2505,18 @@
       panel.appendChild(el("div", "ff-empty", "No teams in the game yet."));
       return panel;
     }
+    panel.appendChild(el("div", "ff-lb-meta ff-lb-note", "Teams with equal points are ranked by cost: the cheaper team is higher."));
     const wrap = el("div", "ff-table-wrap");
     wrap.style.maxHeight = "none";
     const table = el("table", "ff-table");
     const thead = el("thead");
     const headRow = el("tr");
-    [["", ""], ["#", "num"], ["Team", ""], ["Owner", ""], ["Points", "num"]]
-      .forEach(([label, className]) => headRow.appendChild(el("th", className, label)));
+    [["", ""], ["#", "num"], ["Team", ""], ["Owner", ""], ["Points", "num"], ["Cost", "num", "Tiebreaker: on equal points the cheaper team ranks higher"]]
+      .forEach(([label, className, tip]) => {
+        const th = el("th", className, label);
+        if (tip) th.title = tip;
+        headRow.appendChild(th);
+      });
     thead.appendChild(headRow);
     const tbody = el("tbody");
     leaderboard.teams.forEach((row) => {
@@ -2527,7 +2534,8 @@
         el("td", "num", String(row.rank)),
         nameCell,
         ownerCell(row.owner, row.owner_verified),
-        el("td", "num", String(row.points))
+        el("td", "num", String(row.points)),
+        el("td", "num ff-lb-cost", row.spent == null ? "–" : credits(row.spent))
       );
       tr.addEventListener("click", () => toggleTeamRow(row.team_id));
       tr.addEventListener("keydown", (event) => {
@@ -2540,7 +2548,7 @@
       if (open) {
         const detailRow = el("tr", "ff-lb-detail-row");
         const cell = el("td");
-        cell.colSpan = 5;
+        cell.colSpan = 6;
         cell.appendChild(renderTeamDetails(row.team_id));
         detailRow.appendChild(cell);
         tbody.appendChild(detailRow);

@@ -80,14 +80,18 @@ export function planDuelTimeProposal({ duel, actorPlayerId, proposedTimeUtc }) {
   };
 }
 
-// The player who made the proposal withdraws it; the match keeps its current time.
-export function planDuelTimeProposalDeletion({ duel, actorPlayerId }) {
-  const side = getDuelSide(duel, actorPlayerId);
-  if (!side) return denied(403, "Only the players of this match can delete its time proposal");
-  if (!isPlannedDuel(duel)) return denied(409, "The time can be changed only for a planned match");
+// The proposal is cancelled; the match keeps its current time. Who may cancel it:
+// - the player who made it;
+// - either player once the match is no longer planned (e.g. played before the proposal was answered);
+// - a tournament admin (`asAdmin`), at any status.
+export function planDuelTimeProposalDeletion({ duel, actorPlayerId, asAdmin = false }) {
   if (!isActiveDuelTimeProposal(duel)) return denied(409, "There is no pending time proposal for this match");
-  if (text(duel.proposed_time_by_player_id) !== text(actorPlayerId)) {
-    return denied(403, "Only the player who made this proposal can delete it");
+  if (!asAdmin) {
+    const side = getDuelSide(duel, actorPlayerId);
+    if (!side) return denied(403, "Only the players of this match can delete its time proposal");
+    if (isPlannedDuel(duel) && text(duel.proposed_time_by_player_id) !== text(actorPlayerId)) {
+      return denied(403, "Only the player who made this proposal can delete it");
+    }
   }
   return {
     value: {

@@ -9530,7 +9530,7 @@
       const { winner, loser } = sides();
       summary.textContent = winner
         ? `${cclPlayerName(loser)} concedes the match. ${cclPlayerName(winner)} wins`
-          + `${gamesToWin ? ` ${gamesToWin}:0` : ""}; the result counts like a played one: bracket, GG rating and Fantasy.`
+          + `${gamesToWin ? ` ${gamesToWin}:0` : ""}.`
         : "Choose the winner: the opponent concedes the whole match without playing a game.";
     }
     refreshSummary();
@@ -10345,7 +10345,9 @@
 
   // `canAcceptForPlayer`: a global admin may accept the time for the awaiting player
   // (e.g. that player cannot create an account on the site).
-  function createCclProposalPanel(match, { canAcceptForPlayer = false } = {}) {
+  // `cancelAs`: "admin" (tournament admin) or "player" shows Cancel request, e.g. for a match played
+  // before the proposal was answered.
+  function createCclProposalPanel(match, { canAcceptForPlayer = false, cancelAs = "" } = {}) {
     if (!isCclActiveProposal(match)) return null;
     const { proposer, awaiting } = cclProposalSides(match);
     const panel = document.createElement("div");
@@ -10367,7 +10369,38 @@
       button.addEventListener("click", () => openCclAdminAcceptTimeModal(match));
       panel.querySelector(".cp-time-proposal-footer").appendChild(button);
     }
+    if (cancelAs) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "cp-edit-btn";
+      button.textContent = "Cancel request";
+      button.addEventListener("click", () => openCclCancelProposalModal(match, cancelAs === "admin"));
+      panel.querySelector(".cp-time-proposal-footer").appendChild(button);
+    }
     return panel;
+  }
+
+  // Cancels the pending time proposal; the match keeps its current time.
+  function openCclCancelProposalModal(match, asAdmin) {
+    const { proposer } = cclProposalSides(match);
+    const ui = createCclModal("Cancel time request");
+    ui.fields.appendChild(createCclMatchTitle(match));
+    const note = document.createElement("div");
+    note.className = "cp-time-modal-current";
+    note.textContent = `${cclPlayerName(proposer)} proposed ${formatProposalTimeUtc(match.proposed_time_utc)}. `
+      + (hasValue(match.time_utc)
+        ? `The request is cancelled; the match keeps its time ${formatProposalTimeUtc(match.time_utc)}.`
+        : "The request is cancelled; the match stays without a time.");
+    ui.fields.appendChild(note);
+    ui.addButton("Back", "cp-btn-secondary", ui.close);
+    ui.addButton("Cancel request", "cp-btn-danger", () => ui.submit(() => (
+      cclRequest(`${CCL_MATCH_URL(match.id)}/time-proposal`, "DELETE", {
+        ...(asAdmin ? { as_admin: true } : {}),
+        expected_proposed_time_utc: match.proposed_time_utc || null,
+        expected_proposed_time_by_player_id: match.proposed_time_by_player_id || null,
+        expected_proposed_time_status: match.proposed_time_status || null,
+      })
+    )));
   }
 
   // Global admin: accepts the pending proposal on behalf of the player it waits for.
@@ -11016,8 +11049,11 @@
 
     row.append(time, divider, players, actions);
     wrap.appendChild(row);
+    // A planned match: the proposer withdraws via Edit proposal → Delete. Once the match is no longer
+    // planned (played meanwhile), either player cancels the stale request here; admins always can.
     const proposal = createCclProposalPanel(match, {
       canAcceptForPlayer: !!options.manage && data.can_accept_time_for_players === true && isPlanned,
+      cancelAs: options.manage ? "admin" : match.my_side && !isPlanned ? "player" : "",
     });
     if (proposal) wrap.appendChild(proposal);
     return wrap;

@@ -576,12 +576,15 @@ export function registerCclMatchRoutes(app, {
 
   app.delete("/ccl/matches/:id/time-proposal", requireAuthenticated, handle("Failed to delete time proposal", async (req, res) => {
     const payload = req.body || {};
+    const asAdmin = payload.as_admin === true;
     const result = await inTransaction(db, async () => {
       const { match, slots, actor } = await loadMatchContext(db, req.user, req.params.id);
       if (!isDuelProposalSnapshotCurrent(match, payload)) {
         throw requestError(409, "The time proposal has changed. Reload the match and try again");
       }
-      const plan = planDuelTimeProposalDeletion({ duel: match, actorPlayerId: actor.playerId });
+      // `as_admin: true`: a tournament admin cancels the proposal (e.g. the match was played meanwhile).
+      if (asAdmin && !actor.isAdmin) throw requestError(403, "Only a tournament admin can cancel this proposal");
+      const plan = planDuelTimeProposalDeletion({ duel: match, actorPlayerId: actor.playerId, asAdmin });
       if (plan.error) throw requestError(plan.status, plan.error);
       await updateMatch(db, match.id, plan.value, actor.playerId);
       return { before: match, after: await loadMatch(db, match.id), slots, actor };
@@ -593,7 +596,11 @@ export function registerCclMatchRoutes(app, {
       action: "update",
       record_id: result.after.id,
       changes: changedFields(result.before, result.after, PROPOSAL_FIELDS),
-      metadata: { tournament_id: result.after.tournament_id },
+      metadata: {
+        tournament_id: result.after.tournament_id,
+        proposed_time_by_player_id: result.before.proposed_time_by_player_id,
+        ...(asAdmin ? { deleted_by_admin: true } : {}),
+      },
     });
     return res.json({ ok: true, match: await formatOne(db, result.after, result.slots, result.actor.playerId) });
   }));

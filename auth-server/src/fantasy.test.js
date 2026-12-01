@@ -616,6 +616,14 @@ test("equal points share a place", () => {
   assert.deepEqual(ranked.map((row) => [row.rank, row.team_name]), [[1, "C"], [2, "A"], [2, "B"], [4, "D"]]);
 });
 
+test("on equal points the cheaper team ranks higher", () => {
+  const ranked = rankTeams([
+    { team_name: "A", points: 5, spent: 100 }, { team_name: "B", points: 5, spent: 97.5 },
+    { team_name: "C", points: 5, spent: 100 }, { team_name: "D", points: 9, spent: 100 }, { team_name: "E", points: 1, spent: 50 },
+  ]);
+  assert.deepEqual(ranked.map((row) => [row.rank, row.team_name]), [[1, "D"], [2, "B"], [3, "A"], [3, "C"], [5, "E"]]);
+});
+
 // p1 (s1) 3 · p2 (s2) 0 · p3 (s3) 2 · p4 (s4) 4 · p5 (s5) 2 · p6 (s6) 1 · p7 (s7) 3 over all counted matches.
 const SCORED_MATCHES = `
   INSERT INTO duels (id, tournament_id, source_type, deleted_at, stage, group_name, round_name, player_1_id, player_2_id, status, dw1, dw2, time_utc, is_test) VALUES
