@@ -328,10 +328,7 @@ test("bracket matches keep their players and place; they cannot be deleted", asy
 test("Forfeit Win: the opponent wins games_to_win:0 and goes on; nothing is left to edit", async (t) => {
   const db = await createDatabase(t);
   const changed = [];
-  const api = createApi(db, {
-    onResultChanged: ({ duel_id: duelId }) => changed.push(duelId),
-    now: () => new Date("2026-11-20T12:00:00Z"),
-  });
+  const api = createApi(db, { onResultChanged: ({ duel_id: duelId }) => changed.push(duelId) });
   await api.call("POST /ccl/:tournamentId/stages/:stageKey/draw", { params: { stageKey: "Q3" } });
   const byNo = async () => new Map((await groupMatches(db, "X")).map((match) => [match.bracket_no, match]));
   const forfeit = (id, body) => api.call("POST /ccl/matches/:id/result", { params: { id }, body });
@@ -351,7 +348,7 @@ test("Forfeit Win: the opponent wins games_to_win:0 and goes on; nothing is left
   const [row] = await all(db, "SELECT * FROM duels WHERE id = ?", [first.id]);
   assert.deepEqual(
     [row.status, row.dw1, row.dw2, row.result_type, row.forfeit_player_id, row.time_utc],
-    ["Done", 0, 2, "forfeit", first.player_1_id, "2026-11-20T12:00:00.000Z"]
+    ["Done", 0, 2, "forfeit", first.player_1_id, null] // no time is set
   );
   assert.equal((await all(db, "SELECT deleted_at FROM games WHERE id = 'g-empty'")).at(0).deleted_at !== null, true);
   matches = await byNo();
@@ -360,7 +357,7 @@ test("Forfeit Win: the opponent wins games_to_win:0 and goes on; nothing is left
   assert.equal(entry.metadata.reason, "Cannot play this week");
   assert.deepEqual(changed, [first.id]);
 
-  // Bo5 → 3:0; a match with an agreed time keeps it.
+  // Bo5 → 3:0; an agreed time stays as it is.
   const third = matches.get(3);
   await run(db, "UPDATE duels SET duel_format = 'Bo5', time_utc = '2026-11-22T18:00:00Z' WHERE id = ?", [third.id]);
   assert.equal((await forfeit(third.id, { forfeit_player_id: third.player_2_id })).status, 200);

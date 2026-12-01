@@ -402,7 +402,6 @@ export function registerCclBracketRoutes(app, {
   logger = console,
   // Called after an admin result changes a match (e.g. to recalculate the GG Elo).
   onResultChanged = null,
-  now = () => new Date(),
 }) {
   if (!app || !db || typeof requireAuthenticated !== "function") {
     throw new Error("app, db and requireAuthenticated are required");
@@ -454,7 +453,7 @@ export function registerCclBracketRoutes(app, {
   // - { dw1, dw2 }: a result entered by hand;
   // - { forfeit_player_id }: Forfeit Win — that player concedes the whole match before any game is played,
   //   the opponent wins games_to_win:0 (2:0 in Bo3, 3:0 in Bo5). It counts like a played result (standings,
-  //   GG Elo, Fantasy). A match without a time gets the forfeit moment as its time (GG Elo orders by it);
+  //   GG Elo, Fantasy). The match time is not changed;
   // - { clear: true }: back to Planned (Draft without two players).
   // For a bracket match, refused when it would change the players of a match that has already started.
   app.post("/ccl/matches/:id/result", requireAuthenticated, handle("Failed to save the match result", async (req, res) => {
@@ -507,12 +506,12 @@ export function registerCclBracketRoutes(app, {
           db,
           `UPDATE duels
            SET dw1 = ?, dw2 = ?, status = 'Done', result_type = 'forfeit', forfeit_player_id = ?,
-             time_utc = COALESCE(NULLIF(trim(time_utc), ''), ?),
-             proposed_time_utc = NULL, proposed_time_by_player_id = NULL, proposed_time_status = 'accepted',
+             proposed_time_utc = NULL, proposed_time_by_player_id = NULL,
+             proposed_time_status = CASE WHEN trim(COALESCE(time_utc, '')) <> '' THEN 'accepted' END,
              results_last_error = NULL, results_checked_at = CURRENT_TIMESTAMP,
              updated_by = ?, updated_at = CURRENT_TIMESTAMP
            WHERE id = ?`,
-          [dw1, dw2, forfeitPlayerId, now().toISOString(), by, duel.id]
+          [dw1, dw2, forfeitPlayerId, by, duel.id]
         );
       } else {
         await dbRun(
