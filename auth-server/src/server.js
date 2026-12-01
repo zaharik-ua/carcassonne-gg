@@ -3074,6 +3074,12 @@ function normalizeTournamentTeamSize(value, fallback = DEFAULT_TOURNAMENT_TEAM_S
   return isValidTournamentTeamSize(fallback) ? Number(fallback) : DEFAULT_TOURNAMENT_TEAM_SIZE;
 }
 
+// Display priority on the main matches page: 1, 2, 3 or empty (null).
+function normalizeDisplayPriority(value) {
+  const normalized = Number.parseInt(String(value ?? "").trim(), 10);
+  return [1, 2, 3].includes(normalized) ? normalized : null;
+}
+
 function normalizeTournamentFormat(value) {
   const normalized = String(value ?? "").trim().toLowerCase();
   return TOURNAMENT_FORMATS.find((format) => format.toLowerCase() === normalized)
@@ -3198,6 +3204,7 @@ function loadTournamentAccessForUserWithCcl(tournamentId, user, cclCaptainAssoci
         COALESCE(t.tpr_benchmark_percentile, 0.75) AS tpr_benchmark_percentile,
         t.current_tpr_benchmark,
         t.tpr_calculated_at,
+        t.priority,
         t.ccl_main_registration_ends_at,
         t.ccl_q12_registration_ends_at,
         t.ccl_q3_registration_ends_at,
@@ -3350,6 +3357,7 @@ function loadTournamentAccessForUserWithCcl(tournamentId, user, cclCaptainAssoci
         tpr_smoothing: Math.max(0, bountyTprNumber(row.tpr_smoothing, 0.5)),
         tpr_benchmark_percentile: Math.min(1, Math.max(0, bountyTprNumber(row.tpr_benchmark_percentile, 0.75))),
         current_tpr_benchmark: bountyTprNumber(row.current_tpr_benchmark),
+        priority: normalizeDisplayPriority(row.priority),
         tpr_calculated_at: row.tpr_calculated_at || null,
         ...pickCclDeadlines(row),
         format_key: row.format_key || null,
@@ -3589,7 +3597,8 @@ function loadTournamentRowById(tournamentId, includeAccessUsers, done) {
         ccl_main_registration_ends_at,
         ccl_q12_registration_ends_at,
         ccl_q3_registration_ends_at,
-        format_key
+        format_key,
+        priority
       FROM tournaments
       WHERE ${buildTournamentLookupWhereClause("id")}
       LIMIT 1
@@ -3634,6 +3643,7 @@ function loadTournamentRowById(tournamentId, includeAccessUsers, done) {
         stage1_format: normalizeTournamentStageFormat(row.stage1_format),
         stage2_format: normalizeTournamentStageFormat(row.stage2_format),
         standings_scoring: normalizeStandingsScoring(row.standings_scoring),
+        priority: normalizeDisplayPriority(row.priority),
       };
       if (!includeAccessUsers) {
         done(null, tournament);
@@ -6105,6 +6115,7 @@ function ensureChallengesSchema() {
       description TEXT,
       logo TEXT,
       rivals_tournament_id TEXT,
+      priority INTEGER CHECK (priority IS NULL OR priority IN (1, 2, 3)),
       max_matches_per_player INTEGER NOT NULL DEFAULT 1,
       max_pending_requests_per_player INTEGER NOT NULL DEFAULT 3,
       status TEXT NOT NULL DEFAULT 'draft',
@@ -6143,6 +6154,12 @@ function ensureChallengesSchema() {
         addColumnIfMissing(columns || [], "challenge_periods", "logo", "TEXT");
         addColumnIfMissing(columns || [], "challenge_periods", "short_name", "TEXT");
         addColumnIfMissing(columns || [], "challenge_periods", "rivals_tournament_id", "TEXT");
+        addColumnIfMissing(
+          columns || [],
+          "challenge_periods",
+          "priority",
+          "INTEGER CHECK (priority IS NULL OR priority IN (1, 2, 3))"
+        );
         addColumnIfMissing(
           columns || [],
           "challenge_periods",
@@ -6601,6 +6618,7 @@ function ensureTournamentsSchema() {
       ccl_q12_registration_ends_at TEXT,
       ccl_q3_registration_ends_at TEXT,
       format_key TEXT,
+      priority INTEGER CHECK (priority IS NULL OR priority IN (1, 2, 3)),
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
@@ -6647,6 +6665,7 @@ function ensureTournamentsSchema() {
       addColumnIfMissing(columns, "tournaments", "ccl_q3_registration_ends_at", "TEXT");
       // CCL season format (ccl-formats.js); NULL for every other category.
       addColumnIfMissing(columns, "tournaments", "format_key", "TEXT");
+      addColumnIfMissing(columns, "tournaments", "priority", "INTEGER CHECK (priority IS NULL OR priority IN (1, 2, 3))");
       addColumnIfMissing(columns, "tournaments", "created_at", "TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP");
       addColumnIfMissing(columns, "tournaments", "updated_at", "TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP");
       // Classification is managed only by explicit migrations and type/category API writes.
@@ -9967,6 +9986,7 @@ async function loadChallengePeriodById(periodId) {
             = upper(trim(COALESCE(challenge_periods.rivals_tournament_id, '')))
           LIMIT 1
         ) AS rivals_tournament_short_title,
+        priority,
         max_matches_per_player,
         max_pending_requests_per_player,
         status,
@@ -10004,6 +10024,7 @@ function normalizeChallengePeriodPayload(payload) {
   const playStartsAt = normalizeUtcTimestamp(payload?.play_starts_at ?? payload?.playStartsAt);
   const playEndsAt = normalizeUtcTimestamp(payload?.play_ends_at ?? payload?.playEndsAt);
   const resultReviewEndsAt = normalizeUtcTimestamp(payload?.result_review_ends_at ?? payload?.resultReviewEndsAt);
+  const priority = normalizeDisplayPriority(payload?.priority);
 
   return {
     name,
@@ -10011,6 +10032,7 @@ function normalizeChallengePeriodPayload(payload) {
     description,
     logo,
     rivals_tournament_id: rivalsTournamentId,
+    priority,
     max_matches_per_player: maxMatchesPerPlayer,
     max_pending_requests_per_player: maxPendingRequestsPerPlayer,
     status,
@@ -13473,6 +13495,7 @@ app.get("/challenge-periods", requireAdmin, async (_req, res) => {
         description,
         logo,
         rivals_tournament_id,
+        priority,
         max_matches_per_player,
         max_pending_requests_per_player,
         status,
@@ -13521,6 +13544,7 @@ app.post("/challenge-periods", requireAdmin, async (req, res) => {
           description,
           logo,
           rivals_tournament_id,
+          priority,
           max_matches_per_player,
           max_pending_requests_per_player,
           status,
@@ -13533,7 +13557,7 @@ app.post("/challenge-periods", requireAdmin, async (req, res) => {
           created_at,
           updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       `,
       [
         periodId,
@@ -13542,6 +13566,7 @@ app.post("/challenge-periods", requireAdmin, async (req, res) => {
         period.description,
         period.logo,
         period.rivals_tournament_id,
+        period.priority,
         period.max_matches_per_player,
         period.max_pending_requests_per_player,
         period.status,
@@ -13627,6 +13652,7 @@ app.patch("/challenge-periods/:id", requireAdmin, async (req, res) => {
             description = ?,
             logo = ?,
             rivals_tournament_id = ?,
+            priority = ?,
             max_matches_per_player = ?,
             max_pending_requests_per_player = ?,
             status = ?,
@@ -13644,6 +13670,7 @@ app.patch("/challenge-periods/:id", requireAdmin, async (req, res) => {
           period.description,
           period.logo,
           period.rivals_tournament_id,
+          period.priority,
           period.max_matches_per_player,
           period.max_pending_requests_per_player,
           period.status,
@@ -14322,6 +14349,7 @@ function listTournamentsForRequest(req, res, next, cclCaptainAssociationId) {
         COALESCE(t.tpr_benchmark_percentile, 0.75) AS tpr_benchmark_percentile,
         t.current_tpr_benchmark,
         t.tpr_calculated_at,
+        t.priority,
         t.ccl_main_registration_ends_at,
         t.ccl_q12_registration_ends_at,
         t.ccl_q3_registration_ends_at,
@@ -14538,6 +14566,7 @@ function listTournamentsForRequest(req, res, next, cclCaptainAssociationId) {
                 tpr_smoothing: Math.max(0, bountyTprNumber(row.tpr_smoothing, 0.5)),
                 tpr_benchmark_percentile: Math.min(1, Math.max(0, bountyTprNumber(row.tpr_benchmark_percentile, 0.75))),
                 current_tpr_benchmark: bountyTprNumber(row.current_tpr_benchmark),
+                priority: normalizeDisplayPriority(row.priority),
                 tpr_calculated_at: row.tpr_calculated_at || null,
                 ...pickCclDeadlines(row),
                 format_key: row.format_key || null,
@@ -14607,6 +14636,7 @@ app.post("/tournaments", requireAdmin, async (req, res) => {
     1,
     Math.max(0, bountyTprNumber(req.body?.tpr_benchmark_percentile, 0.75))
   );
+  const priority = normalizeDisplayPriority(req.body?.priority);
   let classification;
   try {
     classification = resolveTournamentClassificationInput(req.body);
@@ -14723,10 +14753,11 @@ app.post("/tournaments", requireAdmin, async (req, res) => {
                   ccl_q12_registration_ends_at,
                   ccl_q3_registration_ends_at,
                   format_key,
+                  priority,
                   created_at,
                   updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
               `,
               [
                 id,
@@ -14757,6 +14788,7 @@ app.post("/tournaments", requireAdmin, async (req, res) => {
                 tprBenchmarkPercentile,
                 ...CCL_DEADLINE_FIELDS.map((field) => cclDeadlines.values[field]),
                 formatKey.value,
+                priority,
               ],
               (insertErr) => {
                 if (insertErr) {
@@ -14933,6 +14965,9 @@ app.patch("/tournaments/:id", requireTournamentAdmin, async (req, res) => {
           )
         )
       );
+      const priority = normalizeDisplayPriority(
+        Object.prototype.hasOwnProperty.call(req.body || {}, "priority") ? req.body.priority : currentRow.priority
+      );
       const {
         tournamentFormat,
         stage1Groups,
@@ -14983,6 +15018,7 @@ app.patch("/tournaments/:id", requireTournamentAdmin, async (req, res) => {
                   ccl_q12_registration_ends_at = ?,
                   ccl_q3_registration_ends_at = ?,
                   format_key = ?,
+                  priority = ?,
                   updated_at = CURRENT_TIMESTAMP
                 WHERE ${buildTournamentLookupWhereClause("id")}
               `,
@@ -15015,6 +15051,7 @@ app.patch("/tournaments/:id", requireTournamentAdmin, async (req, res) => {
                 tprBenchmarkPercentile,
                 ...CCL_DEADLINE_FIELDS.map((field) => cclDeadlines.values[field]),
                 formatKey.value,
+                priority,
                 rawTournamentId,
                 normalizedTournamentId || rawTournamentId,
               ],
@@ -21337,10 +21374,12 @@ function publicMainPageMatchesHandler(req, res, next) {
         cp.logo AS challenge_period_logo,
         cp.status AS challenge_period_status,
         cp.planning_starts_at AS challenge_period_planning_starts_at,
+        cp.priority AS challenge_period_priority,
         tr.name AS tournament_name,
         tr.short_title AS tournament_short_title,
         tr.logo AS tournament_logo,
-        tr.link AS tournament_link
+        tr.link AS tournament_link,
+        tr.priority AS tournament_priority
       FROM duels d
       LEFT JOIN challenge_periods cp
         ON trim(COALESCE(cp.id, '')) = trim(COALESCE(d.challenge_period_id, ''))
@@ -21444,6 +21483,7 @@ function publicMainPageMatchesHandler(req, res, next) {
         t.short_title AS tournament_short_title,
         t.logo AS tournament_logo,
         t.link AS tournament_link,
+        t.priority AS tournament_priority,
         CASE
           WHEN lower(${tournamentTypeSql("t")}) IN ('team', 'teams') THEN 'TEAM'
           WHEN lower(${tournamentTypeSql("t")}) IN ('individual', 'individuals') THEN 'Individual'
@@ -21586,6 +21626,7 @@ function publicMainPageMatchesHandler(req, res, next) {
                 external_link: row.tournament_link,
                 link: row.tournament_link,
                 type: row.tournament_type,
+                priority: normalizeDisplayPriority(row.tournament_priority),
                 stage2_format: inferStage2Format(tournamentRows),
                 tournament_format: tournamentRows.some(isStage2Row) ? "2 Stages" : null,
                 match_width: null,
@@ -21634,6 +21675,7 @@ function publicMainPageMatchesHandler(req, res, next) {
           challenge_period_logo: row.challenge_period_logo,
           challenge_period_status: row.challenge_period_status,
           challenge_period_planning_starts_at: row.challenge_period_planning_starts_at,
+          challenge_period_priority: normalizeDisplayPriority(row.challenge_period_priority),
           created_at: row.created_at,
           time_utc: row.time_utc,
           duel_format: row.duel_format,
@@ -21748,6 +21790,7 @@ function publicMainPageMatchesHandler(req, res, next) {
                 tournament_logo: row.tournament_logo,
                 tournament_link: row.tournament_link,
                 tournament_type: row.tournament_type,
+                tournament_priority: normalizeDisplayPriority(row.tournament_priority),
                 };
               }),
               challenge_duels: challengeDuelRows.map(mapStandaloneDuelRow),
@@ -21764,6 +21807,7 @@ function publicMainPageMatchesHandler(req, res, next) {
                 tournament_short_title: row.tournament_short_title,
                 tournament_logo: row.tournament_logo,
                 tournament_link: row.tournament_link,
+                tournament_priority: normalizeDisplayPriority(row.tournament_priority),
               })),
               duels: (duelRows || []).map((row) => ({
                 id: row.id,

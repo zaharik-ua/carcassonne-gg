@@ -3793,6 +3793,17 @@ function mergeEventsIntoMatches(matches, events) {
   return result;
 }
 
+// Tournament display priority set by admins: 1, 2, 3 or empty (null).
+function normalizeDisplayPriority(value) {
+  const normalized = Number.parseInt(String(value ?? "").trim(), 10);
+  return [1, 2, 3].includes(normalized) ? normalized : null;
+}
+
+// Blocks go 1, 2, 3 first, then tournaments without a priority.
+function getDisplayPriorityRank(value) {
+  return normalizeDisplayPriority(value) ?? 4;
+}
+
 function renderSection(container, title, tournaments, matches, events, options = {}) {
   const { renderEventsLast = false, showScheduleControls = false, showDayToggle = false, showRefreshButton = false, onDayChange } = options;
   const visibleMatches = getRenderableMatches(matches);
@@ -3842,14 +3853,19 @@ function renderSection(container, title, tournaments, matches, events, options =
       : tournamentEventTimes.length ? 2 : Number.NEGATIVE_INFINITY;
     const sortTimes = [...tournamentMatches.map(match => parseUtcTimestamp(match.time)), ...tournamentEventTimes];
     const sortTime = sortTimes.length ? Math.min(...sortTimes) : Number.POSITIVE_INFINITY;
-    return { tournament, sortTime, sourcePriority };
+    const matchPriority = regularMatches
+      .filter(m => m.tournament === tournament.name)
+      .map(m => normalizeDisplayPriority(m.tournament_priority))
+      .find(value => value !== null);
+    const displayRank = getDisplayPriorityRank(tournament.priority ?? matchPriority);
+    return { tournament, sortTime, sourcePriority, displayRank };
   });
-  const sortedTournaments = isSchedule
-    ? tournamentsWithSortTime
-        .slice()
-        .sort((a, b) => (b.sourcePriority - a.sourcePriority) || (a.sortTime - b.sortTime))
-        .map(entry => entry.tournament)
-    : sectionTournaments;
+  const sortedTournaments = tournamentsWithSortTime
+    .slice()
+    .sort((a, b) => (a.displayRank - b.displayRank) || (isSchedule
+      ? (b.sourcePriority - a.sourcePriority) || (a.sortTime - b.sortTime)
+      : 0))
+    .map(entry => entry.tournament);
 
   const sectionTitle = document.createElement("div");
   sectionTitle.className = "section-title";
@@ -5001,6 +5017,7 @@ function adaptDbMainPageMatchesData(data, playerDetailsById = new Map()) {
       logo: String(tournament?.logo || "").trim(),
       link: String(tournament?.link || "").trim(),
       type: String(tournament?.type || "").trim(),
+      priority: normalizeDisplayPriority(tournament?.priority),
     });
   });
 
@@ -5041,6 +5058,9 @@ function adaptDbMainPageMatchesData(data, playerDetailsById = new Map()) {
     const tournamentLink = isCcl
       ? String(duel?.tournament_link || "").trim()
       : "https://carcassonne.gg/player-hub/challenges/";
+    const tournamentPriority = normalizeDisplayPriority(
+      isCcl ? duel?.tournament_priority : duel?.challenge_period_priority
+    );
     const tournamentKey = `${tournamentName}||${tournamentLink}`;
     if (!tournamentsByKey[sectionKey].has(tournamentKey)) {
       tournamentsByKey[sectionKey].set(tournamentKey, {
@@ -5050,6 +5070,7 @@ function adaptDbMainPageMatchesData(data, playerDetailsById = new Map()) {
         logo: tournamentLogo,
         link: tournamentLink,
         type: "Individual",
+        priority: tournamentPriority,
       });
     }
 
@@ -5059,6 +5080,7 @@ function adaptDbMainPageMatchesData(data, playerDetailsById = new Map()) {
       tournament_logo: tournamentLogo,
       tournament_link: tournamentLink,
       tournament_type: "Individual",
+      tournament_priority: tournamentPriority,
       time: formatUtcIsoAsLegacyTime(timeUtc),
       team1: String(duel?.player_1_name || duel?.player_1_id || "").trim(),
       team2: String(duel?.player_2_name || duel?.player_2_id || "").trim(),
@@ -5117,6 +5139,7 @@ function adaptDbMainPageMatchesData(data, playerDetailsById = new Map()) {
     ).trim();
     const tournamentLink = String(tournamentMeta?.link || match?.tournament_link || "").trim();
     const tournamentType = String(tournamentMeta?.type || match?.tournament_type || "TEAM").trim() || "TEAM";
+    const tournamentPriority = normalizeDisplayPriority(tournamentMeta?.priority ?? match?.tournament_priority);
     const tournamentKey = `${tournamentName}||${tournamentLink}`;
     if (!tournamentsByKey[sectionKey].has(tournamentKey)) {
       tournamentsByKey[sectionKey].set(tournamentKey, {
@@ -5124,6 +5147,7 @@ function adaptDbMainPageMatchesData(data, playerDetailsById = new Map()) {
         logo: tournamentLogo,
         link: tournamentLink,
         type: tournamentType,
+        priority: tournamentPriority,
       });
     }
     const normalizedMatch = {
@@ -5133,6 +5157,7 @@ function adaptDbMainPageMatchesData(data, playerDetailsById = new Map()) {
       tournament_logo: tournamentLogo,
       tournament_link: tournamentLink,
       tournament_type: tournamentType,
+      tournament_priority: tournamentPriority,
       time: formatUtcIsoAsLegacyTime(match?.time_utc),
       team1: String(match?.team_1_name || match?.team_1 || "").trim(),
       team2: String(match?.team_2_name || match?.team_2 || "").trim(),
@@ -5344,6 +5369,7 @@ function applySourcePriority(matches, priority) {
         logo: match.tournament_logo,
         link: match.tournament_link,
         type: match.tournament_type,
+        priority: match.tournament_priority,
       })),
     ]);
     const mergedYesterdayMatches = getYesterdayMatches(allMatches);
@@ -5356,6 +5382,7 @@ function applySourcePriority(matches, priority) {
         logo: match.tournament_logo,
         link: match.tournament_link,
         type: match.tournament_type,
+        priority: match.tournament_priority,
       })),
     ]);
 

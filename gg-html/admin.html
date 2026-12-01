@@ -5523,6 +5523,17 @@
       rivalsTournamentOptions,
       false
     );
+    const priorityField = createSelectOptionsRow(
+      "Priority",
+      item?.priority === null || item?.priority === undefined ? "" : String(item.priority),
+      [
+        { value: "", label: "Not set" },
+        { value: "1", label: "1" },
+        { value: "2", label: "2" },
+        { value: "3", label: "3" },
+      ],
+      false
+    );
     const maxMatchesPerPlayerField = createNumberRow(
       "Max matches per player",
       item?.max_matches_per_player ?? 1
@@ -5557,6 +5568,7 @@
     form.appendChild(descriptionField.row);
     form.appendChild(logoField.row);
     form.appendChild(rivalsTournamentField.row);
+    form.appendChild(priorityField.row);
     form.appendChild(maxMatchesPerPlayerField.row);
     form.appendChild(maxPendingRequestsPerPlayerField.row);
     form.appendChild(statusField.row);
@@ -5599,6 +5611,7 @@
         description: String(descriptionField.input.value || "").trim(),
         logo: String(logoField.input.value || "").trim(),
         rivals_tournament_id: String(rivalsTournamentField.select.value || "").trim() || null,
+        priority: Number.parseInt(String(priorityField.select.value || ""), 10) || null,
         max_matches_per_player: Number.parseInt(String(maxMatchesPerPlayerField.input.value || "").trim(), 10),
         max_pending_requests_per_player: Number.parseInt(
           String(maxPendingRequestsPerPlayerField.input.value || "").trim(),

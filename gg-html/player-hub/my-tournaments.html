@@ -14275,6 +14275,19 @@
         name: field,
       }),
     }));
+    const priorityField = createTournamentFormRow(
+      "Priority",
+      [1, 2, 3].includes(Number(tournament?.priority)) ? String(Number(tournament.priority)) : "",
+      {
+        selectOptions: [
+          { value: "", label: "Not set" },
+          { value: "1", label: "1" },
+          { value: "2", label: "2" },
+          { value: "3", label: "3" },
+        ],
+        name: "priority",
+      }
+    );
     const isTestField = createTournamentFormRow(
       "Test tournament",
       tournament?.is_test === true || Number(tournament?.is_test) === 1,
@@ -14337,6 +14350,7 @@
       rankingField,
       registrationEndsAtField,
       ...cclDeadlineFields,
+      priorityField,
       isTestField,
     ].forEach((field) => advancedFieldsWrap.appendChild(field.row));
     advancedFieldsWrap.appendChild(rankColorsEditor.root);
@@ -14546,6 +14560,7 @@
         ranking: rankingField.input.checked,
         registration_ends_at: toUtcIsoFromDatetimeLocal(registrationEndsAtField.input.value),
         is_test: isTestField.input.checked,
+        priority: Number.parseInt(String(priorityField.input.value || ""), 10) || null,
         about: aboutEditor.getHtml(),
         rules: rulesEditor.getHtml(),
         rank_colors: rankColorsEditor.getValues(),
