@@ -4,6 +4,7 @@
 // - Tournament admins: only tournaments where the user has role = admin in tournament_access_users
 //   (global admins too): open cases of those tournaments (global admins see all), unplanned duels
 //   with a structured deadline (tournament_stages, CCL for now) and duels in Error.
+// - Fantasy league admins (fantasy_league_admins): open cases of their leagues (Feedback from the Fantasy page).
 // - Players with a linked profile: their own active duels, the cases they submitted (all tournaments)
 //   and their open Challenge requests, sent and received.
 // Blocks list records with a link; open cases can be closed or deleted (tournament-cases.js).
@@ -244,6 +245,49 @@ export async function loadAdminTournaments(db, userId) {
 
 const placeholders = (values) => values.map(() => "?").join(", ");
 
+// related_entity_type of a case about a Fantasy league (tournament-cases.js FANTASY_LEAGUE_ENTITY).
+const FANTASY_LEAGUE_ENTITY = "fantasy_league";
+// Where a league admin manages Fantasy leagues.
+export const FANTASY_ADMIN_URL = "/player-hub/fantasy";
+
+async function tableExists(db, name) {
+  const rows = await dbAll(db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1", [name]);
+  return rows.length > 0;
+}
+
+// Fantasy leagues where the user is a league admin; [] before the fantasy schema exists.
+export async function loadFantasyAdminLeagues(db, userId) {
+  if (!userId || !(await tableExists(db, "fantasy_league_admins")) || !(await tableExists(db, "fantasy_leagues"))) return [];
+  const rows = await dbAll(
+    db,
+    `
+      SELECT l.id, l.name
+      FROM fantasy_league_admins a
+      JOIN fantasy_leagues l ON upper(trim(l.id)) = upper(trim(a.league_id))
+      WHERE a.user_id = ?
+      ORDER BY l.name COLLATE NOCASE, l.id
+    `,
+    [userId]
+  );
+  return rows.map((row) => ({ id: row.id, name: text(row.name) || row.id }));
+}
+
+// The Fantasy league columns of a case query: the league name, when the fantasy schema exists.
+async function fantasyLeagueSql(db) {
+  return (await tableExists(db, "fantasy_leagues"))
+    ? {
+      columns: "fl.id AS fantasy_league_id, fl.name AS fantasy_league_name",
+      join: `LEFT JOIN fantasy_leagues fl ON c.related_entity_type = '${FANTASY_LEAGUE_ENTITY}' AND upper(trim(fl.id)) = upper(trim(c.related_entity_id))`,
+    }
+    : { columns: "NULL AS fantasy_league_id, NULL AS fantasy_league_name", join: "" };
+}
+
+function fantasyLeagueOf(row) {
+  if (text(row.related_entity_type) !== FANTASY_LEAGUE_ENTITY) return null;
+  const id = text(row.fantasy_league_id) || text(row.related_entity_id);
+  return id ? { id, name: text(row.fantasy_league_name) || id } : null;
+}
+
 // The proposed time of an unplanned duel with an active proposal is within the window (or already passed).
 export function matchesProposedTimeWindow(item, window, nowIso) {
   if (!window) return true;
@@ -413,6 +457,7 @@ const CASE_PRIORITY_ORDER = ["urgent", "high", "normal", "low"];
 
 // Where an admin opens the record a case is about; cases have no page of their own yet.
 export function buildCaseLink(row) {
+  if (text(row.related_entity_type) === FANTASY_LEAGUE_ENTITY) return FANTASY_ADMIN_URL;
   if (text(row.challenge_period_id)) return "/player-hub/challenges";
   const tournamentId = text(row.tournament_id);
   if (!tournamentId) return null;
@@ -425,25 +470,38 @@ export function buildCaseLink(row) {
   return `/player-hub/tournaments?${params.toString()}`;
 }
 
-// Open and in-progress cases, most urgent and oldest first: of every tournament (global admins,
-// `tournamentIds` = null), or only of `tournamentIds` (tournament admins); `tournamentId` narrows to one.
-export async function loadOpenCases(db, { nowIso, tournamentId = "", tournamentIds = null }) {
-  if (Array.isArray(tournamentIds) && !tournamentIds.length) return { count: 0, items: [] };
+// Open and in-progress cases, most urgent and oldest first: of every tournament and Fantasy league
+// (global admins, `tournamentIds` = null), or only of `tournamentIds` (tournament admins) and
+// `fantasyLeagueIds` (league admins); `tournamentId` narrows to one tournament.
+export async function loadOpenCases(db, { nowIso, tournamentId = "", tournamentIds = null, fantasyLeagueIds = [] }) {
+  const scoped = Array.isArray(tournamentIds);
+  const leagueIds = scoped ? (fantasyLeagueIds || []) : [];
+  if (scoped && !tournamentIds.length && !leagueIds.length) return { count: 0, items: [] };
   const filters = [];
   const params = [];
   if (tournamentId) {
     filters.push("AND upper(trim(COALESCE(c.tournament_id, ''))) = upper(trim(?))");
     params.push(tournamentId);
   }
-  if (Array.isArray(tournamentIds)) {
-    filters.push(`AND upper(trim(COALESCE(c.tournament_id, ''))) IN (${placeholders(tournamentIds)})`);
-    params.push(...tournamentIds.map((id) => text(id).toUpperCase()));
+  if (scoped) {
+    const scopes = [];
+    if (tournamentIds.length) {
+      scopes.push(`upper(trim(COALESCE(c.tournament_id, ''))) IN (${placeholders(tournamentIds)})`);
+      params.push(...tournamentIds.map((id) => text(id).toUpperCase()));
+    }
+    if (leagueIds.length) {
+      scopes.push(`(c.related_entity_type = '${FANTASY_LEAGUE_ENTITY}' AND upper(trim(COALESCE(c.related_entity_id, ''))) IN (${placeholders(leagueIds)}))`);
+      params.push(...leagueIds.map((id) => text(id).toUpperCase()));
+    }
+    filters.push(`AND (${scopes.join(" OR ")})`);
   }
+  const fantasy = await fantasyLeagueSql(db);
   const rows = await dbAll(
     db,
     `
       SELECT c.id, c.case_type, c.category, c.status, c.priority, c.details, c.created_at,
         c.tournament_id, c.match_id, c.duel_id, c.challenge_period_id,
+        c.related_entity_type, c.related_entity_id, ${fantasy.columns},
         c.submitted_by_player_id, sp.bga_nickname AS submitted_nickname, sp.name AS submitted_name,
         c.reported_player_id, rp.bga_nickname AS reported_nickname, rp.name AS reported_name,
         ru.name AS responsible_name, d.match_id AS duel_match_id,
@@ -454,6 +512,7 @@ export async function loadOpenCases(db, { nowIso, tournamentId = "", tournamentI
       LEFT JOIN users ru ON ru.id = c.responsible_user_id
       LEFT JOIN duels d ON d.id = c.duel_id
       LEFT JOIN tournaments t ON upper(trim(t.id)) = upper(trim(c.tournament_id))
+      ${fantasy.join}
       WHERE c.deleted_at IS NULL
         AND c.status IN (${sqlList(OPEN_CASE_STATUSES)})
         ${filters.join("\n        ")}
@@ -483,6 +542,7 @@ export async function loadOpenCases(db, { nowIso, tournamentId = "", tournamentI
         reported_player: person(row, "reported_player_id", "reported"),
         responsible: text(row.responsible_name) || null,
         tournament: text(row.tournament_id) ? tournamentOf(row) : null,
+        fantasy_league: fantasyLeagueOf(row),
         duel_id: text(row.duel_id) || null,
         created_at: createdAt,
         days_open: daysBetween(createdAt, nowIso),
@@ -495,7 +555,9 @@ export async function loadOpenCases(db, { nowIso, tournamentId = "", tournamentI
 const ALL_CASE_STATUSES = ["open", "in_progress", "resolved", "closed"];
 
 // Where a player opens the record their case is about (read-only views, no admin edit mode).
+// A Fantasy league case has none: the Fantasy page is embedded in the tournament site.
 export function buildPlayerCaseLink(row) {
+  if (text(row.related_entity_type) === FANTASY_LEAGUE_ENTITY) return null;
   if (text(row.challenge_period_id)) return "/player-hub/challenges";
   const tournamentId = text(row.tournament_id);
   if (!tournamentId) return null;
@@ -506,16 +568,19 @@ export function buildPlayerCaseLink(row) {
 // then resolved and closed ones, newest first.
 export async function loadMyCases(db, { playerId, userId = null, nowIso }) {
   if (!playerId && !userId) return { count: 0, active_count: 0, items: [] };
+  const fantasy = await fantasyLeagueSql(db);
   const rows = await dbAll(
     db,
     `
       SELECT c.id, c.case_type, c.category, c.status, c.priority, c.details, c.created_at,
         c.resolution, c.resolved_at, c.tournament_id, c.match_id, c.duel_id, c.challenge_period_id,
+        c.related_entity_type, c.related_entity_id, ${fantasy.columns},
         ru.name AS responsible_name,
         t.name AS tournament_name, t.short_title AS tournament_short_title
       FROM tournament_cases c
       LEFT JOIN users ru ON ru.id = c.responsible_user_id
       LEFT JOIN tournaments t ON upper(trim(t.id)) = upper(trim(c.tournament_id))
+      ${fantasy.join}
       WHERE c.deleted_at IS NULL
         AND (c.submitted_by_player_id = ? OR (? IS NOT NULL AND c.submitted_by_user_id = ?))
       ORDER BY CASE WHEN c.status IN (${sqlList(OPEN_CASE_STATUSES)}) THEN 0 ELSE 1 END,
@@ -544,6 +609,7 @@ export async function loadMyCases(db, { playerId, userId = null, nowIso }) {
         resolution: text(row.resolution) || null,
         resolved_at: toIso(row.resolved_at),
         tournament: text(row.tournament_id) ? tournamentOf(row) : null,
+        fantasy_league: fantasyLeagueOf(row),
         created_at: createdAt,
         days_open: daysBetween(createdAt, nowIso),
         link: buildPlayerCaseLink(row),
@@ -700,6 +766,8 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
   const unplannedPageSize = parsePageSize(query.unplanned_page_size);
 
   const adminTournaments = await loadAdminTournaments(db, userId);
+  // Global admins see the cases of every league anyway.
+  const fantasyLeagues = isGlobalAdmin ? [] : await loadFantasyAdminLeagues(db, userId);
   const requestedTournamentId = text(query.tournament_id);
   const selected = requestedTournamentId
     ? adminTournaments.filter((tournament) => tournament.id.toUpperCase() === requestedTournamentId.toUpperCase())
@@ -709,8 +777,10 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
   const blocks = {};
   if (isGlobalAdmin) {
     blocks.cases = await loadOpenCases(db, { nowIso, tournamentId: requestedTournamentId });
-  } else if (adminTournaments.length) {
-    blocks.cases = await loadOpenCases(db, { nowIso, tournamentIds });
+  } else if (adminTournaments.length || fantasyLeagues.length) {
+    // The tournament filter narrows the block to that tournament: no Fantasy cases then.
+    const fantasyLeagueIds = requestedTournamentId ? [] : fantasyLeagues.map((league) => league.id);
+    blocks.cases = await loadOpenCases(db, { nowIso, tournamentIds, fantasyLeagueIds });
   }
   if (isGlobalAdmin) {
     blocks.news_drafts = await loadNewsDrafts(db, { nowIso });
@@ -738,6 +808,7 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
     roles: {
       global_admin: isGlobalAdmin,
       tournament_admin: adminTournaments.length > 0,
+      fantasy_admin: fantasyLeagues.length > 0,
       player: !!playerId,
     },
     filters: {

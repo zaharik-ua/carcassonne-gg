@@ -328,3 +328,47 @@ test("admins close and soft-delete cases of their tournaments", async (t) => {
   assert.equal((await api.call(remove, { user: globalAdmin, params: { caseId: "3" } })).status, 404);
   assert.equal((await api.call(close, { user: globalAdmin, params: { caseId: "3" } })).status, 404);
 });
+
+test("POST /fantasy/:leagueId/cases sends feedback about a Fantasy league; its admins manage it", async (t) => {
+  const db = await createDatabase(t);
+  await exec(db, `
+    CREATE TABLE fantasy_leagues (id TEXT PRIMARY KEY COLLATE NOCASE, tournament_id TEXT, name TEXT);
+    CREATE TABLE fantasy_league_admins (league_id TEXT, user_id INTEGER);
+    CREATE TABLE tournament_access_users (tournament_entity_type TEXT, tournament_id TEXT, user_id INTEGER, role TEXT);
+    INSERT INTO users (id) VALUES (2), (3);
+    INSERT INTO fantasy_leagues VALUES ('CCL-2027-Q', 'CCL-2027', 'Fantasy CCL 2027'), ('OTHER-F', 'CCL-2027', 'Other');
+    INSERT INTO fantasy_league_admins VALUES ('ccl-2027-q', 2);
+    INSERT INTO tournament_access_users VALUES ('tournament', 'CCL-2027', 3, 'admin');
+  `);
+  const api = createApi(db);
+  const user = { id: 1, player_id: "reporter" };
+  const route = "POST /fantasy/:leagueId/cases";
+
+  const sent = await api.call(route, { user, params: { leagueId: "ccl-2027-q" }, body: { details: "Show the price history" } });
+  assert.equal(sent.status, 201, JSON.stringify(sent.body));
+  assert.equal(sent.body.case.case_type, "feedback");
+  assert.equal(sent.body.case.category, null);
+  assert.equal(sent.body.case.tournament_id, null);
+  assert.equal(sent.body.case.related_entity_type, "fantasy_league");
+  assert.equal(sent.body.case.related_entity_id, "CCL-2027-Q");
+  assert.equal(api.audit.at(-1).metadata.fantasy_league_id, "CCL-2027-Q");
+
+  const complaint = await api.call(route, {
+    user, params: { leagueId: "CCL-2027-Q" }, body: { case_type: "complaint", category: "conduct", details: "x" },
+  });
+  assert.equal(complaint.status, 400);
+  assert.equal((await api.call(route, { user, params: { leagueId: "CCL-2027-Q" }, body: { details: " " } })).status, 400);
+  assert.equal((await api.call(route, { user, params: { leagueId: "NOPE" }, body: { details: "x" } })).status, 404);
+  assert.equal((await api.call(route, { user: { id: 1 }, params: { leagueId: "CCL-2027-Q" }, body: { details: "x" } })).status, 403);
+
+  const other = await api.call(route, { user, params: { leagueId: "OTHER-F" }, body: { details: "Other league" } });
+  const close = "POST /tournament-cases/:caseId/close";
+  const caseParams = (result) => ({ caseId: String(result.body.case.id) });
+  // The admins of the league's CCL tournament and of another league do not manage it.
+  assert.equal((await api.call(close, { user: { id: 3 }, params: caseParams(sent) })).status, 403);
+  assert.equal((await api.call(close, { user: { id: 2 }, params: caseParams(other) })).status, 403);
+  const closed = await api.call(close, { user: { id: 2 }, params: caseParams(sent) });
+  assert.equal(closed.status, 200, JSON.stringify(closed.body));
+  assert.equal(closed.body.case.status, "closed");
+  assert.equal(api.audit.at(-1).metadata.fantasy_league_id, "CCL-2027-Q");
+});

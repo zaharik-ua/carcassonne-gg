@@ -48,7 +48,8 @@ async function createDatabase(t) {
     CREATE TABLE tournament_cases (id INTEGER PRIMARY KEY, case_type TEXT, category TEXT, status TEXT, priority TEXT,
       details TEXT, submitted_by_user_id INTEGER, submitted_by_player_id TEXT, resolution TEXT, resolved_at TEXT,
       responsible_user_id INTEGER, reported_player_id TEXT, match_id TEXT,
-      duel_id TEXT, tournament_id TEXT, challenge_period_id TEXT, created_at TEXT, deleted_at TEXT);
+      duel_id TEXT, tournament_id TEXT, challenge_period_id TEXT, related_entity_type TEXT, related_entity_id TEXT,
+      created_at TEXT, deleted_at TEXT);
     INSERT INTO tournament_cases (id, case_type, category, status, priority, details, submitted_by_player_id,
       responsible_user_id, duel_id, tournament_id, challenge_period_id, created_at, deleted_at) VALUES
       (1, 'complaint', 'no_show', 'open', 'normal', 'Player two did not show up', 'p1', NULL, 'error', 'WTCOC', NULL, '2026-11-10 10:00:00', NULL),
@@ -175,7 +176,7 @@ test("duel links open the place where the duel is managed", () => {
 test("global admin sees global blocks and only the tournaments they were added to", async (t) => {
   const db = await createDatabase(t);
   const dashboard = await buildDashboard(db, USERS.globalAdmin, { now: NOW });
-  assert.deepEqual(dashboard.roles, { global_admin: true, tournament_admin: true, player: true });
+  assert.deepEqual(dashboard.roles, { global_admin: true, tournament_admin: true, fantasy_admin: false, player: true });
   assert.deepEqual(dashboard.tournaments.map((item) => item.id), ["CCL-2027"]);
   assert.deepEqual(dashboard.blocks.news_drafts.items.map((item) => item.title), ["Proposal"]);
   assert.equal(dashboard.blocks.news_drafts.items[0].author.name, "one");
@@ -214,12 +215,55 @@ test("case links", () => {
   assert.equal(buildCaseLink({ tournament_id: "CCL-2027" }), "/player-hub/tournaments?id=CCL-2027");
   assert.equal(buildCaseLink({ challenge_period_id: "cp1", tournament_id: "RIVALS" }), "/player-hub/challenges");
   assert.equal(buildCaseLink({}), null);
+  assert.equal(buildCaseLink({ related_entity_type: "fantasy_league", related_entity_id: "CCL-2027-Q" }), "/player-hub/fantasy");
+});
+
+// Feedback from the Fantasy page: a case with related_entity_type = fantasy_league and no tournament.
+async function addFantasyCases(db) {
+  await exec(db, `
+    CREATE TABLE fantasy_leagues (id TEXT PRIMARY KEY COLLATE NOCASE, name TEXT);
+    CREATE TABLE fantasy_league_admins (league_id TEXT, user_id INTEGER);
+    INSERT INTO fantasy_leagues VALUES ('CCL-2027-Q', 'Fantasy CCL 2027'), ('OTHER-F', 'Other Fantasy');
+    INSERT INTO users VALUES (7, 'League admin', NULL, 0, '2026-01-01 10:00:00');
+    INSERT INTO fantasy_league_admins VALUES ('ccl-2027-q', 7), ('CCL-2027-Q', 2);
+    INSERT INTO tournament_cases (id, case_type, category, status, priority, details, submitted_by_player_id,
+      related_entity_type, related_entity_id, created_at) VALUES
+      (6, 'feedback', NULL, 'open', 'normal', 'Show prices history', 'p1', 'fantasy_league', 'CCL-2027-Q', '2026-11-19 10:00:00'),
+      (7, 'feedback', NULL, 'open', 'normal', 'Other league', 'p1', 'fantasy_league', 'OTHER-F', '2026-11-19 11:00:00');
+  `);
+}
+
+test("Fantasy league admins see the open cases of their leagues", async (t) => {
+  const db = await createDatabase(t);
+  await addFantasyCases(db);
+  const dashboard = await buildDashboard(db, { id: 7, admin: 0, player_id: "" }, { now: NOW });
+  assert.deepEqual(dashboard.roles, { global_admin: false, tournament_admin: false, fantasy_admin: true, player: false });
+  assert.deepEqual(dashboard.blocks.cases.items.map((item) => item.id), [6]);
+  const [item] = dashboard.blocks.cases.items;
+  assert.equal(item.tournament, null);
+  assert.deepEqual(item.fantasy_league, { id: "CCL-2027-Q", name: "Fantasy CCL 2027" });
+  assert.equal(item.link, "/player-hub/fantasy");
+  assert.equal(dashboard.blocks.unplanned_duels, undefined);
+
+  // A tournament admin who also administers a league: cases of both, but the tournament filter shows only that tournament.
+  const both = await buildDashboard(db, USERS.tournamentAdmin, { now: NOW });
+  assert.deepEqual(both.blocks.cases.items.map((item) => item.id), [1, 6]);
+  const filtered = await buildDashboard(db, USERS.tournamentAdmin, { now: NOW, query: { tournament_id: "WTCOC" } });
+  assert.deepEqual(filtered.blocks.cases.items.map((item) => item.id), [1]);
+
+  // Global admins see every league; the player sees their feedback with the league name.
+  const global = await buildDashboard(db, USERS.globalAdmin, { now: NOW });
+  assert.deepEqual(global.blocks.cases.items.map((item) => item.id), [2, 1, 3, 6, 7]);
+  const player = await buildDashboard(db, USERS.player, { now: NOW });
+  const feedback = player.blocks.my_cases.items.find((entry) => entry.id === 6);
+  assert.equal(feedback.fantasy_league.name, "Fantasy CCL 2027");
+  assert.equal(feedback.link, null);
 });
 
 test("tournament admin: unplanned duels with a deadline and error duels of their tournaments", async (t) => {
   const db = await createDatabase(t);
   const dashboard = await buildDashboard(db, USERS.tournamentAdmin, { now: NOW });
-  assert.deepEqual(dashboard.roles, { global_admin: false, tournament_admin: true, player: false });
+  assert.deepEqual(dashboard.roles, { global_admin: false, tournament_admin: true, fantasy_admin: false, player: false });
   assert.equal(dashboard.blocks.news_drafts, undefined);
   // Open cases of their tournaments only (WTCOC, CCL-2027): not OTHER, not resolved or deleted ones.
   assert.deepEqual(dashboard.blocks.cases.items.map((item) => item.id), [1]);
@@ -341,7 +385,7 @@ test("days and tournament filters", async (t) => {
 test("player sees their own active duels, actions first", async (t) => {
   const db = await createDatabase(t);
   const dashboard = await buildDashboard(db, USERS.player, { now: NOW });
-  assert.deepEqual(dashboard.roles, { global_admin: false, tournament_admin: false, player: true });
+  assert.deepEqual(dashboard.roles, { global_admin: false, tournament_admin: false, fantasy_admin: false, player: true });
   const myDuels = dashboard.blocks.my_duels;
   assert.deepEqual(
     myDuels.items.map((item) => [item.id, item.action]),
@@ -421,6 +465,7 @@ test("player sees their open Challenge requests, sent and received", async (t) =
 
 test("player case links never open the admin edit mode", () => {
   assert.equal(buildPlayerCaseLink({ tournament_id: "WTCOC", match_id: "M1" }), "/player-hub/tournaments?id=WTCOC");
+  assert.equal(buildPlayerCaseLink({ related_entity_type: "fantasy_league", related_entity_id: "CCL-2027-Q" }), null);
   assert.equal(buildPlayerCaseLink({ challenge_period_id: "cp1" }), "/player-hub/challenges");
   assert.equal(buildPlayerCaseLink({}), null);
 });

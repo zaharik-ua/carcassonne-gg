@@ -954,6 +954,35 @@
   .ff-tab:hover, .ff-tab:focus-visible { background: #f3f8fd; box-shadow: 0 1px 4px rgba(15, 28, 48, 0.12); outline: none; }
   .ff-tab.active { border-color: var(--blue); background: var(--blue); color: #fff; box-shadow: none; }
 
+  /* Feedback: a case for the league admins, as in CCL-2027-contact-admins.html. */
+  .ff-feedback { display: grid; gap: 10px; max-width: 520px; }
+  .ff-feedback form { display: grid; gap: 10px; }
+  .ff-feedback .ff-field { margin-bottom: 0; }
+  .ff-feedback .ff-input[readonly] { background: var(--soft); color: #2f3947; cursor: default; }
+  .ff-textarea {
+    display: block;
+    width: 100%;
+    min-height: 120px;
+    padding: 8px 10px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    background: #fff;
+    color: #2f3947;
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    resize: vertical;
+    box-sizing: border-box;
+  }
+  .ff-textarea:hover { border-color: #9ea7b3; }
+  .ff-textarea:focus-visible { border-color: #88abc8; outline: 2px solid rgba(26, 115, 183, 0.2); outline-offset: 1px; }
+  .ff-feedback .ff-actions { margin-top: 0; }
+  .ff-feedback .ff-actions .ff-btn:not(.light) { margin-left: auto; }
+  .ff-feedback-error { color: var(--red); font-size: 13px; font-weight: 600; }
+  .ff-feedback-error:empty { display: none; }
+  .ff-feedback a { color: var(--blue-ink); font-weight: 600; text-decoration: none; }
+  .ff-feedback a:hover { text-decoration: underline; }
+
   /* Leaderboard: a row opens the team below it, as in GG-Rivals-S1.html. */
   .ff-lb-row { cursor: pointer; }
   .ff-lb-row:hover td { background: #f3f8fd; }
@@ -1062,6 +1091,10 @@
   const COMMIT_URL = `${TEAM_URL}/commit`;
   const RENAME_URL = `${TEAM_URL}/name`;
   const LEADERBOARD_URL = `${STATE_URL}/leaderboard`;
+  // Feedback: a case of the league that its admins see on the Player Hub dashboard (tournament-cases.js).
+  const FEEDBACK_URL = `${API_BASE}/fantasy/${encodeURIComponent(LEAGUE_ID)}/cases`;
+  const FEEDBACK_MAX_LENGTH = 5000;
+  const DASHBOARD_URL = "https://carcassonne.gg/player-hub/dashboard/";
   const teamDetailsUrl = (teamId) => `${STATE_URL}/teams/${encodeURIComponent(teamId)}`;
   const root = document.getElementById("cclFantasy");
 
@@ -1082,6 +1115,8 @@
   const filters = { search: "", stage: "", group: "", association: "", sort: DEFAULT_SORT };
   let clockTimer = 0;
   let reloadedAt = null;
+  // The Feedback form, kept between renders so the text survives them; null while closed.
+  let feedbackPanel = null;
 
   function el(tag, className, textContent) {
     const node = document.createElement(tag);
@@ -2406,7 +2441,134 @@
       });
       bar.appendChild(button);
     });
+    const feedback = el("button", `ff-tab${feedbackPanel ? " active" : ""}`, "Feedback");
+    feedback.type = "button";
+    feedback.setAttribute("aria-expanded", String(Boolean(feedbackPanel)));
+    feedback.addEventListener("click", () => {
+      feedbackPanel = feedbackPanel ? null : createFeedbackPanel();
+      render();
+      if (feedbackPanel) feedbackPanel.querySelector("textarea")?.focus();
+    });
+    bar.appendChild(feedback);
     return bar;
+  }
+
+  // ---- Feedback to the league admins
+
+  function topLink(href, label) {
+    const link = el("a", "", label);
+    link.href = href;
+    link.target = "_top";
+    return link;
+  }
+
+  function closeFeedback() {
+    feedbackPanel = null;
+    render();
+  }
+
+  // The panel; its content follows the viewer: sign in, link BGA, the form, or "sent".
+  function createFeedbackPanel() {
+    const panel = el("div", "ff-panel ff-feedback");
+    fillFeedbackForm(panel);
+    return panel;
+  }
+
+  function feedbackNote(panel, text, button) {
+    const note = el("div", "ff-note");
+    note.appendChild(el("div", "", text));
+    if (button) note.appendChild(button);
+    panel.append(el("h3", "", "Feedback"), note);
+  }
+
+  function fillFeedbackForm(panel) {
+    panel.innerHTML = "";
+    if (!data.viewer?.authenticated) {
+      feedbackNote(panel, "Sign in to send feedback to the league organisers.", signInButton());
+      return;
+    }
+    if (!data.viewer?.bga_linked) {
+      feedbackNote(panel, "Link your BGA profile on carcassonne.gg to send feedback to the league organisers.");
+      return;
+    }
+    const form = el("form");
+    form.noValidate = true;
+
+    const typeField = el("div", "ff-field");
+    const typeLabel = el("label", "", "Type");
+    const type = el("input", "ff-input");
+    type.id = "ffFeedbackType";
+    type.value = "Feedback";
+    type.readOnly = true;
+    typeLabel.htmlFor = type.id;
+    typeField.append(typeLabel, type);
+
+    const detailsField = el("div", "ff-field");
+    const detailsLabel = el("label", "", "Details");
+    const details = el("textarea", "ff-textarea");
+    details.id = "ffFeedbackDetails";
+    details.maxLength = FEEDBACK_MAX_LENGTH;
+    details.placeholder = "Your feedback about the Fantasy league";
+    detailsLabel.htmlFor = details.id;
+    detailsField.append(detailsLabel, details);
+
+    const error = el("div", "ff-feedback-error");
+    const cancel = el("button", "ff-btn light", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", closeFeedback);
+    const submit = el("button", "ff-btn", "Send");
+    submit.type = "submit";
+    const actions = el("div", "ff-actions");
+    actions.append(cancel, submit);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const text = details.value.trim();
+      if (!text) {
+        error.textContent = "Write your feedback.";
+        return;
+      }
+      error.textContent = "";
+      submit.disabled = true;
+      try {
+        const response = await fetch(FEEDBACK_URL, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ case_type: "feedback", details: text }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+          panel.innerHTML = "";
+          feedbackNote(panel, "Sign in to send feedback to the league organisers.", signInButton());
+          return;
+        }
+        if (!response.ok || !result.ok) throw new Error(result.message || "Failed to send the feedback. Please try again.");
+        showFeedbackSent(panel);
+      } catch (requestError) {
+        error.textContent = requestError.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    form.append(typeField, detailsField, error, actions);
+    panel.append(el("h3", "", "Feedback"), form);
+  }
+
+  function showFeedbackSent(panel) {
+    panel.innerHTML = "";
+    const text = el("div", "ff-note ok");
+    text.append("Thank you! Your feedback was sent to the league organisers. You can follow it on the ", topLink(DASHBOARD_URL, "Dashboard"), ".");
+    const again = el("button", "ff-btn light", "Send another");
+    again.type = "button";
+    again.addEventListener("click", () => fillFeedbackForm(panel));
+    const close = el("button", "ff-btn light", "Close");
+    close.type = "button";
+    close.addEventListener("click", closeFeedback);
+    const actions = el("div", "ff-actions");
+    actions.append(again, close);
+    panel.append(el("h3", "", "Feedback sent"), text, actions);
   }
 
   function render() {
@@ -2415,6 +2577,7 @@
     root.appendChild(renderHead());
     root.appendChild(renderNotice());
     root.appendChild(renderTabs());
+    if (feedbackPanel) root.appendChild(feedbackPanel);
     if (tab === "leaderboard") {
       root.appendChild(renderLeaderboard());
       return;
@@ -2698,7 +2861,11 @@
         if (!result?.ok || !Array.isArray(result.players)) throw new Error("Failed to load Fantasy");
         // Keep unsaved picks when the state reloads for the same viewer (e.g. at a deadline).
         const keepDraft = draft && data && data.viewer?.authenticated === result.viewer?.authenticated && isDirty();
+        // An open Feedback form follows a sign-in, sign-out or a newly linked BGA profile.
+        const viewerChanged = !data || data.viewer?.authenticated !== result.viewer?.authenticated
+          || data.viewer?.bga_linked !== result.viewer?.bga_linked;
         data = result;
+        if (feedbackPanel && viewerChanged) fillFeedbackForm(feedbackPanel);
         if (!keepDraft) draft = savedDraft();
         // From the main deadline the page opens on the leaderboard.
         if (!tab) tab = afterMainDeadline() ? "leaderboard" : "team";

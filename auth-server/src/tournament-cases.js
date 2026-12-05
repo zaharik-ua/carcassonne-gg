@@ -44,6 +44,14 @@ export const NON_MATCH_CASE_CHOICES = [
   { case_type: "feedback", category: null },
 ];
 
+// What a player may send about a Fantasy league (the Feedback button of the Fantasy page).
+export const FANTASY_CASE_CHOICES = [{ case_type: "feedback", category: null }];
+
+// related_entity_type of a case about a Fantasy league; related_entity_id holds fantasy_leagues.id.
+// Such a case has no tournament_id: the league admins (fantasy_league_admins) handle it, not the admins
+// of the league's CCL tournament.
+export const FANTASY_LEAGUE_ENTITY = "fantasy_league";
+
 // Case types and categories about a match (GET /tournament-cases/choices).
 export const MATCH_CASE_CHOICES = [
   ...TOURNAMENT_CASE_CATEGORIES.problem.map((category) => ({ case_type: "problem", category })),
@@ -244,15 +252,17 @@ export async function createOrAppendTournamentCase(db, fields) {
         case_type, category, status, priority, details,
         submitted_by_user_id, submitted_by_player_id, reported_player_id,
         match_id, duel_id, tournament_id, challenge_period_id,
+        related_entity_type, related_entity_id,
         created_at, updated_at
       )
-      VALUES (?, ?, 'open', 'normal', ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      VALUES (?, ?, 'open', 'normal', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
     `,
     [
       fields.case_type, category, fields.details,
       fields.submitted_by_user_id ?? null, playerId, text(fields.reported_player_id) || null,
       text(fields.match_id) || null, duelId, text(fields.tournament_id) || null,
       text(fields.challenge_period_id) || null,
+      text(fields.related_entity_type) || null, text(fields.related_entity_id) || null,
     ]
   );
   return { case: await loadTournamentCase(db, result.lastID), appended: false, before: null };
@@ -272,6 +282,8 @@ export function formatSubmittedCase(row) {
     reported_player_id: row.reported_player_id || null,
     tournament_id: row.tournament_id || null,
     duel_id: row.duel_id || null,
+    related_entity_type: row.related_entity_type || null,
+    related_entity_id: row.related_entity_id || null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -294,11 +306,22 @@ const actorPlayerId = (user) => text(user?.player_id ?? user?.bga_id);
 const actorUserId = (user) => (Number.isInteger(Number(user?.id)) && Number(user?.id) > 0 ? Number(user.id) : null);
 
 // Global admins manage every case; tournament admins (role = admin in tournament_access_users)
-// manage the cases of their tournaments. Cases without a tournament (Rivals) are for global admins.
+// manage the cases of their tournaments, league admins (fantasy_league_admins) the cases of their
+// Fantasy leagues. Other cases without a tournament (Rivals) are for global admins.
 export async function canManageTournamentCase(db, user, row) {
   if (!row) return false;
   if (Number(user?.admin) === 1) return true;
   const userId = actorUserId(user);
+  if (text(row.related_entity_type) === FANTASY_LEAGUE_ENTITY) {
+    const leagueId = text(row.related_entity_id);
+    if (!userId || !leagueId) return false;
+    const access = await dbGet(
+      db,
+      "SELECT 1 FROM fantasy_league_admins WHERE user_id = ? AND upper(trim(league_id)) = upper(trim(?)) LIMIT 1",
+      [userId, leagueId]
+    );
+    return !!access;
+  }
   const tournamentId = text(row.tournament_id);
   if (!userId || !tournamentId) return false;
   const access = await dbGet(
@@ -327,11 +350,15 @@ function caseChangeAuditEntry(before, after, action) {
     action,
     record_id: String(after?.id ?? before?.id ?? ""),
     changes,
-    metadata: { tournament_id: before?.tournament_id || null },
+    metadata: {
+      tournament_id: before?.tournament_id || null,
+      ...(before?.related_entity_type === FANTASY_LEAGUE_ENTITY ? { fantasy_league_id: before.related_entity_id || null } : {}),
+    },
   };
 }
 
 // POST /tournaments/:tournamentId/cases — a case without a match, from the tournament Rules page.
+// POST /fantasy/:leagueId/cases — feedback about a Fantasy league, from the Fantasy page.
 // POST /tournament-cases/:caseId/close — an admin closes a case (status = closed).
 // DELETE /tournament-cases/:caseId — an admin soft-deletes a case (deleted_at is set).
 export function registerTournamentCaseRoutes(app, {
@@ -386,6 +413,42 @@ export function registerTournamentCaseRoutes(app, {
     } catch (error) {
       logger.error?.("Failed to create tournament case", error);
       return res.status(500).json({ ok: false, message: "Failed to send the case" });
+    }
+  });
+
+  app.post("/fantasy/:leagueId/cases", requireAuthenticated, requireTrustedJsonRequest, async (req, res) => {
+    try {
+      const playerId = actorPlayerId(req.user);
+      if (!playerId) {
+        return res.status(403).json({ ok: false, code: "profile_required", message: "Link your BGA profile to send feedback" });
+      }
+      const league = await dbGet(
+        db,
+        "SELECT id FROM fantasy_leagues WHERE upper(trim(id)) = upper(trim(?)) LIMIT 1",
+        [text(req.params.leagueId)]
+      );
+      if (!league) return res.status(404).json({ ok: false, message: "Fantasy league not found" });
+      // Feedback only for now: the body may leave case_type out.
+      const choice = normalizeCaseChoice({ case_type: "feedback", ...req.body }, FANTASY_CASE_CHOICES);
+      if (choice.error) return res.status(400).json({ ok: false, message: choice.error });
+      const details = normalizeCaseDetails(req.body?.details);
+      if (details.error) return res.status(400).json({ ok: false, message: details.error });
+
+      const created = await createOrAppendTournamentCase(db, {
+        ...choice,
+        details: details.value,
+        submitted_by_user_id: actorUserId(req.user),
+        submitted_by_player_id: playerId,
+        related_entity_type: FANTASY_LEAGUE_ENTITY,
+        related_entity_id: league.id,
+      });
+      if (typeof logAuditEvent === "function") {
+        logAuditEvent({ ...getAuditActor(req.user), ...caseAuditEntry(created, { fantasy_league_id: league.id }) }, () => {});
+      }
+      return res.status(201).json({ ok: true, case: formatSubmittedCase(created.case), appended: created.appended });
+    } catch (error) {
+      logger.error?.("Failed to create Fantasy league case", error);
+      return res.status(500).json({ ok: false, message: "Failed to send the feedback" });
     }
   });
 

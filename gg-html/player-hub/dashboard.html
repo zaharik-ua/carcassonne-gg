@@ -1983,6 +1983,9 @@
   const caseLabel = (value) => CASE_LABELS[value] || String(value || "").replace(/_/g, " ");
   const CASE_DETAILS_PREVIEW = 160;
 
+  // What a case is about: its tournament, or the Fantasy league for feedback from the Fantasy page.
+  const caseContext = (item) => item.tournament?.name || (item.fantasy_league ? `Fantasy: ${item.fantasy_league.name}` : "");
+
   function caseTitle(item) {
     return [caseLabel(item.type), item.category ? caseLabel(item.category) : ""].filter(Boolean).join(": ") || `Case #${item.id}`;
   }
@@ -2002,7 +2005,7 @@
       title: caseTitle(item),
       lines: [
         [
-          item.tournament?.name,
+          caseContext(item),
           item.submitted_by?.name ? `From ${item.submitted_by.name}` : "",
           item.reported_player?.name ? `About ${item.reported_player.name}` : "",
         ].filter(Boolean).join(" · "),
@@ -2057,7 +2060,7 @@
   function renderMyCase(item) {
     const active = item.status === "open" || item.status === "in_progress";
     const lines = [
-      item.tournament?.name || "",
+      caseContext(item),
       caseDetailsPreview(item),
       active
         ? [
@@ -2237,8 +2240,10 @@
         data.filters?.tournament_id
           ? "Cases of the selected tournament."
           : data.roles?.global_admin
-            ? "Cases of all tournaments, most urgent and oldest first."
-            : "Cases of the tournaments you manage, most urgent and oldest first."
+            ? "Cases of all tournaments and Fantasy leagues, most urgent and oldest first."
+            : data.roles?.fantasy_admin
+              ? `Cases of the ${data.roles?.tournament_admin ? "tournaments and " : ""}Fantasy leagues you manage, most urgent and oldest first.`
+              : "Cases of the tournaments you manage, most urgent and oldest first."
       ));
     }
     if (config.key === "my_cases") {
