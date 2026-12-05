@@ -371,4 +371,9 @@ test("POST /fantasy/:leagueId/cases sends feedback about a Fantasy league; its a
   assert.equal(closed.status, 200, JSON.stringify(closed.body));
   assert.equal(closed.body.case.status, "closed");
   assert.equal(api.audit.at(-1).metadata.fantasy_league_id, "CCL-2027-Q");
+
+  // Only a global admin deletes a Fantasy league case.
+  const remove = "DELETE /tournament-cases/:caseId";
+  assert.equal((await api.call(remove, { user: { id: 2 }, params: caseParams(sent) })).status, 403);
+  assert.equal((await api.call(remove, { user: { id: 9, admin: 1 }, params: caseParams(sent) })).status, 200);
 });

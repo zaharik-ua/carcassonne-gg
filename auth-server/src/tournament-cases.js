@@ -360,7 +360,8 @@ function caseChangeAuditEntry(before, after, action) {
 // POST /tournaments/:tournamentId/cases — a case without a match, from the tournament Rules page.
 // POST /fantasy/:leagueId/cases — feedback about a Fantasy league, from the Fantasy page.
 // POST /tournament-cases/:caseId/close — an admin closes a case (status = closed).
-// DELETE /tournament-cases/:caseId — an admin soft-deletes a case (deleted_at is set).
+// DELETE /tournament-cases/:caseId — an admin soft-deletes a case (deleted_at is set); a Fantasy league
+// case only a global admin, its league admins cannot.
 export function registerTournamentCaseRoutes(app, {
   db,
   requireAuthenticated,
@@ -504,6 +505,9 @@ export function registerTournamentCaseRoutes(app, {
     try {
       const before = await loadManagedCase(req, res);
       if (!before) return undefined;
+      if (text(before.related_entity_type) === FANTASY_LEAGUE_ENTITY && Number(req.user?.admin) !== 1) {
+        return res.status(403).json({ ok: false, message: "Only global admins can delete Fantasy league cases" });
+      }
       await dbRun(
         db,
         "UPDATE tournament_cases SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL",

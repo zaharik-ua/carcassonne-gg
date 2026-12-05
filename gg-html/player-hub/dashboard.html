@@ -538,10 +538,41 @@
     overflow-wrap: anywhere;
   }
 
-  /* Texts of repeated submissions of one case, one per line with -- between them. */
+  /* The case text as the player typed it (line breaks kept); repeated submissions with -- between them.
+     Two lines until Show more. */
   .dash-row-line.dash-case-details {
-    white-space: pre-line;
+    white-space: pre-wrap;
     color: var(--dash-text);
+  }
+
+  .dash-case-details.is-clamped {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .dash-case-toggle {
+    all: unset;
+    justify-self: start;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--dash-primary);
+    cursor: pointer;
+  }
+
+  .dash-case-toggle[hidden] {
+    display: none;
+  }
+
+  .dash-case-toggle:hover {
+    text-decoration: underline;
+  }
+
+  .dash-case-toggle:focus-visible {
+    outline: 2px solid var(--dash-primary);
+    outline-offset: 2px;
   }
 
   .dash-row-side {
@@ -1600,9 +1631,10 @@
     const node = el("div", "dash-row");
     const main = el("div", "dash-row-main");
     main.appendChild(el("div", "dash-row-title", title));
-    // A line is a string, or { text, className } for a line with its own style.
-    lines.filter((line) => (typeof line === "string" ? line : line?.text)).forEach((line) => {
-      if (typeof line === "string") main.appendChild(el("div", "dash-row-line", line));
+    // A line is a string, { text, className } for a line with its own style, or a ready node.
+    lines.filter((line) => (typeof line === "string" ? line : line instanceof Node || line?.text)).forEach((line) => {
+      if (line instanceof Node) main.appendChild(line);
+      else if (typeof line === "string") main.appendChild(el("div", "dash-row-line", line));
       else main.appendChild(el("div", `dash-row-line ${line.className || ""}`.trim(), line.text));
     });
     const sideEl = el("div", "dash-row-side");
@@ -1981,7 +2013,8 @@
     urgent: "Urgent", high: "High", normal: "Normal", low: "Low",
   };
   const caseLabel = (value) => CASE_LABELS[value] || String(value || "").replace(/_/g, " ");
-  const CASE_DETAILS_PREVIEW = 160;
+  // Whether the viewer is a global admin (roles of the last /dashboard answer).
+  let viewerIsGlobalAdmin = false;
 
   // What a case is about: its tournament, or the Fantasy league for feedback from the Fantasy page.
   const caseContext = (item) => item.tournament?.name || (item.fantasy_league ? `Fantasy: ${item.fantasy_league.name}` : "");
@@ -1990,14 +2023,33 @@
     return [caseLabel(item.type), item.category ? caseLabel(item.category) : ""].filter(Boolean).join(": ") || `Case #${item.id}`;
   }
 
-  // Each submission of the case (CASE_DETAILS_SEPARATOR on the server) on its own line, -- between them.
+  // The case text with its line breaks; repeated submissions (CASE_DETAILS_SEPARATOR on the server)
+  // with -- between them. Two lines, and Show more when the text is longer.
   function caseDetailsPreview(item) {
-    const parts = String(item.details || "")
+    const text = String(item.details || "")
+      .replace(/\r\n?/g, "\n")
       .split(/\n--\n/)
-      .map((part) => part.replace(/\s+/g, " ").trim())
+      .map((part) => part.trim())
       .filter(Boolean)
-      .map((part) => (part.length > CASE_DETAILS_PREVIEW ? `${part.slice(0, CASE_DETAILS_PREVIEW - 1)}…` : part));
-    return { text: parts.join("\n--\n"), className: "dash-case-details" };
+      .join("\n--\n");
+    if (!text) return null;
+    const wrap = el("div", "dash-row-main");
+    const body = el("div", "dash-row-line dash-case-details is-clamped", text);
+    const toggle = el("button", "dash-case-toggle", "Show more");
+    toggle.type = "button";
+    toggle.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.addEventListener("click", () => {
+      const expanded = !body.classList.toggle("is-clamped");
+      toggle.textContent = expanded ? "Show less" : "Show more";
+      toggle.setAttribute("aria-expanded", String(expanded));
+    });
+    // Measured once the row is on the page: the toggle only for a text longer than two lines.
+    requestAnimationFrame(() => {
+      if (body.scrollHeight > body.clientHeight + 1) toggle.hidden = false;
+    });
+    wrap.append(body, toggle);
+    return wrap;
   }
 
   function renderCase(item) {
@@ -2017,7 +2069,8 @@
       ],
       side: [
         badge({ label: caseLabel(item.priority), tone: CASE_PRIORITY_TONE[item.priority] ?? "" }),
-        caseActions(item),
+        // League admins only read Fantasy league cases for now; global admins manage them.
+        item.fantasy_league && !viewerIsGlobalAdmin ? null : caseActions(item),
       ],
     });
   }
@@ -2395,6 +2448,7 @@
     filterState.usersPageSize = pageSizeOf(data.blocks?.new_users);
     filterState.errorsPage = Number(data.blocks?.error_duels?.page) || 1;
     filterState.errorsPageSize = pageSizeOf(data.blocks?.error_duels);
+    viewerIsGlobalAdmin = Boolean(data.roles?.global_admin);
     renderFilters(data);
     const visibleBlocks = BLOCKS.filter((config) => data.blocks?.[config.key]);
     if (!visibleBlocks.length) {
