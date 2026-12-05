@@ -103,7 +103,7 @@ import {
 import { ensureGameReplaysSchema as ensureGameReplaysSchemaForDb } from "./bga-replay-schema.js";
 import { ensureCclSchema } from "./ccl-schema.js";
 import { ensureDuelBracketColumns, ensureTournamentStructureSchema } from "./tournament-structure-schema.js";
-import { hasCclStructure, registerCclStructureRoutes } from "./ccl-structure.js";
+import { backfillCclMatchBadges, hasCclStructure, registerCclStructureRoutes } from "./ccl-structure.js";
 import { registerCclDrawRoutes } from "./ccl-draw.js";
 import { registerCclBracketRoutes, startCclBracketSync } from "./ccl-bracket.js";
 import { registerCclPublicBracketRoutes } from "./ccl-public-brackets.js";
@@ -26951,6 +26951,10 @@ inPersonSchemaReady
     startCclBracketSync(db, {
       logAuditEvent: (entry, done) => logAuditEvent({ actor_user_id: null, ...entry }, done),
     });
+    // CCL matches generated before badges existed get their default badge once.
+    backfillCclMatchBadges(db)
+      .then((count) => { if (count) console.log(`CCL match badges filled: ${count}`); })
+      .catch((error) => console.error("Failed to fill CCL match badges", error));
   })
   .catch((error) => {
     console.error("Failed to initialize required schemas; server will not start", error);

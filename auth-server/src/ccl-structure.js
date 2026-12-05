@@ -82,6 +82,60 @@ function advanceLabels(settings) {
   return labels;
 }
 
+// Badge of a generated match on matches.html: short round name by the path's grand final mode,
+// and one dark color per group so the white badge text stays readable.
+const CCL_BADGE_ROUNDS = Object.freeze({
+  none: Object.freeze({
+    "Round 1": "R1",
+    "Upper Semifinals": "U. SF",
+    "Upper Final": "GROUP FINAL",
+    "Lower Round 1": "L. R1",
+    "Lower Semifinals": "L. SF",
+    "Lower Final": "L. Final",
+    "Consolidated Final": "GROUP 2nd PLACE",
+  }),
+  reset: Object.freeze({
+    "Round 1": "R1",
+    "Upper Semifinals": "U. SF",
+    "Upper Final": "U. Final",
+    "Group Final": "GROUP FINAL",
+    "Group Final Reset": "GROUP FINAL 2",
+    "Lower Round 1": "L. R1",
+    "Lower Semifinals": "L. SF",
+    "Lower Final": "L. Final",
+    "Consolidated Final": "Cons. Final",
+  }),
+});
+
+const CCL_GROUP_BADGE_COLORS = Object.freeze({
+  A: "#1e4f8c",
+  B: "#8b1e3f",
+  C: "#1f6b3a",
+  D: "#6a2c91",
+  E: "#a14a0b",
+  F: "#0f6466",
+  G: "#7a1f1f",
+  H: "#2e3a87",
+  I: "#6b5310",
+  X: "#9c1d5b",
+  Y: "#24577a",
+  Z: "#3d5a1e",
+});
+const CCL_DEFAULT_BADGE_COLOR = "#37474f";
+
+// "Q1", "A", "Round 1", "none" → { badge_name: "Q1 (A) - R1", badge_color: "#1e4f8c" }
+export function cclMatchBadge({ stageKey, groupKey, roundName, grandFinal }) {
+  const stage = text(stageKey).toUpperCase();
+  const group = text(groupKey).toUpperCase();
+  const round = text(roundName);
+  const short = CCL_BADGE_ROUNDS[grandFinal === "reset" ? "reset" : "none"][round] || round;
+  if (!stage || !group || !short) return { badge_name: null, badge_color: null };
+  return {
+    badge_name: `${stage} (${group}) - ${short}`,
+    badge_color: CCL_GROUP_BADGE_COLORS[group] || CCL_DEFAULT_BADGE_COLOR,
+  };
+}
+
 // Pure: every stage, group and placeholder match the format defines for this tournament.
 export function buildCclStructurePlan({ tournamentId, format, startDates = {} }) {
   const stages = [];
@@ -128,6 +182,12 @@ export function buildCclStructurePlan({ tournamentId, format, startDates = {} })
           is_conditional: template.is_conditional,
           duel_format: definition.settings.duel_format,
           deadline_utc: weekDeadlineUtc(startDate, template.week),
+          ...cclMatchBadge({
+            stageKey: definition.key,
+            groupKey,
+            roundName: template.round_name,
+            grandFinal: definition.settings.grand_final,
+          }),
         });
       }
     });
@@ -216,18 +276,50 @@ async function replacePathContent(db, tournament, stage, plan, actorId) {
           id, tournament_id, match_id, duel_number, duel_format, player_1_id, player_2_id, ranking, status,
           source_type, is_test, stage, group_name, round_name, round_order, deadline_utc,
           group_id, bracket_no, bracket_side, p1_source, p2_source, bracket_label, is_conditional,
-          created_by, updated_by
+          badge_name, badge_color, created_by, updated_by
         )
-        VALUES (?, ?, NULL, 1, ?, NULL, NULL, ?, 'Draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, NULL, 1, ?, NULL, NULL, ?, 'Draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       [
         `${tournament.id}-${randomUUID().slice(0, 8)}`, tournament.id, match.duel_format, ranking,
         CCL_MATCH_SOURCE_TYPE, isTest, match.stage_key, match.group_key, match.round_name, match.round_order,
         match.deadline_utc, match.group_id, match.bracket_no, match.bracket_side, match.p1_source, match.p2_source,
-        match.bracket_label, match.is_conditional ? 1 : 0, actorId, actorId,
+        match.bracket_label, match.is_conditional ? 1 : 0, match.badge_name, match.badge_color, actorId, actorId,
       ]
     );
   }
+}
+
+// Fills the badge of generated CCL matches that have none yet (structures generated before badges
+// existed). A badge the admin has set is kept. Repeatable; returns the number of matches updated.
+export async function backfillCclMatchBadges(db) {
+  const rows = await dbAll(
+    db,
+    `
+      SELECT d.id, d.round_name, g.group_key, s.stage_key, s.settings_json
+      FROM duels d
+      JOIN tournament_groups g ON upper(trim(g.id)) = upper(trim(d.group_id))
+      JOIN tournament_stages s ON upper(trim(s.id)) = upper(trim(g.stage_id))
+      WHERE d.source_type = ?
+        AND d.deleted_at IS NULL
+        AND COALESCE(trim(d.badge_name), '') = ''
+        AND COALESCE(trim(d.badge_color), '') = ''
+    `,
+    [CCL_MATCH_SOURCE_TYPE]
+  );
+  let updated = 0;
+  for (const row of rows) {
+    const badge = cclMatchBadge({
+      stageKey: row.stage_key,
+      groupKey: row.group_key,
+      roundName: row.round_name,
+      grandFinal: parseSettings(row.settings_json)?.grand_final,
+    });
+    if (!badge.badge_name) continue;
+    await dbRun(db, "UPDATE duels SET badge_name = ?, badge_color = ? WHERE id = ?", [badge.badge_name, badge.badge_color, row.id]);
+    updated += 1;
+  }
+  return updated;
 }
 
 // Creates the structure, or regenerates the paths that have not been drawn yet.

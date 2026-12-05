@@ -2865,19 +2865,25 @@
     }
     table.appendChild(headTr);
 
-    // відсортувати: спочатку за Elo (за спаданням), потім за іменем (за зростанням), гравці з Elo вище, потім без Elo
+    // Сортування: гравці з Elo — за Elo (спадання); далі гравці лише з Seeding — за Seeding (зростання);
+    // далі решта — за іменем (зростання).
+    // Seeding може бути числом або текстом ("Pot 1") — порівнюємо природно (Pot 2 < Pot 10).
+    const hasValue = (v) => v !== null && v !== undefined && String(v).trim() !== "";
+    const hasNumber = (v) => hasValue(v) && !isNaN(Number(v));
+    const byName = (a, b) => (a.player || "").localeCompare(b.player || "", undefined, { sensitivity: "base" });
+    const sortTier = (p) => hasNumber(p.elo) ? 0 : (hasValue(p.seeding) ? 1 : 2);
     const sorted = [...tp].sort((a, b) => {
-      const hasEloA = a.elo !== null && a.elo !== undefined && String(a.elo).trim() !== "" && !isNaN(Number(a.elo));
-      const hasEloB = b.elo !== null && b.elo !== undefined && String(b.elo).trim() !== "" && !isNaN(Number(b.elo));
-      if (hasEloA && hasEloB) {
+      const tierA = sortTier(a);
+      const tierB = sortTier(b);
+      if (tierA !== tierB) return tierA - tierB;
+      if (tierA === 0) {
         const diff = Number(b.elo) - Number(a.elo); // DESC by Elo
         if (diff !== 0) return diff;
-        return (a.player || "").localeCompare(b.player || "", undefined, { sensitivity: "base" });
+      } else if (tierA === 1) {
+        const diff = String(a.seeding).trim().localeCompare(String(b.seeding).trim(), undefined, { numeric: true, sensitivity: "base" }); // ASC by Seeding
+        if (diff !== 0) return diff;
       }
-      if (hasEloA && !hasEloB) return -1;  // A first (has Elo)
-      if (!hasEloA && hasEloB) return 1;   // B first (has Elo)
-      // Neither has Elo -> ASC by name
-      return (a.player || "").localeCompare(b.player || "", undefined, { sensitivity: "base" });
+      return byName(a, b);
     });
 
     // рядки

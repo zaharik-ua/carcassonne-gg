@@ -4,7 +4,9 @@ import sqlite3 from "sqlite3";
 
 import { getCclFormat } from "./ccl-formats.js";
 import {
+  backfillCclMatchBadges,
   buildCclStructurePlan,
+  cclMatchBadge,
   normalizeStageStartDate,
   registerCclStructureRoutes,
   weekDeadlineUtc,
@@ -38,7 +40,8 @@ async function createDatabase(t) {
       id TEXT PRIMARY KEY, tournament_id TEXT, match_id TEXT, duel_number INTEGER, duel_format TEXT, time_utc TEXT,
       player_1_id TEXT, player_2_id TEXT, dw1 INTEGER, dw2 INTEGER, ranking INTEGER NOT NULL DEFAULT 1, status TEXT,
       source_type TEXT, is_test INTEGER NOT NULL DEFAULT 0, stage TEXT, group_name TEXT, round_name TEXT,
-      round_order INTEGER, deadline_utc TEXT, created_by TEXT, updated_by TEXT, deleted_at TEXT,
+      round_order INTEGER, deadline_utc TEXT, badge_name TEXT, badge_color TEXT,
+      created_by TEXT, updated_by TEXT, deleted_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     INSERT INTO tournaments VALUES
@@ -89,6 +92,37 @@ test("start dates are Mondays; a week ends on Sunday 23:59 UTC", () => {
   assert.equal(weekDeadlineUtc(null, 1), null);
 });
 
+test("CCL 2027 plan: every match has a badge, with one dark color per group", () => {
+  const plan = buildCclStructurePlan({ tournamentId: "CCL-2027", format: getCclFormat("ccl-2027"), startDates: START_DATES });
+  const badges = (groupKey) => plan.matches.filter((match) => match.group_key === groupKey).map((match) => match.badge_name);
+  assert.deepEqual(badges("A"), [
+    "Q1 (A) - R1", "Q1 (A) - R1", "Q1 (A) - R1", "Q1 (A) - R1", "Q1 (A) - L. R1", "Q1 (A) - L. R1",
+    "Q1 (A) - U. SF", "Q1 (A) - U. SF", "Q1 (A) - L. SF", "Q1 (A) - L. SF", "Q1 (A) - GROUP FINAL",
+    "Q1 (A) - L. Final", "Q1 (A) - GROUP 2nd PLACE",
+  ]);
+  assert.equal(badges("F").at(-1), "Q2 (F) - GROUP 2nd PLACE");
+  assert.deepEqual(badges("X").slice(10), [
+    "Q3 (X) - U. Final", "Q3 (X) - L. Final", "Q3 (X) - Cons. Final", "Q3 (X) - GROUP FINAL", "Q3 (X) - GROUP FINAL 2",
+  ]);
+  const colors = new Map(plan.matches.map((match) => [match.group_key, match.badge_color]));
+  assert.equal(colors.size, 12);
+  assert.equal(new Set(colors.values()).size, 12);
+  for (const color of colors.values()) {
+    // White text needs a contrast of at least 4.5:1 with the badge.
+    const channel = (hex) => {
+      const value = parseInt(hex, 16) / 255;
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    const [r, g, b] = [1, 3, 5].map((index) => channel(color.slice(index, index + 2)));
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    assert.ok(1.05 / (luminance + 0.05) >= 4.5, `${color} is too light for white text`);
+  }
+  assert.deepEqual(cclMatchBadge({ stageKey: "q2", groupKey: "g", roundName: "Upper Final", grandFinal: "none" }), {
+    badge_name: "Q2 (G) - GROUP FINAL",
+    badge_color: colors.get("G"),
+  });
+});
+
 test("CCL 2027 plan: 3 top stages, 3 paths, 12 groups, 162 matches", () => {
   const plan = buildCclStructurePlan({ tournamentId: "CCL-2027", format: getCclFormat("ccl-2027"), startDates: START_DATES });
   assert.deepEqual(plan.stages.map((stage) => [stage.stage_key, stage.parent_id]), [
@@ -132,6 +166,17 @@ test("admins generate the structure; matches are empty Drafts with placeholders"
   assert.equal(x15.is_conditional, 1);
   assert.equal(x15.round_name, "Group Final Reset");
   assert.equal(x15.stage, "Q3");
+  assert.equal(x15.badge_name, "Q3 (X) - GROUP FINAL 2");
+  assert.match(x15.badge_color, /^#[0-9a-f]{6}$/);
+
+  // Matches generated before badges existed get them once; a badge the admin set is kept.
+  await run(db, "UPDATE duels SET badge_name = NULL, badge_color = NULL WHERE stage = 'Q1'");
+  await run(db, "UPDATE duels SET badge_name = 'Opening match' WHERE stage = 'Q1' AND group_name = 'A' AND bracket_no = 1");
+  assert.equal(await backfillCclMatchBadges(db), 64);
+  assert.equal(await backfillCclMatchBadges(db), 0);
+  const q1Badges = await all(db, "SELECT bracket_no, badge_name, badge_color FROM duels WHERE stage = 'Q1' AND group_name = 'A' AND bracket_no IN (1, 13) ORDER BY bracket_no");
+  assert.deepEqual(q1Badges.map((row) => row.badge_name), ["Opening match", "Q1 (A) - GROUP 2nd PLACE"]);
+  assert.equal(q1Badges[0].badge_color, null);
 
   const structure = (await api.call("GET /ccl/:tournamentId/structure")).body;
   assert.deepEqual(structure.stages.map((stage) => stage.name), ["Qualifiers", "League Stage", "Playoffs"]);

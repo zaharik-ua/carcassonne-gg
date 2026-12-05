@@ -311,6 +311,15 @@ code {
     box-sizing: border-box;
   }
 
+  .challenge-match-modal__meta {
+    padding: 0 36px;
+    color: #667080;
+    font-size: 13px;
+    line-height: 1.3;
+    font-weight: 500;
+    text-align: center;
+  }
+
   /* BGA profile link under the player's country, as on player-card.html */
   .challenge-match-player__bga-link {
     display: inline-flex;
@@ -2589,6 +2598,13 @@ function handleChallengeMatchModalKeydown(event) {
   if (event.key === "Escape") closeChallengeMatchModal();
 }
 
+// "Group A · Upper Semifinals" for a CCL bracket duel; empty when the duel has neither.
+function getCclDuelMetaText(duel) {
+  const group = String(duel?.group_name || "").trim();
+  const round = String(duel?.round_name || "").trim();
+  return [group ? `Group ${group}` : "", round].filter(Boolean).join(" · ");
+}
+
 function openChallengeMatchModal(match, returnFocus) {
   closeChallengeMatchModal();
   const overlay = document.createElement("div");
@@ -2608,6 +2624,14 @@ function openChallengeMatchModal(match, returnFocus) {
   closeButton.innerHTML = "&times;";
   closeButton.addEventListener("click", closeChallengeMatchModal);
   dialog.appendChild(closeButton);
+
+  const metaText = String(match?.modal_meta || "").trim();
+  if (metaText) {
+    const meta = document.createElement("div");
+    meta.className = "challenge-match-modal__meta";
+    meta.textContent = metaText;
+    dialog.appendChild(meta);
+  }
 
   const matchCard = document.createElement("div");
   matchCard.className = "challenge-match-card";
@@ -5112,6 +5136,8 @@ function adaptDbMainPageMatchesData(data, playerDetailsById = new Map()) {
       badge_name: String(duel?.badge_name || "").trim(),
       badge_color: String(duel?.badge_color || "").trim(),
       main_event: isMainEventMatch(duel),
+      // "Group A · Upper Semifinals" above the players in the popup, as on the CCL bracket pages.
+      modal_meta: isCcl ? getCclDuelMetaText(duel) : "",
       is_test: false,
     };
 
