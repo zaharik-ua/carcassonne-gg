@@ -82,58 +82,103 @@ function advanceLabels(settings) {
   return labels;
 }
 
-// Badge of a generated match on matches.html: short round name by the path's grand final mode,
-// and one dark color per group so the white badge text stays readable.
+// Badge of a generated match on matches.html: round name by the path's grand final mode, and one
+// color per group. The groups of a path share one family of soft tones (Q1 red, Q2 green,
+// Q3 blue); every color keeps a contrast of at least 4.5:1 with the white badge text.
 const CCL_BADGE_ROUNDS = Object.freeze({
   none: Object.freeze({
-    "Round 1": "R1",
-    "Upper Semifinals": "U. SF",
+    "Round 1": "Round 1",
+    "Upper Semifinals": "Upper Semifinal",
     "Upper Final": "GROUP FINAL",
-    "Lower Round 1": "L. R1",
-    "Lower Semifinals": "L. SF",
-    "Lower Final": "L. Final",
+    "Lower Round 1": "Lower Round 1",
+    "Lower Semifinals": "Lower Semifinal",
+    "Lower Final": "Lower Final",
     "Consolidated Final": "GROUP 2nd PLACE",
   }),
   reset: Object.freeze({
-    "Round 1": "R1",
-    "Upper Semifinals": "U. SF",
-    "Upper Final": "U. Final",
+    "Round 1": "Round 1",
+    "Upper Semifinals": "Upper Semifinal",
+    "Upper Final": "Upper Final",
     "Group Final": "GROUP FINAL",
     "Group Final Reset": "GROUP FINAL 2",
-    "Lower Round 1": "L. R1",
-    "Lower Semifinals": "L. SF",
-    "Lower Final": "L. Final",
+    "Lower Round 1": "Lower Round 1",
+    "Lower Semifinals": "Lower Semifinal",
+    "Lower Final": "Lower Final",
     "Consolidated Final": "Cons. Final",
   }),
 });
 
 const CCL_GROUP_BADGE_COLORS = Object.freeze({
-  A: "#1e4f8c",
-  B: "#8b1e3f",
-  C: "#1f6b3a",
-  D: "#6a2c91",
-  E: "#a14a0b",
-  F: "#0f6466",
-  G: "#7a1f1f",
-  H: "#2e3a87",
-  I: "#6b5310",
-  X: "#9c1d5b",
-  Y: "#24577a",
-  Z: "#3d5a1e",
+  // Q1: reds
+  A: "#a24a4a",
+  B: "#97485f",
+  C: "#a0533c",
+  D: "#8a3f45",
+  E: "#a25a68",
+  // Q2: greens
+  F: "#3d7558",
+  G: "#55703f",
+  H: "#2f716a",
+  I: "#6a6e3a",
+  // Q3: blues
+  X: "#3f6896",
+  Y: "#2f6a85",
+  Z: "#51619c",
 });
-const CCL_DEFAULT_BADGE_COLOR = "#37474f";
+const CCL_DEFAULT_BADGE_COLOR = "#4f5b66";
 
-// "Q1", "A", "Round 1", "none" → { badge_name: "Q1 (A) - R1", badge_color: "#1e4f8c" }
-export function cclMatchBadge({ stageKey, groupKey, roundName, grandFinal }) {
+// Badges of earlier releases. A match that still carries exactly one of them was never edited by an
+// admin, so the backfill replaces it with the current badge.
+const LEGACY_BADGE_STYLES = Object.freeze([
+  // First release: short round names, saturated colors.
+  Object.freeze({
+    rounds: Object.freeze({
+      none: Object.freeze({
+        "Round 1": "R1", "Upper Semifinals": "U. SF", "Upper Final": "GROUP FINAL", "Lower Round 1": "L. R1",
+        "Lower Semifinals": "L. SF", "Lower Final": "L. Final", "Consolidated Final": "GROUP 2nd PLACE",
+      }),
+      reset: Object.freeze({
+        "Round 1": "R1", "Upper Semifinals": "U. SF", "Upper Final": "U. Final", "Group Final": "GROUP FINAL",
+        "Group Final Reset": "GROUP FINAL 2", "Lower Round 1": "L. R1", "Lower Semifinals": "L. SF",
+        "Lower Final": "L. Final", "Consolidated Final": "Cons. Final",
+      }),
+    }),
+    colors: Object.freeze({
+      A: "#1e4f8c", B: "#8b1e3f", C: "#1f6b3a", D: "#6a2c91", E: "#a14a0b", F: "#0f6466",
+      G: "#7a1f1f", H: "#2e3a87", I: "#6b5310", X: "#9c1d5b", Y: "#24577a", Z: "#3d5a1e",
+    }),
+    defaultColor: "#37474f",
+  }),
+  // Second release: current round names; Q1 blue, Q2 green, Q3 plum.
+  Object.freeze({
+    rounds: CCL_BADGE_ROUNDS,
+    colors: Object.freeze({
+      A: "#3f6896", B: "#2f6a85", C: "#51619c", D: "#3a7a8c", E: "#5a7399", F: "#3d7558",
+      G: "#55703f", H: "#2f716a", I: "#6a6e3a", X: "#8a4a6b", Y: "#6c5790", Z: "#8b4f86",
+    }),
+    defaultColor: "#4f5b66",
+  }),
+]);
+
+function buildBadge({ stageKey, groupKey, roundName, grandFinal }, rounds, colors, defaultColor) {
   const stage = text(stageKey).toUpperCase();
   const group = text(groupKey).toUpperCase();
   const round = text(roundName);
-  const short = CCL_BADGE_ROUNDS[grandFinal === "reset" ? "reset" : "none"][round] || round;
-  if (!stage || !group || !short) return { badge_name: null, badge_color: null };
+  const name = rounds[grandFinal === "reset" ? "reset" : "none"][round] || round;
+  if (!stage || !group || !name) return { badge_name: null, badge_color: null };
   return {
-    badge_name: `${stage} (${group}) - ${short}`,
-    badge_color: CCL_GROUP_BADGE_COLORS[group] || CCL_DEFAULT_BADGE_COLOR,
+    badge_name: `${stage} (${group}) - ${name}`,
+    badge_color: colors[group] || defaultColor,
   };
+}
+
+// "Q1", "A", "Upper Semifinals", "none" → { badge_name: "Q1 (A) - Upper Semifinal", badge_color: "#a24a4a" }
+export function cclMatchBadge(match) {
+  return buildBadge(match, CCL_BADGE_ROUNDS, CCL_GROUP_BADGE_COLORS, CCL_DEFAULT_BADGE_COLOR);
+}
+
+function legacyCclMatchBadges(match) {
+  return LEGACY_BADGE_STYLES.map((style) => buildBadge(match, style.rounds, style.colors, style.defaultColor));
 }
 
 // Pure: every stage, group and placeholder match the format defines for this tournament.
@@ -290,32 +335,38 @@ async function replacePathContent(db, tournament, stage, plan, actorId) {
   }
 }
 
-// Fills the badge of generated CCL matches that have none yet (structures generated before badges
-// existed). A badge the admin has set is kept. Repeatable; returns the number of matches updated.
+// Brings the badges of generated CCL matches up to date: fills empty ones (structures generated
+// before badges existed) and replaces first-release badges nobody edited. A badge the admin has set
+// is kept. Repeatable; returns the number of matches updated.
 export async function backfillCclMatchBadges(db) {
   const rows = await dbAll(
     db,
     `
-      SELECT d.id, d.round_name, g.group_key, s.stage_key, s.settings_json
+      SELECT d.id, d.round_name, d.badge_name, d.badge_color, g.group_key, s.stage_key, s.settings_json
       FROM duels d
       JOIN tournament_groups g ON upper(trim(g.id)) = upper(trim(d.group_id))
       JOIN tournament_stages s ON upper(trim(s.id)) = upper(trim(g.stage_id))
       WHERE d.source_type = ?
         AND d.deleted_at IS NULL
-        AND COALESCE(trim(d.badge_name), '') = ''
-        AND COALESCE(trim(d.badge_color), '') = ''
     `,
     [CCL_MATCH_SOURCE_TYPE]
   );
   let updated = 0;
   for (const row of rows) {
-    const badge = cclMatchBadge({
+    const match = {
       stageKey: row.stage_key,
       groupKey: row.group_key,
       roundName: row.round_name,
       grandFinal: parseSettings(row.settings_json)?.grand_final,
-    });
+    };
+    const badge = cclMatchBadge(match);
     if (!badge.badge_name) continue;
+    const name = text(row.badge_name);
+    const color = text(row.badge_color).toLowerCase();
+    if (name === badge.badge_name && color === badge.badge_color) continue;
+    const isEmpty = !name && !color;
+    const isLegacy = legacyCclMatchBadges(match).some((legacy) => name === legacy.badge_name && color === legacy.badge_color);
+    if (!isEmpty && !isLegacy) continue;
     await dbRun(db, "UPDATE duels SET badge_name = ?, badge_color = ? WHERE id = ?", [badge.badge_name, badge.badge_color, row.id]);
     updated += 1;
   }

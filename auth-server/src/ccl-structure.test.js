@@ -92,17 +92,18 @@ test("start dates are Mondays; a week ends on Sunday 23:59 UTC", () => {
   assert.equal(weekDeadlineUtc(null, 1), null);
 });
 
-test("CCL 2027 plan: every match has a badge, with one dark color per group", () => {
+test("CCL 2027 plan: every match has a badge, with one soft color per group", () => {
   const plan = buildCclStructurePlan({ tournamentId: "CCL-2027", format: getCclFormat("ccl-2027"), startDates: START_DATES });
   const badges = (groupKey) => plan.matches.filter((match) => match.group_key === groupKey).map((match) => match.badge_name);
   assert.deepEqual(badges("A"), [
-    "Q1 (A) - R1", "Q1 (A) - R1", "Q1 (A) - R1", "Q1 (A) - R1", "Q1 (A) - L. R1", "Q1 (A) - L. R1",
-    "Q1 (A) - U. SF", "Q1 (A) - U. SF", "Q1 (A) - L. SF", "Q1 (A) - L. SF", "Q1 (A) - GROUP FINAL",
-    "Q1 (A) - L. Final", "Q1 (A) - GROUP 2nd PLACE",
+    "Q1 (A) - Round 1", "Q1 (A) - Round 1", "Q1 (A) - Round 1", "Q1 (A) - Round 1",
+    "Q1 (A) - Lower Round 1", "Q1 (A) - Lower Round 1", "Q1 (A) - Upper Semifinal", "Q1 (A) - Upper Semifinal",
+    "Q1 (A) - Lower Semifinal", "Q1 (A) - Lower Semifinal", "Q1 (A) - GROUP FINAL",
+    "Q1 (A) - Lower Final", "Q1 (A) - GROUP 2nd PLACE",
   ]);
   assert.equal(badges("F").at(-1), "Q2 (F) - GROUP 2nd PLACE");
   assert.deepEqual(badges("X").slice(10), [
-    "Q3 (X) - U. Final", "Q3 (X) - L. Final", "Q3 (X) - Cons. Final", "Q3 (X) - GROUP FINAL", "Q3 (X) - GROUP FINAL 2",
+    "Q3 (X) - Upper Final", "Q3 (X) - Lower Final", "Q3 (X) - Cons. Final", "Q3 (X) - GROUP FINAL", "Q3 (X) - GROUP FINAL 2",
   ]);
   const colors = new Map(plan.matches.map((match) => [match.group_key, match.badge_color]));
   assert.equal(colors.size, 12);
@@ -169,14 +170,23 @@ test("admins generate the structure; matches are empty Drafts with placeholders"
   assert.equal(x15.badge_name, "Q3 (X) - GROUP FINAL 2");
   assert.match(x15.badge_color, /^#[0-9a-f]{6}$/);
 
-  // Matches generated before badges existed get them once; a badge the admin set is kept.
+  // Matches generated before badges existed get them once, and so do first-release badges nobody
+  // edited; a badge the admin set is kept.
   await run(db, "UPDATE duels SET badge_name = NULL, badge_color = NULL WHERE stage = 'Q1'");
   await run(db, "UPDATE duels SET badge_name = 'Opening match' WHERE stage = 'Q1' AND group_name = 'A' AND bracket_no = 1");
-  assert.equal(await backfillCclMatchBadges(db), 64);
+  await run(db, "UPDATE duels SET badge_name = 'Q3 (X) - U. SF', badge_color = '#9c1d5b' WHERE stage = 'Q3' AND group_name = 'X' AND bracket_no = 7");
+  await run(db, "UPDATE duels SET badge_name = 'Q3 (X) - U. SF', badge_color = '#123456' WHERE stage = 'Q3' AND group_name = 'X' AND bracket_no = 8");
+  await run(db, "UPDATE duels SET badge_name = 'Q3 (X) - Lower Final', badge_color = '#8a4a6b' WHERE stage = 'Q3' AND group_name = 'X' AND bracket_no = 12");
+  assert.equal(await backfillCclMatchBadges(db), 66);
   assert.equal(await backfillCclMatchBadges(db), 0);
   const q1Badges = await all(db, "SELECT bracket_no, badge_name, badge_color FROM duels WHERE stage = 'Q1' AND group_name = 'A' AND bracket_no IN (1, 13) ORDER BY bracket_no");
   assert.deepEqual(q1Badges.map((row) => row.badge_name), ["Opening match", "Q1 (A) - GROUP 2nd PLACE"]);
   assert.equal(q1Badges[0].badge_color, null);
+  const x78 = await all(db, "SELECT badge_name, badge_color FROM duels WHERE stage = 'Q3' AND group_name = 'X' AND bracket_no IN (7, 8) ORDER BY bracket_no");
+  assert.deepEqual(x78.map((row) => row.badge_name), ["Q3 (X) - Upper Semifinal", "Q3 (X) - U. SF"]);
+  assert.equal(x78[0].badge_color, x15.badge_color);
+  const x12 = (await all(db, "SELECT badge_name, badge_color FROM duels WHERE stage = 'Q3' AND group_name = 'X' AND bracket_no = 12")).at(0);
+  assert.deepEqual(x12, { badge_name: "Q3 (X) - Lower Final", badge_color: x15.badge_color });
 
   const structure = (await api.call("GET /ccl/:tournamentId/structure")).body;
   assert.deepEqual(structure.stages.map((stage) => stage.name), ["Qualifiers", "League Stage", "Playoffs"]);
