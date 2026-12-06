@@ -83,8 +83,8 @@ function advanceLabels(settings) {
 }
 
 // Badge of a generated match on matches.html: round name by the path's grand final mode, and one
-// color per group. The groups of a path share one family of soft tones (Q1 red, Q2 green,
-// Q3 blue); every color keeps a contrast of at least 4.5:1 with the white badge text.
+// color per group. The groups of a path share one family of tones, from dark to light in group
+// order (Q1 red, Q2 green, Q3 violet); the badge text is white.
 const CCL_BADGE_ROUNDS = Object.freeze({
   none: Object.freeze({
     "Round 1": "Round 1",
@@ -110,20 +110,20 @@ const CCL_BADGE_ROUNDS = Object.freeze({
 
 const CCL_GROUP_BADGE_COLORS = Object.freeze({
   // Q1: reds
-  A: "#a24a4a",
-  B: "#97485f",
-  C: "#a0533c",
-  D: "#8a3f45",
-  E: "#a25a68",
+  A: "#6a2f2f",
+  B: "#863c3c",
+  C: "#a24a4a",
+  D: "#b9625c",
+  E: "#cc8a82",
   // Q2: greens
-  F: "#3d7558",
-  G: "#55703f",
-  H: "#2f716a",
-  I: "#6a6e3a",
-  // Q3: blues
-  X: "#3f6896",
-  Y: "#2f6a85",
-  Z: "#51619c",
+  F: "#224f31",
+  G: "#2f6e45",
+  H: "#41905d",
+  I: "#5dac79",
+  // Q3: violets
+  X: "#3f396a",
+  Y: "#57508f",
+  Z: "#7b74b4",
 });
 const CCL_DEFAULT_BADGE_COLOR = "#4f5b66";
 
@@ -148,6 +148,7 @@ const LEGACY_BADGE_STYLES = Object.freeze([
       G: "#7a1f1f", H: "#2e3a87", I: "#6b5310", X: "#9c1d5b", Y: "#24577a", Z: "#3d5a1e",
     }),
     defaultColor: "#37474f",
+    prefixed: true,
   }),
   // Second release: current round names; Q1 blue, Q2 green, Q3 plum.
   Object.freeze({
@@ -157,28 +158,57 @@ const LEGACY_BADGE_STYLES = Object.freeze([
       G: "#55703f", H: "#2f716a", I: "#6a6e3a", X: "#8a4a6b", Y: "#6c5790", Z: "#8b4f86",
     }),
     defaultColor: "#4f5b66",
+    prefixed: true,
+  }),
+  // Third release: current round names; Q1 red, Q2 green, Q3 blue.
+  Object.freeze({
+    rounds: CCL_BADGE_ROUNDS,
+    colors: Object.freeze({
+      A: "#a24a4a", B: "#97485f", C: "#a0533c", D: "#8a3f45", E: "#a25a68", F: "#3d7558",
+      G: "#55703f", H: "#2f716a", I: "#6a6e3a", X: "#3f6896", Y: "#2f6a85", Z: "#51619c",
+    }),
+    defaultColor: "#4f5b66",
+    prefixed: true,
+  }),
+  // Fourth release: round name only; Q1 red, Q2 green, Q3 violet.
+  Object.freeze({
+    rounds: CCL_BADGE_ROUNDS,
+    colors: Object.freeze({
+      A: "#a24a4a", B: "#97485f", C: "#a0533c", D: "#8a3f45", E: "#a25a68", F: "#3b7a4c",
+      G: "#567a36", H: "#2f6e45", I: "#6a7a34", X: "#6b55a5", Y: "#82509e", Z: "#57508f",
+    }),
+    defaultColor: "#4f5b66",
+    prefixed: false,
   }),
 ]);
 
-function buildBadge({ stageKey, groupKey, roundName, grandFinal }, rounds, colors, defaultColor) {
+const CURRENT_BADGE_STYLE = Object.freeze({
+  rounds: CCL_BADGE_ROUNDS,
+  colors: CCL_GROUP_BADGE_COLORS,
+  defaultColor: CCL_DEFAULT_BADGE_COLOR,
+  prefixed: false,
+});
+
+// Earlier releases put the path and group before the round name: "Q1 (A) - Upper Semifinal".
+function buildBadge({ stageKey, groupKey, roundName, grandFinal }, style) {
   const stage = text(stageKey).toUpperCase();
   const group = text(groupKey).toUpperCase();
   const round = text(roundName);
-  const name = rounds[grandFinal === "reset" ? "reset" : "none"][round] || round;
+  const name = style.rounds[grandFinal === "reset" ? "reset" : "none"][round] || round;
   if (!stage || !group || !name) return { badge_name: null, badge_color: null };
   return {
-    badge_name: `${stage} (${group}) - ${name}`,
-    badge_color: colors[group] || defaultColor,
+    badge_name: style.prefixed ? `${stage} (${group}) - ${name}` : name,
+    badge_color: style.colors[group] || style.defaultColor,
   };
 }
 
-// "Q1", "A", "Upper Semifinals", "none" → { badge_name: "Q1 (A) - Upper Semifinal", badge_color: "#a24a4a" }
+// "Q1", "A", "Upper Semifinals", "none" → { badge_name: "Upper Semifinal", badge_color: "#a24a4a" }
 export function cclMatchBadge(match) {
-  return buildBadge(match, CCL_BADGE_ROUNDS, CCL_GROUP_BADGE_COLORS, CCL_DEFAULT_BADGE_COLOR);
+  return buildBadge(match, CURRENT_BADGE_STYLE);
 }
 
 function legacyCclMatchBadges(match) {
-  return LEGACY_BADGE_STYLES.map((style) => buildBadge(match, style.rounds, style.colors, style.defaultColor));
+  return LEGACY_BADGE_STYLES.map((style) => buildBadge(match, style));
 }
 
 // Pure: every stage, group and placeholder match the format defines for this tournament.
