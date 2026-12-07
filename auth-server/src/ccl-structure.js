@@ -82,9 +82,10 @@ function advanceLabels(settings) {
   return labels;
 }
 
-// Badge of a generated match on matches.html: round name by the path's grand final mode, and one
-// color per group. The groups of a path share one family of tones, from dark to light in group
-// order (Q1 red, Q2 green, Q3 violet); the badge text is white.
+// Badge of a generated match on matches.html: "A: Lower Semifinal" — the group and the round name by
+// the path's grand final mode. The color tells the path and the side of the bracket: every upper
+// match of a path (Round 1, upper rounds and the Group Final) has one color, every lower match a
+// lighter one (Q1 red, Q2 green, Q3 violet); the badge text is white.
 const CCL_BADGE_ROUNDS = Object.freeze({
   none: Object.freeze({
     "Round 1": "Round 1",
@@ -108,29 +109,25 @@ const CCL_BADGE_ROUNDS = Object.freeze({
   }),
 });
 
-const CCL_GROUP_BADGE_COLORS = Object.freeze({
-  // Q1: reds
-  A: "#6a2f2f",
-  B: "#863c3c",
-  C: "#a24a4a",
-  D: "#b9625c",
-  E: "#cc8a82",
-  // Q2: greens
-  F: "#224f31",
-  G: "#2f6e45",
-  H: "#41905d",
-  I: "#5dac79",
-  // Q3: violets
-  X: "#3f396a",
-  Y: "#57508f",
-  Z: "#7b74b4",
+const CCL_PATH_BADGE_COLORS = Object.freeze({
+  Q1: Object.freeze({ upper: "#863c3c", lower: "#b9625c" }),
+  Q2: Object.freeze({ upper: "#2f6e45", lower: "#41905d" }),
+  Q3: Object.freeze({ upper: "#57508f", lower: "#7b74b4" }),
 });
 const CCL_DEFAULT_BADGE_COLOR = "#4f5b66";
+
+// Earlier releases colored the badge by group, then by path and bracket side.
+const groupColors = (colors, defaultColor) => ({ group }) => colors[group] || defaultColor;
+const sideColors = (colors, defaultColor) => ({ stage, side }) => {
+  const path = colors[stage];
+  if (!path) return defaultColor;
+  return side === "lower" ? path.lower : path.upper;
+};
 
 // Badges of earlier releases. A match that still carries exactly one of them was never edited by an
 // admin, so the backfill replaces it with the current badge.
 const LEGACY_BADGE_STYLES = Object.freeze([
-  // First release: short round names, saturated colors.
+  // First release: "Q1 (A) - R1", short round names, saturated colors.
   Object.freeze({
     rounds: Object.freeze({
       none: Object.freeze({
@@ -143,66 +140,87 @@ const LEGACY_BADGE_STYLES = Object.freeze([
         "Lower Final": "L. Final", "Consolidated Final": "Cons. Final",
       }),
     }),
-    colors: Object.freeze({
+    name: "prefixed",
+    colorOf: groupColors({
       A: "#1e4f8c", B: "#8b1e3f", C: "#1f6b3a", D: "#6a2c91", E: "#a14a0b", F: "#0f6466",
       G: "#7a1f1f", H: "#2e3a87", I: "#6b5310", X: "#9c1d5b", Y: "#24577a", Z: "#3d5a1e",
-    }),
-    defaultColor: "#37474f",
-    prefixed: true,
+    }, "#37474f"),
   }),
-  // Second release: current round names; Q1 blue, Q2 green, Q3 plum.
+  // Second release: "Q1 (A) - Upper Semifinal"; Q1 blue, Q2 green, Q3 plum.
   Object.freeze({
     rounds: CCL_BADGE_ROUNDS,
-    colors: Object.freeze({
+    name: "prefixed",
+    colorOf: groupColors({
       A: "#3f6896", B: "#2f6a85", C: "#51619c", D: "#3a7a8c", E: "#5a7399", F: "#3d7558",
       G: "#55703f", H: "#2f716a", I: "#6a6e3a", X: "#8a4a6b", Y: "#6c5790", Z: "#8b4f86",
-    }),
-    defaultColor: "#4f5b66",
-    prefixed: true,
+    }, "#4f5b66"),
   }),
-  // Third release: current round names; Q1 red, Q2 green, Q3 blue.
+  // Third release: "Q1 (A) - Upper Semifinal"; Q1 red, Q2 green, Q3 blue.
   Object.freeze({
     rounds: CCL_BADGE_ROUNDS,
-    colors: Object.freeze({
+    name: "prefixed",
+    colorOf: groupColors({
       A: "#a24a4a", B: "#97485f", C: "#a0533c", D: "#8a3f45", E: "#a25a68", F: "#3d7558",
       G: "#55703f", H: "#2f716a", I: "#6a6e3a", X: "#3f6896", Y: "#2f6a85", Z: "#51619c",
-    }),
-    defaultColor: "#4f5b66",
-    prefixed: true,
+    }, "#4f5b66"),
   }),
-  // Fourth release: round name only; Q1 red, Q2 green, Q3 violet.
+  // Fourth release: "Upper Semifinal"; Q1 red, Q2 green, Q3 violet.
   Object.freeze({
     rounds: CCL_BADGE_ROUNDS,
-    colors: Object.freeze({
+    name: "plain",
+    colorOf: groupColors({
       A: "#a24a4a", B: "#97485f", C: "#a0533c", D: "#8a3f45", E: "#a25a68", F: "#3b7a4c",
       G: "#567a36", H: "#2f6e45", I: "#6a7a34", X: "#6b55a5", Y: "#82509e", Z: "#57508f",
-    }),
-    defaultColor: "#4f5b66",
-    prefixed: false,
+    }, "#4f5b66"),
+  }),
+  // Fifth release: "Upper Semifinal"; groups of a path from dark to light.
+  Object.freeze({
+    rounds: CCL_BADGE_ROUNDS,
+    name: "plain",
+    colorOf: groupColors({
+      A: "#6a2f2f", B: "#863c3c", C: "#a24a4a", D: "#b9625c", E: "#cc8a82", F: "#224f31",
+      G: "#2f6e45", H: "#41905d", I: "#5dac79", X: "#3f396a", Y: "#57508f", Z: "#7b74b4",
+    }, "#4f5b66"),
+  }),
+  // Sixth release: "A: Upper Semifinal"; Q2 lower side #5dac79.
+  Object.freeze({
+    rounds: CCL_BADGE_ROUNDS,
+    name: "group",
+    colorOf: sideColors({
+      Q1: { upper: "#863c3c", lower: "#b9625c" },
+      Q2: { upper: "#2f6e45", lower: "#5dac79" },
+      Q3: { upper: "#57508f", lower: "#7b74b4" },
+    }, "#4f5b66"),
   }),
 ]);
 
 const CURRENT_BADGE_STYLE = Object.freeze({
   rounds: CCL_BADGE_ROUNDS,
-  colors: CCL_GROUP_BADGE_COLORS,
-  defaultColor: CCL_DEFAULT_BADGE_COLOR,
-  prefixed: false,
+  name: "group",
+  // The Group Final and its reset belong to the upper side.
+  colorOf: sideColors(CCL_PATH_BADGE_COLORS, CCL_DEFAULT_BADGE_COLOR),
 });
 
-// Earlier releases put the path and group before the round name: "Q1 (A) - Upper Semifinal".
-function buildBadge({ stageKey, groupKey, roundName, grandFinal }, style) {
+const BADGE_NAME_FORMATS = Object.freeze({
+  group: ({ group, name }) => `${group}: ${name}`,
+  plain: ({ name }) => name,
+  prefixed: ({ stage, group, name }) => `${stage} (${group}) - ${name}`,
+});
+
+function buildBadge({ stageKey, groupKey, roundName, bracketSide, grandFinal }, style) {
   const stage = text(stageKey).toUpperCase();
   const group = text(groupKey).toUpperCase();
+  const side = text(bracketSide).toLowerCase();
   const round = text(roundName);
   const name = style.rounds[grandFinal === "reset" ? "reset" : "none"][round] || round;
   if (!stage || !group || !name) return { badge_name: null, badge_color: null };
   return {
-    badge_name: style.prefixed ? `${stage} (${group}) - ${name}` : name,
-    badge_color: style.colors[group] || style.defaultColor,
+    badge_name: BADGE_NAME_FORMATS[style.name]({ stage, group, name }),
+    badge_color: style.colorOf({ stage, group, side }),
   };
 }
 
-// "Q1", "A", "Upper Semifinals", "none" → { badge_name: "Upper Semifinal", badge_color: "#a24a4a" }
+// Q1, group A, lower "Lower Semifinals" → { badge_name: "A: Lower Semifinal", badge_color: "#b9625c" }
 export function cclMatchBadge(match) {
   return buildBadge(match, CURRENT_BADGE_STYLE);
 }
@@ -261,6 +279,7 @@ export function buildCclStructurePlan({ tournamentId, format, startDates = {} })
             stageKey: definition.key,
             groupKey,
             roundName: template.round_name,
+            bracketSide: template.bracket_side,
             grandFinal: definition.settings.grand_final,
           }),
         });
@@ -372,7 +391,7 @@ export async function backfillCclMatchBadges(db) {
   const rows = await dbAll(
     db,
     `
-      SELECT d.id, d.round_name, d.badge_name, d.badge_color, g.group_key, s.stage_key, s.settings_json
+      SELECT d.id, d.round_name, d.bracket_side, d.badge_name, d.badge_color, g.group_key, s.stage_key, s.settings_json
       FROM duels d
       JOIN tournament_groups g ON upper(trim(g.id)) = upper(trim(d.group_id))
       JOIN tournament_stages s ON upper(trim(s.id)) = upper(trim(g.stage_id))
@@ -387,6 +406,7 @@ export async function backfillCclMatchBadges(db) {
       stageKey: row.stage_key,
       groupKey: row.group_key,
       roundName: row.round_name,
+      bracketSide: row.bracket_side,
       grandFinal: parseSettings(row.settings_json)?.grand_final,
     };
     const badge = cclMatchBadge(match);

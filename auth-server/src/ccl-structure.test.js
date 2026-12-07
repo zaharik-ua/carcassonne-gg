@@ -92,39 +92,36 @@ test("start dates are Mondays; a week ends on Sunday 23:59 UTC", () => {
   assert.equal(weekDeadlineUtc(null, 1), null);
 });
 
-test("CCL 2027 plan: every match has a badge, with one color per group", () => {
+test("CCL 2027 plan: every match has a badge with its group; the color tells the path and bracket side", () => {
   const plan = buildCclStructurePlan({ tournamentId: "CCL-2027", format: getCclFormat("ccl-2027"), startDates: START_DATES });
-  const badges = (groupKey) => plan.matches.filter((match) => match.group_key === groupKey).map((match) => match.badge_name);
+  const inGroup = (groupKey) => plan.matches.filter((match) => match.group_key === groupKey);
+  const badges = (groupKey) => inGroup(groupKey).map((match) => match.badge_name);
   assert.deepEqual(badges("A"), [
-    "Round 1", "Round 1", "Round 1", "Round 1",
-    "Lower Round 1", "Lower Round 1", "Upper Semifinal", "Upper Semifinal",
-    "Lower Semifinal", "Lower Semifinal", "GROUP FINAL",
-    "Lower Final", "GROUP 2nd PLACE",
+    "A: Round 1", "A: Round 1", "A: Round 1", "A: Round 1",
+    "A: Lower Round 1", "A: Lower Round 1", "A: Upper Semifinal", "A: Upper Semifinal",
+    "A: Lower Semifinal", "A: Lower Semifinal", "A: GROUP FINAL",
+    "A: Lower Final", "A: GROUP 2nd PLACE",
   ]);
-  assert.equal(badges("F").at(-1), "GROUP 2nd PLACE");
+  assert.equal(badges("F").at(-1), "F: GROUP 2nd PLACE");
   assert.deepEqual(badges("X").slice(10), [
-    "Upper Final", "Lower Final", "Cons. Final", "GROUP FINAL", "GROUP FINAL 2",
+    "X: Upper Final", "X: Lower Final", "X: Cons. Final", "X: GROUP FINAL", "X: GROUP FINAL 2",
   ]);
-  const colors = new Map(plan.matches.map((match) => [match.group_key, match.badge_color]));
-  assert.equal(colors.size, 12);
-  assert.equal(new Set(colors.values()).size, 12);
-  // Groups of a path go from dark to light: A darkest in Q1, F in Q2, X in Q3.
-  const luminance = (color) => {
-    const channel = (hex) => {
-      const value = parseInt(hex, 16) / 255;
-      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-    };
-    const [r, g, b] = [1, 3, 5].map((index) => channel(color.slice(index, index + 2)));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // One color for the upper side (the Group Final included) and one for the lower side of each path.
+  const colorsBySide = (groups) => {
+    const result = {};
+    for (const match of plan.matches.filter((item) => groups.includes(item.group_key))) {
+      const side = match.bracket_side === "lower" ? "lower" : "upper";
+      (result[side] ||= new Set()).add(match.badge_color);
+    }
+    return Object.fromEntries(Object.entries(result).map(([side, set]) => [side, [...set]]));
   };
-  for (const path of ["ABCDE", "FGHI", "XYZ"]) {
-    const values = [...path].map((group) => luminance(colors.get(group)));
-    assert.ok(values.every((value, index) => index === 0 || value > values[index - 1]), `${path} is not dark to light`);
-  }
-  assert.deepEqual(cclMatchBadge({ stageKey: "q2", groupKey: "g", roundName: "Upper Final", grandFinal: "none" }), {
-    badge_name: "GROUP FINAL",
-    badge_color: colors.get("G"),
-  });
+  assert.deepEqual(colorsBySide("ABCDE"), { upper: ["#863c3c"], lower: ["#b9625c"] });
+  assert.deepEqual(colorsBySide("FGHI"), { upper: ["#2f6e45"], lower: ["#41905d"] });
+  assert.deepEqual(colorsBySide("XYZ"), { upper: ["#57508f"], lower: ["#7b74b4"] });
+  assert.deepEqual(
+    cclMatchBadge({ stageKey: "q2", groupKey: "g", roundName: "Lower Semifinals", bracketSide: "lower", grandFinal: "none" }),
+    { badge_name: "G: Lower Semifinal", badge_color: "#41905d" }
+  );
 });
 
 test("CCL 2027 plan: 3 top stages, 3 paths, 12 groups, 162 matches", () => {
@@ -170,8 +167,8 @@ test("admins generate the structure; matches are empty Drafts with placeholders"
   assert.equal(x15.is_conditional, 1);
   assert.equal(x15.round_name, "Group Final Reset");
   assert.equal(x15.stage, "Q3");
-  assert.equal(x15.badge_name, "GROUP FINAL 2");
-  assert.match(x15.badge_color, /^#[0-9a-f]{6}$/);
+  assert.equal(x15.badge_name, "X: GROUP FINAL 2");
+  assert.equal(x15.badge_color, "#57508f");
 
   // Matches generated before badges existed get them once, and so do badges of earlier releases
   // nobody edited; a badge the admin set is kept.
@@ -182,20 +179,24 @@ test("admins generate the structure; matches are empty Drafts with placeholders"
   await run(db, "UPDATE duels SET badge_name = 'Q3 (X) - Lower Final', badge_color = '#8a4a6b' WHERE stage = 'Q3' AND group_name = 'X' AND bracket_no = 12");
   await run(db, "UPDATE duels SET badge_name = 'Q3 (X) - Upper Final', badge_color = '#3f6896' WHERE stage = 'Q3' AND group_name = 'X' AND bracket_no = 11");
   await run(db, "UPDATE duels SET badge_name = 'Lower Final', badge_color = '#8a3f45' WHERE stage = 'Q1' AND group_name = 'D' AND bracket_no = 12");
-  assert.equal(await backfillCclMatchBadges(db), 67);
+  await run(db, "UPDATE duels SET badge_name = 'Lower Semifinal', badge_color = '#224f31' WHERE stage = 'Q2' AND group_name = 'F' AND bracket_no = 9");
+  await run(db, "UPDATE duels SET badge_name = 'G: Lower Final', badge_color = '#5dac79' WHERE stage = 'Q2' AND group_name = 'G' AND bracket_no = 12");
+  assert.equal(await backfillCclMatchBadges(db), 69);
   assert.equal(await backfillCclMatchBadges(db), 0);
-  const q1Badges = await all(db, "SELECT bracket_no, badge_name, badge_color FROM duels WHERE stage = 'Q1' AND group_name = 'A' AND bracket_no IN (1, 13) ORDER BY bracket_no");
-  assert.deepEqual(q1Badges.map((row) => row.badge_name), ["Opening match", "GROUP 2nd PLACE"]);
-  assert.equal(q1Badges[0].badge_color, null);
-  const x78 = await all(db, "SELECT badge_name, badge_color FROM duels WHERE stage = 'Q3' AND group_name = 'X' AND bracket_no IN (7, 8) ORDER BY bracket_no");
-  assert.deepEqual(x78.map((row) => row.badge_name), ["Upper Semifinal", "Q3 (X) - U. SF"]);
-  assert.equal(x78[0].badge_color, x15.badge_color);
-  const x12 = (await all(db, "SELECT badge_name, badge_color FROM duels WHERE stage = 'Q3' AND group_name = 'X' AND bracket_no = 12")).at(0);
-  assert.deepEqual(x12, { badge_name: "Lower Final", badge_color: x15.badge_color });
-  const x11 = (await all(db, "SELECT badge_name, badge_color FROM duels WHERE stage = 'Q3' AND group_name = 'X' AND bracket_no = 11")).at(0);
-  assert.deepEqual(x11, { badge_name: "Upper Final", badge_color: x15.badge_color });
-  const d12 = (await all(db, "SELECT badge_name, badge_color FROM duels WHERE stage = 'Q1' AND group_name = 'D' AND bracket_no = 12")).at(0);
-  assert.deepEqual(d12, { badge_name: "Lower Final", badge_color: "#b9625c" });
+  const badgeOf = async (stage, group, bracketNo) => (await all(
+    db,
+    "SELECT badge_name, badge_color FROM duels WHERE stage = ? AND group_name = ? AND bracket_no = ?",
+    [stage, group, bracketNo]
+  )).at(0);
+  assert.deepEqual(await badgeOf("Q1", "A", 1), { badge_name: "Opening match", badge_color: null });
+  assert.deepEqual(await badgeOf("Q1", "A", 13), { badge_name: "A: GROUP 2nd PLACE", badge_color: "#b9625c" });
+  assert.deepEqual(await badgeOf("Q1", "D", 12), { badge_name: "D: Lower Final", badge_color: "#b9625c" });
+  assert.deepEqual(await badgeOf("Q2", "F", 9), { badge_name: "F: Lower Semifinal", badge_color: "#41905d" });
+  assert.deepEqual(await badgeOf("Q2", "G", 12), { badge_name: "G: Lower Final", badge_color: "#41905d" });
+  assert.deepEqual(await badgeOf("Q3", "X", 7), { badge_name: "X: Upper Semifinal", badge_color: "#57508f" });
+  assert.deepEqual(await badgeOf("Q3", "X", 8), { badge_name: "Q3 (X) - U. SF", badge_color: "#123456" });
+  assert.deepEqual(await badgeOf("Q3", "X", 11), { badge_name: "X: Upper Final", badge_color: "#57508f" });
+  assert.deepEqual(await badgeOf("Q3", "X", 12), { badge_name: "X: Lower Final", badge_color: "#7b74b4" });
 
   const structure = (await api.call("GET /ccl/:tournamentId/structure")).body;
   assert.deepEqual(structure.stages.map((stage) => stage.name), ["Qualifiers", "League Stage", "Playoffs"]);
