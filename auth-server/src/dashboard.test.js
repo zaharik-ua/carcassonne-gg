@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import sqlite3 from "sqlite3";
+import { ensureCommentsSchema } from "./comments.js";
+import { buildCaseContextLink } from "./tournament-cases.js";
 
 import {
   buildCaseLink,
   buildDashboard,
   buildDuelLink,
-  buildPlayerCaseLink,
   getPlanningStatus,
   getPlayerDuelAction,
   loadUnplannedDuels,
@@ -45,20 +46,20 @@ async function createDatabase(t) {
     CREATE TABLE tournaments (id TEXT PRIMARY KEY, name TEXT, short_title TEXT, is_test INTEGER DEFAULT 0, logo TEXT);
     CREATE TABLE tournament_access_users (tournament_entity_type TEXT, tournament_id TEXT, user_id INTEGER, role TEXT);
     CREATE TABLE matches (id TEXT PRIMARY KEY, time_utc TEXT, deleted_at TEXT);
-    CREATE TABLE tournament_cases (id INTEGER PRIMARY KEY, case_type TEXT, category TEXT, status TEXT, priority TEXT,
+    CREATE TABLE cases (id INTEGER PRIMARY KEY, case_type TEXT, category TEXT, status TEXT, priority TEXT,
       details TEXT, submitted_by_user_id INTEGER, submitted_by_player_id TEXT, resolution TEXT, resolved_at TEXT,
       responsible_user_id INTEGER, reported_player_id TEXT, match_id TEXT,
       duel_id TEXT, tournament_id TEXT, challenge_period_id TEXT, related_entity_type TEXT, related_entity_id TEXT,
       created_at TEXT, deleted_at TEXT);
-    INSERT INTO tournament_cases (id, case_type, category, status, priority, details, submitted_by_player_id,
+    INSERT INTO cases (id, case_type, category, status, priority, details, submitted_by_player_id,
       responsible_user_id, duel_id, tournament_id, challenge_period_id, created_at, deleted_at) VALUES
       (1, 'complaint', 'no_show', 'open', 'normal', 'Player two did not show up', 'p1', NULL, 'error', 'WTCOC', NULL, '2026-11-10 10:00:00', NULL),
       (2, 'problem', NULL, 'in_progress', 'urgent', 'Wrong result', 'p2', 1, NULL, 'OTHER', NULL, '2026-11-18 10:00:00', NULL),
       (3, 'complaint', 'no_show', 'open', 'normal', 'Challenge no-show', 'p3', NULL, NULL, NULL, 'cp1', '2026-11-12 10:00:00', NULL),
       (4, 'request', NULL, 'resolved', 'high', 'Resolved', 'p1', NULL, NULL, 'WTCOC', NULL, '2026-11-01 10:00:00', NULL),
       (5, 'other', NULL, 'open', 'high', 'Deleted', 'p1', NULL, NULL, 'WTCOC', NULL, '2026-11-01 10:00:00', '2026-11-02');
-    UPDATE tournament_cases SET resolution = 'Fixed', resolved_at = '2026-11-03 10:00:00' WHERE id = 4;
-    UPDATE tournament_cases SET reported_player_id = 'p2' WHERE id = 1;
+    UPDATE cases SET resolution = 'Fixed', resolved_at = '2026-11-03 10:00:00' WHERE id = 4;
+    UPDATE cases SET reported_player_id = 'p2' WHERE id = 1;
     CREATE TABLE news (id INTEGER PRIMARY KEY, title TEXT, status TEXT, is_proposal INTEGER, tournament_id TEXT,
       created_by TEXT, created_at TEXT, deleted_at TEXT);
     CREATE TABLE duels (id TEXT PRIMARY KEY, tournament_id TEXT, match_id TEXT, challenge_period_id TEXT, group_id TEXT,
@@ -199,8 +200,12 @@ test("global admin sees global blocks and only the tournaments they were added t
   assert.equal(cases.items[0].reported_player, null);
   assert.equal(cases.items[1].details, "Player two did not show up");
   assert.equal(cases.items[1].days_open, 10);
-  assert.equal(cases.items[1].link, "/player-hub/tournaments?id=WTCOC&edit=1&match_id=M1");
-  assert.equal(cases.items[2].link, "/player-hub/challenges");
+  assert.equal(cases.items[1].link, "/player-hub/cases?id=1");
+  assert.equal(cases.items[1].context_link, "/player-hub/tournaments?id=WTCOC&edit=1&match_id=M1");
+  assert.equal(cases.items[2].context_link, "/player-hub/challenges");
+  // No comments table yet: no comments.
+  assert.equal(cases.items[1].comments_count, 0);
+  assert.equal(cases.items[1].last_agent_reply_at, null);
   assert.deepEqual(dashboard.blocks.error_duels.items, []);
 });
 
@@ -210,12 +215,14 @@ test("global admin cases follow the tournament filter, even for tournaments they
   assert.deepEqual(other.blocks.cases.items.map((item) => item.id), [2]);
 });
 
-test("case links", () => {
-  assert.equal(buildCaseLink({ tournament_id: "WTCOC", match_id: "M1" }), "/player-hub/tournaments?id=WTCOC&edit=1&match_id=M1");
-  assert.equal(buildCaseLink({ tournament_id: "CCL-2027" }), "/player-hub/tournaments?id=CCL-2027");
-  assert.equal(buildCaseLink({ challenge_period_id: "cp1", tournament_id: "RIVALS" }), "/player-hub/challenges");
-  assert.equal(buildCaseLink({}), null);
-  assert.equal(buildCaseLink({ related_entity_type: "fantasy_league", related_entity_id: "CCL-2027-Q" }), "/player-hub/fantasy");
+test("case links: the case page, and where an admin opens the record it is about", () => {
+  assert.equal(buildCaseLink({ id: 5, tournament_id: "WTCOC" }), "/player-hub/cases?id=5");
+  const manage = { manage: true };
+  assert.equal(buildCaseContextLink({ tournament_id: "WTCOC", match_id: "M1" }, manage), "/player-hub/tournaments?id=WTCOC&edit=1&match_id=M1");
+  assert.equal(buildCaseContextLink({ tournament_id: "CCL-2027" }, manage), "/player-hub/tournaments?id=CCL-2027");
+  assert.equal(buildCaseContextLink({ challenge_period_id: "cp1", tournament_id: "RIVALS" }, manage), "/player-hub/challenges");
+  assert.equal(buildCaseContextLink({}, manage), null);
+  assert.equal(buildCaseContextLink({ related_entity_type: "fantasy_league", related_entity_id: "CCL-2027-Q" }, manage), "/player-hub/fantasy");
 });
 
 // Feedback from the Fantasy page: a case with related_entity_type = fantasy_league and no tournament.
@@ -226,7 +233,7 @@ async function addFantasyCases(db) {
     INSERT INTO fantasy_leagues VALUES ('CCL-2027-Q', 'Fantasy CCL 2027'), ('OTHER-F', 'Other Fantasy');
     INSERT INTO users VALUES (7, 'League admin', NULL, 0, '2026-01-01 10:00:00');
     INSERT INTO fantasy_league_admins VALUES ('ccl-2027-q', 7), ('CCL-2027-Q', 2);
-    INSERT INTO tournament_cases (id, case_type, category, status, priority, details, submitted_by_player_id,
+    INSERT INTO cases (id, case_type, category, status, priority, details, submitted_by_player_id,
       related_entity_type, related_entity_id, created_at) VALUES
       (6, 'feedback', NULL, 'open', 'normal', 'Show prices history', 'p1', 'fantasy_league', 'CCL-2027-Q', '2026-11-19 10:00:00'),
       (7, 'feedback', NULL, 'open', 'normal', 'Other league', 'p1', 'fantasy_league', 'OTHER-F', '2026-11-19 11:00:00');
@@ -242,7 +249,8 @@ test("Fantasy league admins see the open cases of their leagues", async (t) => {
   const [item] = dashboard.blocks.cases.items;
   assert.equal(item.tournament, null);
   assert.deepEqual(item.fantasy_league, { id: "CCL-2027-Q", name: "Fantasy CCL 2027" });
-  assert.equal(item.link, "/player-hub/fantasy");
+  assert.equal(item.link, "/player-hub/cases?id=6");
+  assert.equal(item.context_link, "/player-hub/fantasy");
   assert.equal(dashboard.blocks.unplanned_duels, undefined);
 
   // A tournament admin who also administers a league: cases of both, but the tournament filter shows only that tournament.
@@ -257,7 +265,8 @@ test("Fantasy league admins see the open cases of their leagues", async (t) => {
   const player = await buildDashboard(db, USERS.player, { now: NOW });
   const feedback = player.blocks.my_cases.items.find((entry) => entry.id === 6);
   assert.equal(feedback.fantasy_league.name, "Fantasy CCL 2027");
-  assert.equal(feedback.link, null);
+  assert.equal(feedback.link, "/player-hub/cases?id=6");
+  assert.equal(feedback.context_link, null);
 });
 
 test("tournament admin: unplanned duels with a deadline and error duels of their tournaments", async (t) => {
@@ -412,7 +421,8 @@ test("player sees the cases they submitted in every tournament, active first", a
   assert.equal(myCases.count, 2);
   assert.equal(myCases.active_count, 1);
   assert.equal(myCases.items[0].details, "Player two did not show up");
-  assert.equal(myCases.items[0].link, "/player-hub/tournaments?id=WTCOC");
+  assert.equal(myCases.items[0].link, "/player-hub/cases?id=1");
+  assert.equal(myCases.items[0].context_link, "/player-hub/tournaments?id=WTCOC");
   assert.equal(myCases.items[1].resolution, "Fixed");
   assert.equal(myCases.items[1].resolved_at, "2026-11-03T10:00:00.000Z");
 });
@@ -463,11 +473,49 @@ test("player sees their open Challenge requests, sent and received", async (t) =
   assert.equal(admin.blocks.my_challenge_requests, undefined);
 });
 
-test("player case links never open the admin edit mode", () => {
-  assert.equal(buildPlayerCaseLink({ tournament_id: "WTCOC", match_id: "M1" }), "/player-hub/tournaments?id=WTCOC");
-  assert.equal(buildPlayerCaseLink({ related_entity_type: "fantasy_league", related_entity_id: "CCL-2027-Q" }), null);
-  assert.equal(buildPlayerCaseLink({ challenge_period_id: "cp1" }), "/player-hub/challenges");
-  assert.equal(buildPlayerCaseLink({}), null);
+test("player case context links never open the admin edit mode", () => {
+  assert.equal(buildCaseContextLink({ tournament_id: "WTCOC", match_id: "M1" }), "/player-hub/tournaments?id=WTCOC");
+  assert.equal(buildCaseContextLink({ related_entity_type: "fantasy_league", related_entity_id: "CCL-2027-Q" }), null);
+  assert.equal(buildCaseContextLink({ challenge_period_id: "cp1" }), "/player-hub/challenges");
+  assert.equal(buildCaseContextLink({}), null);
+});
+
+test("case comments on the Dashboard, and the cases about the other side", async (t) => {
+  const db = await createDatabase(t);
+  await ensureCommentsSchema(db);
+  // Case 1: p1 reported p2 (the other side); the duel is p3 vs p2.
+  await exec(db, `
+    INSERT INTO comments (entity_type, entity_id, visibility, body, author_role, created_at) VALUES
+      ('tournament_case', '1', 'public', 'We are checking', 'agent', '2026-11-15 10:00:00'),
+      ('tournament_case', '1', 'public', 'Thanks', 'reporter', '2026-11-15 11:00:00'),
+      ('tournament_case', '1', 'counterparty', 'Did you play?', 'agent', '2026-11-16 10:00:00'),
+      ('tournament_case', '4', 'public', 'Deleted', 'agent', '2026-11-16 10:00:00');
+    UPDATE comments SET deleted_at = '2026-11-17' WHERE body = 'Deleted';
+  `);
+  const reporter = await buildDashboard(db, USERS.player, { now: NOW });
+  const [mine] = reporter.blocks.my_cases.items;
+  // The reporter counts only public comments: the thread with the other side is not theirs.
+  assert.equal(mine.comments_count, 2);
+  assert.equal(mine.last_agent_reply_at, "2026-11-15T10:00:00.000Z");
+  assert.equal(reporter.blocks.my_cases.items[1].comments_count, 0);
+  assert.equal(reporter.blocks.cases_about_me, undefined);
+
+  const admin = await buildDashboard(db, USERS.globalAdmin, { now: NOW });
+  const adminCase = admin.blocks.cases.items.find((item) => item.id === 1);
+  assert.equal(adminCase.comments_count, 3);
+  assert.equal(adminCase.last_agent_reply_at, "2026-11-16T10:00:00.000Z");
+
+  const otherSide = await buildDashboard(db, { id: 9, admin: 0, player_id: "p2" }, { now: NOW });
+  const aboutMe = otherSide.blocks.cases_about_me;
+  assert.deepEqual(aboutMe.items.map((item) => item.id), [1]);
+  assert.equal(aboutMe.active_count, 1);
+  assert.equal(aboutMe.items[0].last_agent_request_at, "2026-11-16T10:00:00.000Z");
+  assert.equal(aboutMe.items[0].resolution, null);
+  assert.equal(aboutMe.items[0].link, "/player-hub/cases?id=1");
+  assert.equal(aboutMe.items[0].details, undefined);
+  // p3 plays the duel, but the case names p2 as the player it is about.
+  const duelPlayer = await buildDashboard(db, { id: 10, admin: 0, player_id: "p3" }, { now: NOW });
+  assert.equal(duelPlayer.blocks.cases_about_me, undefined);
 });
 
 test("player without a profile and without admin rights gets no blocks", async (t) => {

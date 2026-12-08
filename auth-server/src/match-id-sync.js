@@ -39,11 +39,11 @@ export function ensureMatchIdReferenceSync(db) {
       WHERE lower(trim(COALESCE(entity_type, ''))) = 'match'
         AND trim(COALESCE(entity_id, '')) = trim(COALESCE(OLD.id, ''));
 
-      UPDATE tournament_cases
+      UPDATE cases
       SET match_id = NEW.id
       WHERE trim(COALESCE(match_id, '')) = trim(COALESCE(OLD.id, ''));
 
-      UPDATE tournament_cases
+      UPDATE cases
       SET related_entity_id = NEW.id
       WHERE lower(trim(COALESCE(related_entity_type, ''))) IN ('match', 'matches')
         AND trim(COALESCE(related_entity_id, '')) = trim(COALESCE(OLD.id, ''));

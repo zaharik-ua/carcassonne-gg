@@ -151,7 +151,7 @@ test("Report a problem is refused when the match state does not allow it", async
   assert.equal((await report(api, "no-time", { details: "x" }, USERS.stranger)).status, 403);
   assert.equal((await report(api, "team-duel", { details: "x" })).status, 404);
   assert.equal((await report(api, "missing", { details: "x" })).status, 404);
-  assert.deepEqual(await all(db, "SELECT id FROM tournament_cases"), []);
+  assert.deepEqual(await all(db, "SELECT id FROM cases"), []);
 });
 
 test("Resolve → Other saves a Match was not played case and keeps the match in Error", async (t) => {
@@ -177,7 +177,7 @@ test("Resolve no-show saves a case and resets the match time", async (t) => {
   assert.equal(result.status, 200, JSON.stringify(result.body));
   assert.deepEqual([result.body.case.case_type, result.body.case.category], ["complaint", "no_show"]);
   assert.equal(result.body.case.reported_player_id, "taras");
-  assert.equal((await get(db, "SELECT reported_player_id FROM tournament_cases")).reported_player_id, "taras");
+  assert.equal((await get(db, "SELECT reported_player_id FROM cases")).reported_player_id, "taras");
   assert.equal(result.body.case.details, "Player taras did not show up for the match scheduled for 20.11.2026 18:00 UTC.");
 
   const duel = await get(db, "SELECT * FROM duels WHERE id = 'error-empty'");
@@ -214,7 +214,7 @@ test("Resolve reschedule resets the time without a case", async (t) => {
   assert.equal(result.status, 200);
   assert.equal(result.body.case, null);
   assert.equal((await get(db, "SELECT status FROM duels WHERE id = 'error-empty'")).status, "Planned");
-  assert.deepEqual(await all(db, "SELECT id FROM tournament_cases"), []);
+  assert.deepEqual(await all(db, "SELECT id FROM cases"), []);
 });
 
 test("Resolve is refused for other matches, actions and players", async (t) => {

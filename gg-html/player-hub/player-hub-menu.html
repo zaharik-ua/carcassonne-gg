@@ -210,6 +210,14 @@
     label: "Dashboard",
     icon: "https://carcassonne.gg/gallery/GG-logo.svg",
   };
+  // Cases (cases.html): right after Dashboard; only site admins see it in the menu for now.
+  // Anyone signed in may open /player-hub/cases directly and sees their own cases there.
+  const CASES_ITEM = {
+    type: "view",
+    view: "cases",
+    label: "Cases",
+    icon: "https://carcassonne.gg/gallery/writing.png",
+  };
   const STATIC_SECTION_ITEMS = [
     {
       type: "view",
@@ -395,6 +403,8 @@
   function getCurrentSelectionKey() {
     const url = new URL(window.location.href);
     const path = String(url.pathname || "").replace(/\/+$/, "");
+    // /player-hub/cases?id=N is a case, not a tournament.
+    if (path === `${PLAYER_HUB_BASE_PATH}/cases`) return "view:cases";
     const tournamentId = String(url.searchParams.get("id") || url.searchParams.get("tournament") || "").trim();
     if (tournamentId) return `tournament:${tournamentId}`;
     const view = path.startsWith(`${PLAYER_HUB_BASE_PATH}/`)
@@ -631,7 +641,9 @@
         && String(tournament?.access_role || "").trim().toLowerCase() === "captain";
     });
 
-    const items = [{ ...DASHBOARD_ITEM, key: "view:dashboard" }].concat(tournaments
+    const items = [{ ...DASHBOARD_ITEM, key: "view:dashboard" }]
+      .concat(isAdminUser ? [{ ...CASES_ITEM, key: "view:cases" }] : [])
+      .concat(tournaments
       .filter((tournament) => canSeeTournament(tournament, {
         currentUserAuthId,
         isAuthenticatedUser,

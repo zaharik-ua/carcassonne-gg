@@ -553,6 +553,12 @@
     overflow: hidden;
   }
 
+  /* The admin's decision in My cases and Cases about me. */
+  .dash-row-line.dash-case-resolution {
+    white-space: pre-wrap;
+    color: var(--dash-ok);
+  }
+
   .dash-case-toggle {
     all: unset;
     justify-self: start;
@@ -1272,6 +1278,97 @@
     }
   }
 
+  /* ---------- Case modal: the case view (CASE VIEW block above) over the Dashboard ---------- */
+
+  .dash-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.45);
+    overflow-y: auto;
+  }
+
+  .dash-modal-overlay[hidden] {
+    display: none;
+  }
+
+  .dash-modal {
+    width: 100%;
+    max-width: 960px;
+    border-radius: 8px;
+    background: var(--dash-card);
+    font-family: "Montserrat", sans-serif;
+  }
+
+  .dash-modal-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--dash-border);
+    border-radius: 8px 8px 0 0;
+    background: var(--dash-card);
+  }
+
+  .dash-modal-position {
+    margin-right: auto;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dash-muted);
+  }
+
+  .dash-modal-body {
+    padding: 16px;
+  }
+
+  .dash-modal-tools {
+    display: flex;
+    gap: 2px;
+    margin-left: 8px;
+  }
+
+  .dash-modal-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--dash-muted);
+    cursor: pointer;
+    transition: background-color var(--dash-ease), color var(--dash-ease);
+  }
+
+  .dash-modal-icon-btn:hover {
+    background: var(--dash-neutral-bg);
+    color: var(--dash-text);
+  }
+
+  .dash-modal-icon-btn:focus-visible {
+    outline: 2px solid var(--dash-primary);
+    outline-offset: 2px;
+  }
+
+  .dash-modal-icon-btn .dash-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  body.dash-modal-open {
+    overflow: hidden;
+  }
+
   @media (max-width: 560px) {
     .dash-title {
       font-size: 22px;
@@ -1331,6 +1428,7 @@
     .dash-section,
     .dash-tile,
     .dash-link,
+    .dash-modal-icon-btn,
     .dash-om,
     .dash-picker-btn .dash-icon,
     .dash-picker-menu,
@@ -1361,6 +1459,1547 @@
   </div>
   <div id="dashContent" aria-live="polite" aria-busy="true"></div>
 </div>
+
+<!-- CASE VIEW BEGIN
+  The case view (window.GGCases), the same in cases.html and dashboard.html: keep both copies equal
+  (auth-server/src/case-view-ui.test.js checks it).
+    mountCase(container, { caseId, onChange })  — the case: header, status, admin panel, reporter actions,
+                                                  description, resolution, about, conversation;
+    mountComments(container, { entityType, entityId, threads, onPosted }) — comments of any record
+                                                  (auth-server/src/comments.js), not only cases;
+    statusBadge, icon, api, formatDate, STATUS_LABELS — for the case list of cases.html.
+  Look: Player Hub (Montserrat, cp-btn buttons, cp-dd dropdowns, flat colors, lucide icons).
+  All user text is set with textContent; links in comments are built as anchor nodes.
+-->
+<style>
+  .gc {
+    --gc-text: #1f2937;
+    --gc-muted: #5b6576;
+    --gc-faint: #8a94a3;
+    --gc-border: #e3e8ef;
+    --gc-border-strong: #c9d1dc;
+    --gc-card: #fff;
+    --gc-soft: #f4f6f9;
+    --gc-primary: #1a73b7;
+    --gc-primary-hover: #155d94;
+    --gc-primary-soft: #e8f1fa;
+    --gc-attention: #b4232f;
+    --gc-attention-bg: #fdecee;
+    --gc-warn: #8a5a00;
+    --gc-warn-bg: #fff4dc;
+    --gc-ok: #2d6a3e;
+    --gc-ok-bg: #e6f3ea;
+    --gc-neutral-bg: #eef1f5;
+    --gc-radius: 6px;
+    --gc-ease: 160ms ease;
+    container-type: inline-size;
+    color: var(--gc-text);
+    font-family: "Montserrat", sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .gc *,
+  .gc *::before,
+  .gc *::after {
+    box-sizing: border-box;
+  }
+
+  .gc-icon {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+
+  .gc-icon svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .gc-stack {
+    display: grid;
+    gap: 16px;
+  }
+
+  .gc-state {
+    padding: 16px;
+    border-radius: var(--gc-radius);
+    background: var(--gc-soft);
+    color: var(--gc-muted);
+  }
+
+  /* ---------- Header ---------- */
+
+  .gc-head {
+    display: grid;
+    gap: 6px;
+  }
+
+  .gc-kicker {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--gc-muted);
+  }
+
+  .gc-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .gc-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .gc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: 13px;
+    color: var(--gc-muted);
+  }
+
+  .gc-meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .gc-meta-item .gc-icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  .gc-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    background: #eef1f5;
+    color: #3d4757;
+  }
+
+  /* Plain colors: the badge also shows outside .gc (the case list of cases.html). */
+  .gc-badge.open { background: #8a5a00; color: #fff; }
+  .gc-badge.in_progress { background: #1a73b7; color: #fff; }
+  .gc-badge.resolved { background: #2d6a3e; color: #fff; }
+
+  /* ---------- Layout ----------
+     Narrow: status and actions, then the texts and the conversation, then About.
+     Wide (the page, a wide modal): the texts on the left; status, actions and About on the right. */
+
+  .gc-layout {
+    display: grid;
+    gap: 16px;
+    align-items: start;
+  }
+
+  @container (min-width: 760px) {
+    .gc-layout {
+      grid-template-columns: minmax(0, 1fr) 280px;
+      grid-template-rows: auto 1fr;
+      grid-template-areas:
+        "main side"
+        "main about";
+    }
+
+    .gc-layout > .gc-main { grid-area: main; }
+    .gc-layout > .gc-side { grid-area: side; }
+    .gc-layout > .gc-about { grid-area: about; }
+  }
+
+  .gc-main,
+  .gc-side {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  /* ---------- Cards ---------- */
+
+  .gc-card {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--gc-border);
+    border-radius: var(--gc-radius);
+    background: var(--gc-card);
+  }
+
+  .gc-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .gc-card-title .gc-icon {
+    color: var(--gc-muted);
+  }
+
+  .gc-card-title .gc-card-title-note {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--gc-muted);
+  }
+
+  .gc-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: var(--gc-radius);
+    background: var(--gc-primary-soft);
+    color: var(--gc-primary-hover);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .gc-facts {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .gc-fact {
+    display: grid;
+    gap: 2px;
+  }
+
+  .gc-facts dt {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gc-muted);
+  }
+
+  .gc-facts dd {
+    margin: 0;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .gc-text {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .gc-text a {
+    color: var(--gc-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .gc-parts {
+    display: grid;
+    gap: 12px;
+  }
+
+  .gc-parts .gc-text + .gc-text {
+    padding-top: 12px;
+    border-top: 1px dashed var(--gc-border);
+  }
+
+  .gc-resolution {
+    border-color: #b9dcc4;
+    background: var(--gc-ok-bg);
+  }
+
+  .gc-resolution .gc-card-title,
+  .gc-resolution .gc-card-title .gc-icon {
+    color: var(--gc-ok);
+  }
+
+  .gc-panel {
+    border-color: #bcd5ec;
+    background: #f7fafd;
+  }
+
+  .gc-field {
+    display: grid;
+    gap: 6px;
+  }
+
+  .gc-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #333;
+  }
+
+  .gc-textarea {
+    width: 100%;
+    min-height: 84px;
+    padding: 8px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    background: #fff;
+    color: var(--gc-text);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    resize: vertical;
+  }
+
+  .gc-textarea:disabled {
+    background: #f3f4f6;
+    color: #444;
+    cursor: not-allowed;
+  }
+
+  .gc-hint {
+    font-size: 12px;
+    color: var(--gc-muted);
+  }
+
+  .gc-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: var(--gc-attention-bg);
+    color: var(--gc-attention);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .gc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* ---------- Buttons: the cp-btn buttons of the Player Hub ---------- */
+
+  .gc .cp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 30px;
+    margin: 0;
+    padding: 6px 10px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    background: #f3f4f6;
+    color: #2f3947;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color var(--gc-ease), background-color var(--gc-ease);
+  }
+
+  .gc .cp-btn .gc-icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  .gc .cp-btn:hover {
+    border-color: #9ea7b3;
+  }
+
+  .gc .cp-btn-primary {
+    border-color: var(--gc-primary);
+    background: var(--gc-primary);
+    color: #fff;
+  }
+
+  .gc .cp-btn-primary:hover {
+    border-color: var(--gc-primary-hover);
+    background: var(--gc-primary-hover);
+  }
+
+  .gc .cp-btn-danger {
+    border-color: #e6b4b4;
+    background: #fff3f3;
+    color: #a12a2a;
+  }
+
+  .gc .cp-btn-danger:hover {
+    border-color: #a12a2a;
+  }
+
+  .gc .cp-btn:disabled {
+    opacity: 0.72;
+    cursor: not-allowed;
+  }
+
+  .gc .cp-btn:focus-visible,
+  .gc-tab:focus-visible,
+  .gc-textarea:focus-visible {
+    outline: 2px solid var(--gc-primary);
+    outline-offset: 2px;
+  }
+
+  /* ---------- Status dropdown: the cp-dd dropdown of the Player Hub ---------- */
+
+  .gc .cp-dd {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .gc .cp-dd-btn {
+    all: unset;
+    box-sizing: border-box;
+    width: 100%;
+    height: 36px;
+    padding: 4px 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-radius: 4px;
+    background: var(--gc-neutral-bg);
+    color: var(--gc-text);
+    font-family: "Montserrat", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color var(--gc-ease);
+  }
+
+  .gc .cp-dd-btn:hover,
+  .gc .cp-dd-btn.open {
+    background: #e2e7ee;
+  }
+
+  .gc .cp-dd-btn:focus-visible {
+    outline: 2px solid var(--gc-primary);
+    outline-offset: 2px;
+  }
+
+  .gc .cp-dd-btn:disabled {
+    opacity: 0.72;
+    cursor: not-allowed;
+  }
+
+  .gc .cp-dd-btn-content {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .gc-dot {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--gc-faint);
+  }
+
+  .gc-dot.open { background: var(--gc-warn); }
+  .gc-dot.in_progress { background: var(--gc-primary); }
+  .gc-dot.resolved { background: var(--gc-ok); }
+
+  .gc .cp-dd-chevron {
+    display: inline-flex;
+    color: var(--gc-muted);
+    transition: transform var(--gc-ease);
+  }
+
+  .gc .cp-dd-btn.open .cp-dd-chevron {
+    transform: rotate(180deg);
+  }
+
+  .gc .cp-dd-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    max-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--gc-border-strong);
+    border-radius: 4px;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, max-height 0.16s ease;
+  }
+
+  .gc .cp-dd-menu.open {
+    max-height: 280px;
+    overflow-y: auto;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .gc .cp-dd-option {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    font-family: "Montserrat", sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--gc-text);
+    cursor: pointer;
+  }
+
+  .gc .cp-dd-option:hover,
+  .gc .cp-dd-option:focus-visible {
+    background: var(--gc-soft);
+  }
+
+  .gc .cp-dd-option.active {
+    background: var(--gc-primary);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .gc .cp-dd-option.active .gc-dot {
+    background: #fff;
+  }
+
+  .gc-option-note {
+    margin-left: auto;
+    padding-left: 12px;
+    font-size: 11px;
+    font-weight: 500;
+    opacity: 0.8;
+  }
+
+  /* ---------- Comments ---------- */
+
+  .gc-comments {
+    display: grid;
+    gap: 12px;
+  }
+
+  .gc-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    border-bottom: 1px solid var(--gc-border);
+  }
+
+  .gc-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: -1px;
+    padding: 8px 10px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--gc-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .gc-tab:hover {
+    color: var(--gc-text);
+  }
+
+  .gc-tab[aria-selected="true"] {
+    border-bottom-color: var(--gc-primary);
+    color: var(--gc-primary);
+  }
+
+  .gc-count {
+    min-width: 18px;
+    padding: 1px 5px;
+    border-radius: 9px;
+    background: var(--gc-neutral-bg);
+    color: var(--gc-muted);
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .gc-list {
+    display: grid;
+    gap: 14px;
+  }
+
+  .gc-empty {
+    padding: 12px;
+    border-radius: var(--gc-radius);
+    background: var(--gc-soft);
+    font-size: 13px;
+    color: var(--gc-muted);
+  }
+
+  .gc-comment {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .gc-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--gc-neutral-bg);
+    color: var(--gc-muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .gc-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .gc-comment.agent .gc-avatar {
+    background: var(--gc-primary-soft);
+    color: var(--gc-primary);
+  }
+
+  .gc-bubble {
+    display: grid;
+    gap: 4px;
+    padding: 10px 12px;
+    border: 1px solid var(--gc-border);
+    border-radius: 0 var(--gc-radius) var(--gc-radius) var(--gc-radius);
+    background: #fff;
+  }
+
+  .gc-comment.agent .gc-bubble {
+    border-color: #cfe0f1;
+    background: #f7fafd;
+  }
+
+  .gc-comment.system .gc-bubble {
+    border-style: dashed;
+    background: var(--gc-soft);
+    color: var(--gc-muted);
+  }
+
+  .gc-comment-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    font-size: 12px;
+    color: var(--gc-muted);
+  }
+
+  .gc-comment-author {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--gc-text);
+  }
+
+  .gc-comment-head .gc-badge {
+    padding: 1px 6px;
+    font-size: 11px;
+  }
+
+  .gc-comment.agent .gc-comment-head .gc-badge {
+    background: var(--gc-primary-soft);
+    color: var(--gc-primary-hover);
+  }
+
+  .gc-composer {
+    display: grid;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--gc-border);
+  }
+
+  .gc-composer .gc-actions {
+    justify-content: space-between;
+  }
+
+  @container (max-width: 480px) {
+    .gc-title {
+      font-size: 20px;
+    }
+
+    .gc-card {
+      padding: 12px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .gc .cp-btn {
+      min-height: 36px;
+      padding: 6px 12px;
+    }
+
+    .gc .cp-dd-btn {
+      height: 44px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .gc .cp-btn,
+    .gc .cp-dd-btn,
+    .gc .cp-dd-chevron,
+    .gc .cp-dd-menu {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+(function () {
+  if (window.GGCases) return;
+  const AUTH_BASE = window.AUTH_BASE_URL || "https://api.carcassonne.gg";
+  const SITE_BASE = window.location.origin;
+  const MAX_TEXT = 5000;
+
+  // Statuses as players see them (Case Management target state).
+  const STATUS_LABELS = { open: "Received", in_progress: "In review", resolved: "Resolved", closed: "Closed" };
+  // What an admin may change the status to (AGENT_TRANSITIONS of auth-server/src/tournament-cases.js).
+  const AGENT_TRANSITIONS = {
+    open: ["in_progress", "resolved", "closed"],
+    in_progress: ["resolved", "closed"],
+    resolved: ["closed", "in_progress"],
+    closed: ["in_progress"],
+  };
+  const ROLE_LABELS = { agent: "Admin", system: "System", reporter: "Reporter", counterparty: "Other side" };
+  const DEFAULT_THREADS = {
+    public: { label: "Comments", sendLabel: "Send", placeholder: "Write a comment" },
+    counterparty: { label: "Other side", sendLabel: "Send", placeholder: "Write a message" },
+    internal: { label: "Internal notes", sendLabel: "Add note", placeholder: "Only admins see this" },
+  };
+
+  // Lucide icons.
+  const ICONS = {
+    calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M5 21v-1a7 7 0 0 1 14 0v1Z"/>',
+    userCheck: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/>',
+    fileText: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    circleCheck: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    chevronDown: '<path d="m6 9 6 6 6-6"/>',
+    externalLink: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    send: '<path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/>',
+    undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+    rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  };
+
+  function el(tag, className, textValue) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (textValue !== undefined && textValue !== null) node.textContent = String(textValue);
+    return node;
+  }
+
+  function icon(name) {
+    const node = el("span", "gc-icon");
+    node.setAttribute("aria-hidden", "true");
+    node.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name] || ""}</svg>`;
+    return node;
+  }
+
+  // A cp-btn button; `kind`: "", "primary", "danger".
+  function button(label, kind, onClick, iconName = "") {
+    const node = el("button", `cp-btn${kind ? ` cp-btn-${kind}` : ""}`);
+    node.type = "button";
+    if (iconName) node.appendChild(icon(iconName));
+    node.appendChild(document.createTextNode(label));
+    if (onClick) node.addEventListener("click", onClick);
+    return node;
+  }
+
+  function statusBadge(status) {
+    return el("span", `gc-badge ${status || ""}`.trim(), STATUS_LABELS[status] || status || "");
+  }
+
+  const absoluteLink = (link) => (!link ? "" : /^https?:\/\//i.test(link) ? link : `${SITE_BASE}${link}`);
+
+  function formatDate(iso) {
+    const ts = Date.parse(iso || "");
+    if (!Number.isFinite(ts)) return "";
+    return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(ts));
+  }
+
+  // In the viewer's time zone.
+  function formatDateTime(iso) {
+    const raw = String(iso || "");
+    // Comment times come as SQLite UTC text ("2026-12-08 10:00:00").
+    const normalized = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`;
+    const ts = Date.parse(normalized);
+    if (!Number.isFinite(ts)) return "";
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+    }).format(new Date(ts));
+  }
+
+  // Text with its line breaks; http(s) links become anchors.
+  function linkified(textValue, className) {
+    const node = el("p", className);
+    const value = String(textValue || "");
+    const pattern = /https?:\/\/[^\s<>"]+/g;
+    let last = 0;
+    let match;
+    while ((match = pattern.exec(value))) {
+      let url = match[0];
+      const trailing = url.match(/[).,;:!?]+$/);
+      if (trailing) url = url.slice(0, -trailing[0].length);
+      node.appendChild(document.createTextNode(value.slice(last, match.index)));
+      const anchor = el("a", "", url);
+      anchor.href = url;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      node.appendChild(anchor);
+      last = match.index + url.length;
+    }
+    node.appendChild(document.createTextNode(value.slice(last)));
+    return node;
+  }
+
+  // { status, ok, data } of an API call; data = {} when the answer is not JSON.
+  async function api(path, { method = "GET", body } = {}) {
+    const options = { method, credentials: "include", headers: {} };
+    if (body !== undefined) {
+      options.headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(body);
+    }
+    try {
+      const response = await fetch(`${AUTH_BASE}${path}`, options);
+      const data = await response.json().catch(() => ({}));
+      return { status: response.status, ok: response.ok && data?.ok !== false, data: data || {} };
+    } catch (_error) {
+      return { status: 0, ok: false, data: { message: "Network error. Check your connection and try again" } };
+    }
+  }
+
+  // ---------- cp-dd dropdown ----------
+
+  const openDropdowns = new Set();
+  document.addEventListener("click", () => openDropdowns.forEach((close) => close()));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") openDropdowns.forEach((close) => close());
+  });
+
+  // `options`: [{ value, label, dot, note }]; onChange(value) runs only for another value.
+  function dropdown(value, options, onChange, { label = "" } = {}) {
+    const root = el("div", "cp-dd");
+    const btn = el("button", "cp-dd-btn");
+    btn.type = "button";
+    btn.setAttribute("aria-haspopup", "true");
+    btn.setAttribute("aria-expanded", "false");
+    if (label) btn.setAttribute("aria-label", label);
+    const content = el("span", "cp-dd-btn-content");
+    const chevron = el("span", "cp-dd-chevron");
+    chevron.appendChild(icon("chevronDown"));
+    btn.append(content, chevron);
+    const menu = el("div", "cp-dd-menu");
+
+    const optionContent = (node, option) => {
+      if (option.dot) node.appendChild(el("span", `gc-dot ${option.dot}`));
+      node.appendChild(el("span", "", option.label));
+    };
+    const selected = options.find((option) => option.value === value) || options[0];
+    if (selected) optionContent(content, selected);
+
+    const close = () => {
+      menu.classList.remove("open");
+      btn.classList.remove("open");
+      btn.setAttribute("aria-expanded", "false");
+      openDropdowns.delete(close);
+    };
+    options.forEach((option) => {
+      const node = el("button", `cp-dd-option${option.value === value ? " active" : ""}`);
+      node.type = "button";
+      optionContent(node, option);
+      if (option.note) node.appendChild(el("span", "gc-option-note", option.note));
+      node.addEventListener("click", (event) => {
+        event.stopPropagation();
+        close();
+        btn.focus();
+        if (option.value !== value) onChange(option.value);
+      });
+      menu.appendChild(node);
+    });
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const isOpen = menu.classList.contains("open");
+      openDropdowns.forEach((closeOther) => closeOther());
+      if (isOpen) return;
+      menu.classList.add("open");
+      btn.classList.add("open");
+      btn.setAttribute("aria-expanded", "true");
+      openDropdowns.add(close);
+    });
+    root.append(btn, menu);
+    return root;
+  }
+
+  // ---------- Comments of any record ----------
+
+  function initials(name) {
+    const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    return (parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] || "?").slice(0, 2)).toUpperCase();
+  }
+
+  function avatar(author) {
+    const node = el("span", "gc-avatar");
+    node.setAttribute("aria-hidden", "true");
+    if (author?.role === "system") {
+      node.appendChild(icon("info"));
+    } else if (author?.avatar && /^https:\/\//i.test(author.avatar)) {
+      const img = el("img");
+      img.src = author.avatar;
+      img.alt = "";
+      img.loading = "lazy";
+      img.addEventListener("error", () => {
+        img.remove();
+        node.textContent = initials(author.name);
+      });
+      node.appendChild(img);
+    } else {
+      node.textContent = initials(author?.name);
+    }
+    return node;
+  }
+
+  // `threads`: labels per visibility ({ public: { label, sendLabel, placeholder } }); the API says which
+  // visibilities the user reads (tabs) and writes (a composer under the tab).
+  // `visibilities`: show only these of the ones the user reads. A thread's `readOnlyText` (else `closedText`)
+  // shows under a thread the user cannot write to.
+  function mountComments(container, {
+    entityType, entityId, threads = {}, visibilities = null, onPosted = null, closedText = "",
+  } = {}) {
+    const root = el("div", "gc-comments");
+    container.appendChild(root);
+    const state = { comments: [], read: [], write: [], active: "", drafts: {}, error: "", loading: true, sending: false };
+    let destroyed = false;
+    const threadOf = (visibility) => ({ ...(DEFAULT_THREADS[visibility] || { label: visibility, sendLabel: "Send" }), ...(threads[visibility] || {}) });
+
+    function renderComment(comment) {
+      const item = el("article", `gc-comment ${comment.author?.role || ""}`.trim());
+      item.appendChild(avatar(comment.author));
+      const bubble = el("div", "gc-bubble");
+      const head = el("div", "gc-comment-head");
+      head.appendChild(el("span", "gc-comment-author", comment.author?.name || "Unknown user"));
+      const role = ROLE_LABELS[comment.author?.role];
+      if (role && comment.author?.role !== "system") head.appendChild(el("span", "gc-badge", role));
+      const time = el("time", "", formatDateTime(comment.created_at));
+      time.dateTime = String(comment.created_at || "");
+      head.appendChild(time);
+      if (comment.edited_at) head.appendChild(el("span", "", "edited"));
+      bubble.appendChild(head);
+      bubble.appendChild(linkified(comment.body, "gc-text"));
+      item.appendChild(bubble);
+      return item;
+    }
+
+    async function send(textarea, sendButton) {
+      const body = textarea.value.trim();
+      if (!body || state.sending) return;
+      state.sending = true;
+      state.error = "";
+      sendButton.disabled = true;
+      const visibility = state.active;
+      const result = await api("/comments", {
+        method: "POST",
+        body: { entity_type: entityType, entity_id: String(entityId), body, visibility },
+      });
+      state.sending = false;
+      if (destroyed) return;
+      if (!result.ok) {
+        state.error = result.data?.message || "Failed to send the comment";
+        render();
+        return;
+      }
+      state.comments.push(result.data.comment);
+      state.drafts[visibility] = "";
+      render();
+      if (onPosted) onPosted(result.data.comment);
+    }
+
+    function render() {
+      root.innerHTML = "";
+      if (state.loading) {
+        root.appendChild(el("div", "gc-empty", "Loading comments…"));
+        return;
+      }
+      if (!state.read.length) {
+        root.appendChild(el("div", "gc-empty", state.error || "Comments are not available."));
+        return;
+      }
+      if (state.read.length > 1) {
+        const tabs = el("div", "gc-tabs");
+        tabs.setAttribute("role", "tablist");
+        state.read.forEach((visibility) => {
+          const count = state.comments.filter((comment) => comment.visibility === visibility).length;
+          const tab = el("button", "gc-tab", threadOf(visibility).label);
+          tab.type = "button";
+          tab.setAttribute("role", "tab");
+          tab.setAttribute("aria-selected", String(visibility === state.active));
+          if (count) tab.appendChild(el("span", "gc-count", count));
+          tab.addEventListener("click", () => {
+            state.active = visibility;
+            state.error = "";
+            render();
+          });
+          tabs.appendChild(tab);
+        });
+        root.appendChild(tabs);
+      }
+      const list = el("div", "gc-list");
+      const shown = state.comments.filter((comment) => comment.visibility === state.active);
+      if (!shown.length) list.appendChild(el("div", "gc-empty", threadOf(state.active).emptyText || "No messages yet."));
+      shown.forEach((comment) => list.appendChild(renderComment(comment)));
+      root.appendChild(list);
+
+      if (state.error) root.appendChild(el("div", "gc-error", state.error));
+      const thread = threadOf(state.active);
+      if (!state.write.includes(state.active)) {
+        const readOnly = thread.readOnlyText ?? (typeof closedText === "function" ? closedText() : closedText);
+        if (readOnly) root.appendChild(el("div", "gc-hint", readOnly));
+        return;
+      }
+      const composer = el("div", "gc-composer");
+      const textarea = el("textarea", "gc-textarea");
+      textarea.maxLength = MAX_TEXT;
+      textarea.rows = 3;
+      textarea.placeholder = thread.placeholder || "";
+      textarea.setAttribute("aria-label", thread.placeholder || thread.label);
+      textarea.value = state.drafts[state.active] || "";
+      const actions = el("div", "gc-actions");
+      actions.appendChild(el("span", "gc-hint", thread.hint || "Ctrl + Enter to send"));
+      const sendButton = button(thread.sendLabel || "Send", "primary", () => send(textarea, sendButton), "send");
+      sendButton.disabled = !textarea.value.trim();
+      textarea.addEventListener("input", () => {
+        state.drafts[state.active] = textarea.value;
+        sendButton.disabled = !textarea.value.trim() || state.sending;
+      });
+      textarea.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          send(textarea, sendButton);
+        }
+      });
+      actions.appendChild(sendButton);
+      composer.append(textarea, actions);
+      root.appendChild(composer);
+    }
+
+    async function load() {
+      const query = new URLSearchParams({ entity_type: entityType, entity_id: String(entityId) });
+      const result = await api(`/comments?${query.toString()}`);
+      if (destroyed) return;
+      state.loading = false;
+      if (!result.ok) {
+        state.read = [];
+        state.error = result.data?.message || "Failed to load comments";
+      } else {
+        state.comments = result.data.comments || [];
+        state.read = (result.data.permissions?.read || [])
+          .filter((visibility) => !visibilities || visibilities.includes(visibility));
+        state.write = result.data.permissions?.write || [];
+        state.error = "";
+        if (!state.read.includes(state.active)) state.active = state.read[0] || "";
+      }
+      render();
+    }
+
+    render();
+    load();
+    return {
+      reload: load,
+      destroy() {
+        destroyed = true;
+        root.remove();
+      },
+    };
+  }
+
+  // ---------- The case ----------
+
+  function card(title, iconName, className = "") {
+    const node = el("section", `gc-card ${className}`.trim());
+    const heading = el("h3", "gc-card-title");
+    if (iconName) heading.appendChild(icon(iconName));
+    heading.appendChild(el("span", "", title));
+    node.appendChild(heading);
+    return { node, heading };
+  }
+
+  function metaItem(iconName, textValue) {
+    const node = el("span", "gc-meta-item");
+    node.appendChild(icon(iconName));
+    node.appendChild(el("span", "", textValue));
+    return node;
+  }
+
+  function mountCase(container, { caseId, onChange = null } = {}) {
+    const root = el("div", "gc");
+    container.appendChild(root);
+    const main = el("div", "gc-stack");
+    root.appendChild(main);
+    // The conversation card stays mounted across renders: the view is rebuilt and the card put back.
+    const commentsCard = card("Conversation", "message").node;
+    const commentsSlot = el("div");
+    commentsCard.appendChild(commentsSlot);
+    // `drafts`: text typed in the panels, kept when the case reloads.
+    const state = { view: null, error: "", drafts: {}, open: "", busy: false, notice: null };
+    let comments = null;
+    let destroyed = false;
+
+    const changed = () => {
+      if (onChange) onChange(state.view);
+    };
+
+    const personName = (person) => person?.name || "";
+    const casePath = () => `/tournament-cases/${encodeURIComponent(caseId)}`;
+
+    function renderHead(item) {
+      const head = el("header", "gc-head");
+      const context = item.tournament?.name || item.challenge_period?.name || item.fantasy_league?.name;
+      if (context) head.appendChild(el("div", "gc-kicker", context));
+      const titleRow = el("div", "gc-title-row");
+      titleRow.appendChild(el("h2", "gc-title", `#${item.id} · ${[item.type_label, item.category_label].filter(Boolean).join(": ")}`));
+      titleRow.appendChild(statusBadge(item.status));
+      head.appendChild(titleRow);
+      const meta = el("div", "gc-meta");
+      if (item.created_at) meta.appendChild(metaItem("calendar", `Opened ${formatDate(item.created_at)}`));
+      meta.appendChild(metaItem("userCheck", item.responsible ? `Handled by ${item.responsible}` : "Not assigned yet"));
+      if (item.resolved_at && (item.status === "resolved" || item.status === "closed")) {
+        meta.appendChild(metaItem("circleCheck", `${STATUS_LABELS[item.status]} ${formatDate(item.resolved_at)}`));
+      }
+      head.appendChild(meta);
+      return head;
+    }
+
+    function textField(key, label, initial, { hint = "", rows = 3, placeholder = "" } = {}) {
+      const field = el("label", "gc-field");
+      field.appendChild(el("span", "gc-label", label));
+      const textarea = el("textarea", "gc-textarea");
+      textarea.rows = rows;
+      textarea.maxLength = MAX_TEXT;
+      textarea.placeholder = placeholder;
+      textarea.value = state.drafts[key] ?? initial ?? "";
+      textarea.addEventListener("input", () => {
+        state.drafts[key] = textarea.value;
+      });
+      field.appendChild(textarea);
+      if (hint) field.appendChild(el("span", "gc-hint", hint));
+      return { field, textarea };
+    }
+
+    function renderNotice() {
+      if (!state.notice) return null;
+      const box = el("div", "gc-error");
+      box.setAttribute("role", "alert");
+      box.appendChild(icon("alert"));
+      box.appendChild(el("span", "", state.notice.text));
+      if (state.notice.reload) {
+        box.appendChild(button("Reload", "", () => {
+          state.notice = null;
+          load();
+        }, "rotate"));
+      }
+      return box;
+    }
+
+    function showNotice(text) {
+      state.notice = { text };
+      render();
+    }
+
+    // Sends an action; a changed case shows Reload and keeps the typed text.
+    async function act(path, method, body, { confirmText = "", clearDrafts = [] } = {}) {
+      if (state.busy) return;
+      if (confirmText && !window.confirm(confirmText)) return;
+      state.busy = true;
+      state.notice = null;
+      render();
+      const result = await api(path, {
+        method,
+        body: { ...body, expected_updated_at: state.view.case.updated_at },
+      });
+      state.busy = false;
+      if (destroyed) return;
+      if (!result.ok) {
+        state.notice = result.status === 409 && result.data?.code === "case_changed"
+          ? { text: "Someone changed the case. Reload it to see the changes; your text stays here.", reload: true }
+          : { text: result.data?.message || "Failed to save the change" };
+        render();
+        return;
+      }
+      clearDrafts.forEach((key) => {
+        delete state.drafts[key];
+      });
+      state.open = "";
+      state.view = result.data;
+      render();
+      if (comments) comments.reload();
+      changed();
+    }
+
+    // ----- Status: a dropdown for the admins, the badge and its meaning for the others -----
+
+    const resolutionDraft = (item) => String(state.drafts.resolution ?? item.resolution ?? "").trim();
+
+    function changeStatus(item, status) {
+      if (status === "resolved") {
+        const resolution = resolutionDraft(item);
+        if (!resolution) {
+          showNotice("Write the resolution for the player first, then resolve the case.");
+          const field = root.querySelector("[data-gc-resolution]");
+          if (field) field.focus();
+          return;
+        }
+        act(casePath(), "PATCH", { status, resolution }, { clearDrafts: ["resolution"] });
+        return;
+      }
+      const confirmText = status === "closed"
+        ? (item.status === "open" || item.status === "in_progress"
+          ? "Close the case without a resolution? Use it for spam, duplicates and cases that no longer matter."
+          : "Close the case? The player can no longer reopen it.")
+        : item.status === "resolved" || item.status === "closed"
+          ? "Reopen the case? The player will see it In review again."
+          : "";
+      act(casePath(), "PATCH", { status }, { confirmText });
+    }
+
+    const STATUS_NOTES = {
+      open: "The admins have the case and will look at it soon.",
+      in_progress: "An admin is working on the case.",
+      resolved: "The admins have decided. See the resolution.",
+      closed: "The case is closed.",
+    };
+
+    function renderStatusCard(item, permissions) {
+      const { node } = card("Status", "shield", permissions.can_manage ? "gc-panel" : "");
+      if (permissions.can_manage) {
+        const allowed = AGENT_TRANSITIONS[item.status] || [];
+        const options = [item.status, ...allowed].map((status) => ({
+          value: status,
+          label: STATUS_LABELS[status] || status,
+          dot: status,
+          note: status === "resolved" && status !== item.status ? "needs resolution" : "",
+        }));
+        node.appendChild(dropdown(item.status, options, (status) => changeStatus(item, status), { label: "Case status" }));
+        if (item.status === "open") {
+          const actions = el("div", "gc-actions");
+          actions.appendChild(button("Take the case", "primary", () => changeStatus(item, "in_progress"), "userCheck"));
+          node.appendChild(actions);
+        }
+      } else {
+        const row = el("div", "gc-actions");
+        row.appendChild(statusBadge(item.status));
+        node.appendChild(row);
+        node.appendChild(el("div", "gc-hint", STATUS_NOTES[item.status] || ""));
+      }
+      return node;
+    }
+
+    function renderAbout(item, role) {
+      const { node } = card("About", "info");
+      const facts = el("dl", "gc-facts");
+      const fact = (label, value) => {
+        if (!value) return;
+        const wrap = el("div", "gc-fact");
+        wrap.append(el("dt", "", label), el("dd", "", value));
+        facts.appendChild(wrap);
+      };
+      fact("Tournament", item.tournament?.name);
+      fact("Rivals period", item.challenge_period?.name);
+      fact("Fantasy league", item.fantasy_league?.name);
+      if (item.duel) {
+        fact("Match", [personName(item.duel.player_1), personName(item.duel.player_2)].filter(Boolean).join(" vs ") || "Match of this case");
+        fact("Match time", item.duel.time_utc ? formatDateTime(item.duel.time_utc) : "");
+        fact("Match status", item.duel.status);
+      }
+      if (role === "agent") {
+        fact("From", personName(item.submitted_by));
+        fact("About player", personName(item.reported_player));
+      }
+      if (facts.childNodes.length) node.appendChild(facts);
+      if (item.context_link) {
+        const link = el("a", "cp-btn");
+        link.href = absoluteLink(item.context_link);
+        link.appendChild(icon("externalLink"));
+        link.appendChild(document.createTextNode(role === "agent" && item.duel ? "Edit match" : "Open"));
+        const actions = el("div", "gc-actions");
+        actions.appendChild(link);
+        node.appendChild(actions);
+      }
+      return node.childNodes.length > 1 ? node : null;
+    }
+
+    // ----- Admin: the resolution for the player -----
+
+    function renderResolutionEditor(item) {
+      const active = item.status === "open" || item.status === "in_progress";
+      const { node, heading } = card("Resolution", "circleCheck", "gc-panel");
+      if (item.resolved_at && !active) heading.appendChild(el("span", "gc-card-title-note", formatDate(item.resolved_at)));
+      const resolution = textField("resolution", "For the player", item.resolution, {
+        rows: 4,
+        hint: "The player sees this text on the case page and on their Dashboard.",
+        placeholder: "What was decided and why; link the rule if it is a ruling.",
+      });
+      resolution.textarea.dataset.gcResolution = "";
+      node.appendChild(resolution.field);
+      const actions = el("div", "gc-actions");
+      if (active) {
+        actions.appendChild(button("Resolve", "primary", () => changeStatus(item, "resolved"), "check"));
+      } else {
+        actions.appendChild(button("Save resolution", "primary", () => act(
+          casePath(), "PATCH", { resolution: resolution.textarea.value.trim() }, { clearDrafts: ["resolution"] }
+        ), "check"));
+      }
+      node.appendChild(actions);
+      return node;
+    }
+
+    // ----- Reporter: withdraw while active, reopen for a while after the resolution -----
+
+    function renderReporterActions(item, permissions) {
+      const formCard = (title, iconName, field, submit, submitKind, submitIcon) => {
+        const { node } = card(title, iconName);
+        node.appendChild(field.field);
+        const actions = el("div", "gc-actions");
+        actions.appendChild(button(submit.label, submitKind, submit.onClick, submitIcon));
+        actions.appendChild(button("Cancel", "", () => {
+          state.open = "";
+          render();
+        }));
+        node.appendChild(actions);
+        return node;
+      };
+
+      if (permissions.can_withdraw) {
+        if (state.open === "withdraw") {
+          const reason = textField("withdrawReason", "Reason (optional)", "", {
+            rows: 2, placeholder: "For example: we agreed on a new time",
+          });
+          return formCard("Withdraw the case", "undo", reason, {
+            label: "Withdraw",
+            onClick: () => act(`${casePath()}/withdraw`, "POST", { reason: reason.textarea.value.trim() }, {
+              clearDrafts: ["withdrawReason"],
+            }),
+          }, "danger", "undo");
+        }
+        const { node } = card("Problem solved?", "undo");
+        node.appendChild(el("div", "gc-hint", "Withdraw the case so that the admins do not spend time on it."));
+        const actions = el("div", "gc-actions");
+        actions.appendChild(button("Withdraw case", "", () => {
+          state.open = "withdraw";
+          render();
+        }, "undo"));
+        node.appendChild(actions);
+        return node;
+      }
+      if (permissions.can_reopen) {
+        const until = permissions.reopen_until ? `You can reopen it until ${formatDate(permissions.reopen_until)}.` : "";
+        if (state.open === "reopen") {
+          const explanation = textField("reopenExplanation", "Why should the case be reopened?", "", { rows: 3, hint: until });
+          return formCard("Reopen the case", "rotate", explanation, {
+            label: "Reopen",
+            onClick: () => {
+              const value = explanation.textarea.value.trim();
+              if (!value) {
+                showNotice("Explain why the case should be reopened.");
+                return;
+              }
+              act(`${casePath()}/reopen`, "POST", { explanation: value }, { clearDrafts: ["reopenExplanation"] });
+            },
+          }, "primary", "rotate");
+        }
+        const { node } = card("Not happy with the decision?", "rotate");
+        if (until) node.appendChild(el("div", "gc-hint", until));
+        const actions = el("div", "gc-actions");
+        actions.appendChild(button("Reopen case", "", () => {
+          state.open = "reopen";
+          render();
+        }, "rotate"));
+        node.appendChild(actions);
+        return node;
+      }
+      if (item.status === "resolved" && permissions.reopen_until) {
+        const { node } = card("Reopen period ended", "rotate");
+        node.appendChild(el("div", "gc-hint", `The case could be reopened until ${formatDate(permissions.reopen_until)}.`));
+        return node;
+      }
+      return null;
+    }
+
+    function renderDescription(item) {
+      if (!item.details) return null;
+      const { node } = card("Description", "fileText");
+      const parts = el("div", "gc-parts");
+      String(item.details).replace(/\r\n?/g, "\n").split(/\n--\n/).map((part) => part.trim()).filter(Boolean)
+        .forEach((part) => parts.appendChild(linkified(part, "gc-text")));
+      node.appendChild(parts);
+      return node;
+    }
+
+    function renderResolution(item) {
+      if (!item.resolution || !(item.status === "resolved" || item.status === "closed")) return null;
+      const { node, heading } = card("Resolution", "circleCheck", "gc-resolution");
+      if (item.resolved_at) heading.appendChild(el("span", "gc-card-title-note", formatDate(item.resolved_at)));
+      node.appendChild(linkified(item.resolution, "gc-text"));
+      return node;
+    }
+
+    function mountConversation(view) {
+      if (comments) return;
+      const agent = view.viewer_role === "agent";
+      comments = mountComments(commentsSlot, {
+        // An admin sees the thread with the other side only when the case has one.
+        visibilities: agent && !view.case.counterparty_player_id ? ["public"] : null,
+        entityType: "tournament_case",
+        entityId: view.case.id,
+        threads: {
+          public: agent
+            ? { label: "With reporter", sendLabel: "Reply to reporter", placeholder: "Write to the player who sent the case" }
+            : { label: "Conversation", sendLabel: "Send", placeholder: "Add information or ask the admins" },
+          counterparty: agent
+            ? {
+              label: "With other side", sendLabel: "Ask other side",
+              placeholder: "Ask the other player for their version. The reporter does not see this thread.",
+              emptyText: "The other side has not been asked yet.",
+            }
+            : {
+              label: "With admins", sendLabel: "Send", placeholder: "Your answer to the admins",
+              readOnlyText: "The case is no longer open for answers.",
+            },
+        },
+        closedText: () => (state.view?.case?.status === "closed" ? "This case is closed." : ""),
+        // A comment changes the case version: reload it quietly so that the next edit is not refused.
+        onPosted: () => {
+          load({ quiet: true });
+          changed();
+        },
+      });
+    }
+
+    function render() {
+      if (destroyed) return;
+      commentsCard.remove();
+      main.innerHTML = "";
+      if (!state.view) {
+        main.appendChild(el("div", "gc-state", state.error || "Loading the case…"));
+        return;
+      }
+      const { case: item, viewer_role: role, permissions } = state.view;
+      main.appendChild(renderHead(item));
+      const notice = renderNotice();
+      if (notice) main.appendChild(notice);
+      if (role === "counterparty") {
+        const note = el("div", "gc-note");
+        note.append(icon("info"), el("span", "", "You are the other side of this case. The admins may ask for your version here."));
+        main.appendChild(note);
+      }
+
+      // DOM order = the narrow order: status and actions, the texts, About.
+      const layout = el("div", "gc-layout");
+      const side = el("div", "gc-side");
+      const column = el("div", "gc-main");
+      const add = (parent, node) => {
+        if (node) parent.appendChild(node);
+      };
+      add(side, renderStatusCard(item, permissions));
+      if (role === "reporter") add(side, renderReporterActions(item, permissions));
+      const about = renderAbout(item, role);
+
+      if (permissions.can_manage) {
+        add(column, renderDescription(item));
+        add(column, renderResolutionEditor(item));
+      } else {
+        add(column, renderResolution(item));
+        add(column, renderDescription(item));
+      }
+      column.appendChild(commentsCard);
+      layout.append(side, column);
+      if (about) {
+        about.classList.add("gc-about");
+        layout.appendChild(about);
+      }
+      main.appendChild(layout);
+      mountConversation(state.view);
+
+      // While an action is saving, its panels wait; the conversation stays usable.
+      if (state.busy) {
+        main.querySelectorAll("button, textarea").forEach((node) => {
+          if (!commentsCard.contains(node)) node.disabled = true;
+        });
+      }
+    }
+
+    async function load({ quiet = false } = {}) {
+      if (!quiet) {
+        state.error = "";
+        if (!state.view) render();
+      }
+      const result = await api(casePath());
+      if (destroyed) return;
+      if (!result.ok) {
+        if (quiet) return;
+        state.view = null;
+        state.error = result.status === 401
+          ? "Sign in to see this case."
+          : result.status === 404
+            ? "This case was not found, or you cannot open it."
+            : result.data?.message || "Failed to load the case. Please refresh the page.";
+        render();
+        return;
+      }
+      state.view = result.data;
+      render();
+      if (!quiet && comments) comments.reload();
+    }
+
+    render();
+    load();
+    return {
+      reload: () => load(),
+      destroy() {
+        destroyed = true;
+        if (comments) comments.destroy();
+        root.remove();
+      },
+    };
+  }
+
+  window.GGCases = { mountCase, mountComments, statusBadge, icon, api, formatDate, STATUS_LABELS };
+})();
+</script>
+<!-- CASE VIEW END -->
 
 <script>
 (function () {
@@ -1408,6 +3047,8 @@
     send: '<path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/>',
     mailOpen: '<path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z"/><path d="m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M5 21v-1a7 7 0 0 1 14 0v1Z"/>',
+    maximize: '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   };
 
   function icon(name) {
@@ -1528,6 +3169,7 @@
     { key: "new_users", title: "New users", tile: "New users", icon: "userPlus", render: renderNewUser, info: true },
     { key: "my_duels", title: "My matches", tile: "My matches: action needed", icon: "swords", render: renderMyDuel, countKey: "action_count" },
     { key: "my_cases", title: "My cases", tile: "My open cases", icon: "fileText", render: renderMyCase, countKey: "active_count" },
+    { key: "cases_about_me", title: "Cases about me", tile: "Cases about me", icon: "user", render: renderCaseAboutMe, countKey: "active_count" },
     { key: "my_challenge_requests", title: "Challenge requests", icon: "send" },
   ];
 
@@ -2052,7 +3694,26 @@
     return wrap;
   }
 
-  function renderCase(item) {
+  // Statuses as players see them (GGCases.STATUS_LABELS).
+  const PLAYER_CASE_STATUS = { open: "Received", in_progress: "In review", resolved: "Resolved", closed: "Closed" };
+
+  function commentsLine(item, { agentLabel = "last admin reply" } = {}) {
+    if (!item.comments_count) return "";
+    return [
+      plural(item.comments_count, "message"),
+      item.last_agent_reply_at ? `${agentLabel} ${formatDate(item.last_agent_reply_at)}` : "",
+    ].filter(Boolean).join(" · ");
+  }
+
+  // Open: the case in the modal, with Previous / Next over `items` (the rows of the same block).
+  function openButton(items, index) {
+    const btn = el("button", "dash-link", "Open");
+    btn.type = "button";
+    btn.addEventListener("click", () => openCaseModal(items, index, btn));
+    return btn;
+  }
+
+  function renderCase(item, index, items) {
     return row({
       title: caseTitle(item),
       lines: [
@@ -2065,21 +3726,22 @@
         [
           item.created_at ? `Opened ${formatDate(item.created_at)} (${item.days_open ?? 0} d)` : "",
           `${caseLabel(item.status)}${item.responsible ? `, ${item.responsible}` : ", unassigned"}`,
+          commentsLine(item),
         ].filter(Boolean).join(" · "),
       ],
       side: [
         badge({ label: caseLabel(item.priority), tone: CASE_PRIORITY_TONE[item.priority] ?? "" }),
-        // League admins only read Fantasy league cases for now; global admins manage them.
-        item.fantasy_league && !viewerIsGlobalAdmin ? null : caseActions(item),
+        caseActions(item, index, items),
       ],
     });
   }
 
-  // View, Close (status = closed) and Delete (soft delete) of an open case; the list reloads after a change.
-  function caseActions(item) {
+  // Open (the case modal), Close (status = closed) and Delete (soft delete) of an open case; the list
+  // reloads after a change. League admins only read Fantasy league cases here; global admins manage them.
+  function caseActions(item, index, items) {
     const wrap = el("div", "dash-row-actions");
-    const view = linkTo(item.link);
-    if (view) wrap.appendChild(view);
+    wrap.appendChild(openButton(items, index));
+    if (item.fantasy_league && !viewerIsGlobalAdmin) return wrap;
     const action = (label, className, confirmText, method, path, failText) => {
       const btn = el("button", className, label);
       btn.type = "button";
@@ -2110,7 +3772,7 @@
 
   const MY_CASE_STATUS_TONE = { open: "warn", in_progress: "warn", resolved: "ok", closed: "" };
 
-  function renderMyCase(item) {
+  function renderMyCase(item, index, items) {
     const active = item.status === "open" || item.status === "in_progress";
     const lines = [
       caseContext(item),
@@ -2122,15 +3784,151 @@
         ].filter(Boolean).join(" · ")
         : [
           item.created_at ? `Submitted ${formatDate(item.created_at)}` : "",
-          item.resolved_at ? `${caseLabel(item.status)} ${formatDate(item.resolved_at)}` : "",
+          item.resolved_at ? `${PLAYER_CASE_STATUS[item.status] || caseLabel(item.status)} ${formatDate(item.resolved_at)}` : "",
         ].filter(Boolean).join(" · "),
-      !active && item.resolution ? `Resolution: ${item.resolution}` : "",
+      commentsLine(item),
+      !active && item.resolution ? { text: `Resolution: ${item.resolution}`, className: "dash-case-resolution" } : "",
     ];
     return row({
       title: caseTitle(item),
       lines,
-      side: [badge({ label: caseLabel(item.status), tone: MY_CASE_STATUS_TONE[item.status] ?? "" }), linkTo(item.link)],
+      side: [
+        badge({ label: PLAYER_CASE_STATUS[item.status] || caseLabel(item.status), tone: MY_CASE_STATUS_TONE[item.status] ?? "" }),
+        openButton(items, index),
+      ],
     });
+  }
+
+  // A case where the player is the other side: an admin asked for their version, or it has a resolution.
+  function renderCaseAboutMe(item, index, items) {
+    const active = item.status === "open" || item.status === "in_progress";
+    return row({
+      title: caseTitle(item),
+      lines: [
+        caseContext(item),
+        active && item.last_agent_request_at ? `Admin asked for your version ${formatDate(item.last_agent_request_at)}` : "",
+        !active && item.resolution ? { text: `Resolution: ${item.resolution}`, className: "dash-case-resolution" } : "",
+      ],
+      side: [
+        badge({ label: PLAYER_CASE_STATUS[item.status] || caseLabel(item.status), tone: MY_CASE_STATUS_TONE[item.status] ?? "" }),
+        openButton(items, index),
+      ],
+    });
+  }
+
+  // ---------- Case modal ----------
+
+  // The case view (GGCases, the CASE VIEW block) over the Dashboard: Previous / Next move through the rows of the block,
+  // the expand icon opens the case page (/player-hub/cases?id=N). The Dashboard reloads on close when something changed.
+  let caseModal = null;
+
+  function openCaseModal(items, index, opener) {
+    const item = items[index];
+    if (!item) return;
+    if (!window.GGCases) {
+      // The fragment is missing on this page: the case page still works.
+      window.location.href = absoluteLink(item.link);
+      return;
+    }
+    if (!caseModal) caseModal = createCaseModal();
+    caseModal.show(items, index, opener);
+  }
+
+  function createCaseModal() {
+    const overlay = el("div", "dash-modal-overlay");
+    overlay.hidden = true;
+    const dialog = el("div", "dash-modal");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-label", "Case");
+    const head = el("div", "dash-modal-head");
+    const position = el("div", "dash-modal-position");
+    const prev = el("button", "dash-link", "Previous");
+    prev.type = "button";
+    const next = el("button", "dash-link", "Next");
+    next.type = "button";
+    // Top right: expand to the case page, close.
+    const fullPage = el("a", "dash-modal-icon-btn");
+    fullPage.appendChild(icon("maximize"));
+    fullPage.setAttribute("aria-label", "Open the case page");
+    fullPage.title = "Open the case page";
+    const close = el("button", "dash-modal-icon-btn");
+    close.type = "button";
+    close.appendChild(icon("x"));
+    close.setAttribute("aria-label", "Close");
+    close.title = "Close";
+    const tools = el("div", "dash-modal-tools");
+    tools.append(fullPage, close);
+    head.append(position, prev, next, tools);
+    const body = el("div", "dash-modal-body");
+    dialog.append(head, body);
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+
+    const state = { items: [], index: 0, view: null, dirty: false, opener: null };
+
+    function showCurrent() {
+      const item = state.items[state.index];
+      if (state.view) state.view.destroy();
+      body.innerHTML = "";
+      position.textContent = state.items.length > 1 ? `Case ${state.index + 1} of ${state.items.length}` : "";
+      prev.disabled = state.index <= 0;
+      next.disabled = state.index >= state.items.length - 1;
+      prev.hidden = next.hidden = state.items.length <= 1;
+      fullPage.href = absoluteLink(item.link);
+      state.view = window.GGCases.mountCase(body, {
+        caseId: item.id,
+        onChange: () => {
+          state.dirty = true;
+        },
+      });
+      overlay.scrollTop = 0;
+    }
+
+    function hide() {
+      if (overlay.hidden) return;
+      overlay.hidden = true;
+      document.body.classList.remove("dash-modal-open");
+      if (state.view) state.view.destroy();
+      state.view = null;
+      if (state.opener && document.contains(state.opener)) state.opener.focus();
+      if (state.dirty) {
+        state.dirty = false;
+        load();
+      }
+    }
+
+    prev.addEventListener("click", () => {
+      if (state.index > 0) {
+        state.index -= 1;
+        showCurrent();
+      }
+    });
+    next.addEventListener("click", () => {
+      if (state.index < state.items.length - 1) {
+        state.index += 1;
+        showCurrent();
+      }
+    });
+    close.addEventListener("click", hide);
+    overlay.addEventListener("mousedown", (event) => {
+      if (event.target === overlay) hide();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !overlay.hidden) hide();
+    });
+
+    return {
+      show(items, index, opener) {
+        state.items = items;
+        state.index = index;
+        state.opener = opener || null;
+        overlay.hidden = false;
+        document.body.classList.add("dash-modal-open");
+        showCurrent();
+        close.focus();
+      },
+    };
   }
 
   function renderNewsDraft(item) {
@@ -2263,7 +4061,7 @@
 
   function blockMeta(block, config) {
     if (config.key === "my_duels") return `${block.action_count} need action · ${block.count} active`;
-    if (config.key === "my_cases") return `${block.active_count} open · ${block.count} total`;
+    if (config.key === "my_cases" || config.key === "cases_about_me") return `${block.active_count} open · ${block.count} total`;
     return `${block.count}`;
   }
 
@@ -2302,10 +4100,14 @@
     if (config.key === "my_cases") {
       section.appendChild(el("div", "dash-section-note", "Cases you submitted in all tournaments, open ones first."));
     }
+    if (config.key === "cases_about_me") {
+      section.appendChild(el("div", "dash-section-note", "Cases other players sent about your matches, where an admin asked for your version or made a decision."));
+    }
     if (!count) return section;
 
     const rows = el("div", "dash-rows");
-    (block.items || []).forEach((item) => rows.appendChild(config.render(item)));
+    const items = block.items || [];
+    items.forEach((item, index) => rows.appendChild(config.render(item, index, items)));
     section.appendChild(rows);
     if (count > (block.items || []).length) {
       section.appendChild(el("div", "dash-more", `Showing ${(block.items || []).length} of ${count}.`));

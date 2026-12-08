@@ -44,7 +44,7 @@ test("renaming a match keeps every linked record attached", async (t) => {
     );
     CREATE TABLE news (id INTEGER PRIMARY KEY, match_id TEXT);
     CREATE TABLE streams (id INTEGER PRIMARY KEY, entity_type TEXT, entity_id TEXT);
-    CREATE TABLE tournament_cases (
+    CREATE TABLE cases (
       id INTEGER PRIMARY KEY,
       match_id TEXT REFERENCES matches(id),
       related_entity_type TEXT,
@@ -57,7 +57,7 @@ test("renaming a match keeps every linked record attached", async (t) => {
     INSERT INTO match_lineup_entries (match_id, team_id, position) VALUES ('old-match-id', 'UKR', 1);
     INSERT INTO news (id, match_id) VALUES (1, 'old-match-id');
     INSERT INTO streams (id, entity_type, entity_id) VALUES (1, 'match', 'old-match-id');
-    INSERT INTO tournament_cases (id, match_id, related_entity_type, related_entity_id)
+    INSERT INTO cases (id, match_id, related_entity_type, related_entity_id)
       VALUES (1, 'old-match-id', 'match', 'old-match-id');
   `);
 
@@ -70,8 +70,8 @@ test("renaming a match keeps every linked record attached", async (t) => {
     ["match_lineup_entries", "match_id"],
     ["news", "match_id"],
     ["streams", "entity_id"],
-    ["tournament_cases", "match_id"],
-    ["tournament_cases", "related_entity_id"],
+    ["cases", "match_id"],
+    ["cases", "related_entity_id"],
   ];
   for (const [table, column] of checks) {
     const rows = await all(db, `SELECT ${column} AS match_id FROM ${table}`);

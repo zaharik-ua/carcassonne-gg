@@ -59,7 +59,13 @@ import {
   resolveMaxPendingRequestsPerPlayer,
   shouldCloseChallengeRequestsForPlayerStatus,
 } from "./challenges.js";
-import { ensureTournamentCasesSchema, registerTournamentCaseRoutes } from "./tournament-cases.js";
+import {
+  createCaseCommentAdapter,
+  CASE_COMMENT_ENTITY,
+  ensureTournamentCasesSchema,
+  registerTournamentCaseRoutes,
+} from "./tournament-cases.js";
+import { ensureCommentsSchema, registerCommentRoutes } from "./comments.js";
 import { ensureEventsSchema, registerEventRoutes } from "./events.js";
 import { registerCclCaseRoutes, restoreDuelResult, snapshotDuelResult } from "./ccl-cases.js";
 import { registerDuelGameBgaResultRoutes } from "./duel-game-bga-result.js";
@@ -8150,8 +8156,11 @@ function scheduleApplicationSchemas() {
     console.error("Failed to ensure events schema", error);
   });
   const tournamentCasesSchemaReady = ensureTournamentCasesSchema(db).catch((error) => {
-    console.error("Failed to ensure tournament_cases schema", error);
+    console.error("Failed to ensure cases schema", error);
     throw error;
+  });
+  ensureCommentsSchema(db).catch((error) => {
+    console.error("Failed to ensure comments schema", error);
   });
   Promise.all([secretLineupsSchemaReady, tournamentCasesSchemaReady])
     .then(() => ensureMatchIdReferenceSync(db))
@@ -8554,6 +8563,16 @@ registerCclCaseRoutes(app, {
 
 registerTournamentCaseRoutes(app, {
   db,
+  requireAuthenticated,
+  requireTrustedJsonRequest,
+  getAuditActor,
+  logAuditEvent,
+});
+
+// Comments of any record; each entity type brings its adapter (who reads and writes what).
+registerCommentRoutes(app, {
+  db,
+  adapters: { [CASE_COMMENT_ENTITY]: createCaseCommentAdapter() },
   requireAuthenticated,
   requireTrustedJsonRequest,
   getAuditActor,
@@ -11879,7 +11898,7 @@ app.patch("/challenge-periods/:id/matches/:duelId/resolve-issue", requireAuthent
         // The Details the player confirmed already name the no-show player and the opponent.
         const insertResult = await dbRunAsync(
           `
-            INSERT INTO tournament_cases (
+            INSERT INTO cases (
               case_type,
               category,
               status,
@@ -11907,7 +11926,7 @@ app.patch("/challenge-periods/:id/matches/:duelId/resolve-issue", requireAuthent
           ]
         );
         createdCase = await dbGetAsync(
-          "SELECT * FROM tournament_cases WHERE id = ? LIMIT 1",
+          "SELECT * FROM cases WHERE id = ? LIMIT 1",
           [insertResult?.lastID]
         );
       }

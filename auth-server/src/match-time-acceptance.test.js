@@ -104,7 +104,7 @@ test("accepting a rescheduled match time resets the deadline and soft-deletes ol
       deleted_at TEXT,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
-    CREATE TABLE tournament_cases (id INTEGER PRIMARY KEY, match_id TEXT, related_entity_type TEXT, related_entity_id TEXT);
+    CREATE TABLE cases (id INTEGER PRIMARY KEY, match_id TEXT, related_entity_type TEXT, related_entity_id TEXT);
 
     INSERT INTO matches (
       id, tournament_id, time_utc, proposed_time_utc, proposed_time_by_team_id,

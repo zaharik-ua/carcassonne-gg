@@ -171,6 +171,14 @@
     subtitle: "What needs your attention right now",
     icon: "https://carcassonne.gg/gallery/GG-logo.svg",
   };
+  // Cases (cases.html): right after Dashboard; only site admins see it here for now (as in player-hub-menu.html).
+  const CASES_ITEM = {
+    type: "view",
+    view: "cases",
+    label: "Cases",
+    subtitle: "Cases you sent, cases about you and cases you handle",
+    icon: "https://carcassonne.gg/gallery/writing.png",
+  };
   const STATIC_SECTION_ITEMS = [
     {
       type: "view",
@@ -580,7 +588,9 @@
       return;
     }
 
-    const items = [DASHBOARD_ITEM].concat(tournaments
+    const items = [DASHBOARD_ITEM]
+      .concat(isAdminUser ? [CASES_ITEM] : [])
+      .concat(tournaments
       .filter((tournament) => canSeeTournament(tournament, {
         currentUserAuthId,
         isAuthenticatedUser,
