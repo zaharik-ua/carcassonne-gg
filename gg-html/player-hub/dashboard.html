@@ -361,6 +361,16 @@
     color: #0f4c81;
   }
 
+  /* Case blocks with nothing that waits for the viewer: grey, red only when a case needs them. */
+  .dash-tile.tone-neutral {
+    background: var(--dash-neutral-bg);
+    color: var(--dash-text);
+  }
+
+  .dash-tile.tone-neutral:hover {
+    background: #e2e7ee;
+  }
+
   .dash-tile.tone-info:hover {
     background: #a9cdf2;
   }
@@ -516,6 +526,12 @@
 
   .dash-row:first-child {
     border-top: 0;
+  }
+
+  /* A case that waits for the viewer: a reply they have not opened yet. */
+  .dash-row.needs-me {
+    box-shadow: inset 3px 0 0 var(--dash-attention);
+    background: var(--dash-attention-bg);
   }
 
   .dash-row-main {
@@ -1467,7 +1483,10 @@
                                                   description, resolution, about, conversation;
     mountComments(container, { entityType, entityId, threads, onPosted }) — comments of any record
                                                   (auth-server/src/comments.js), not only cases;
-    statusBadge, icon, api, formatDate, STATUS_LABELS — for the case list of cases.html.
+    statusBadge, icon, api, formatDate, STATUS_LABELS — for the case list of cases.html;
+    seenCase(caseId)                             — when this browser last opened the case and the latest comment
+                                                  it showed ({ at, commentId }), for the Dashboard's
+                                                  "new reply" marks until real notifications exist.
   Look: Player Hub (Montserrat, cp-btn buttons, cp-dd dropdowns, flat colors, lucide icons).
   All user text is set with textContent; links in comments are built as anchor nodes.
 -->
@@ -2303,6 +2322,37 @@
     }
   }
 
+  // ---------- Seen cases (this browser only) ----------
+
+  // { [caseId]: { at: ISO time the case was last open, commentId: the latest comment it showed } }.
+  const SEEN_KEY = "gg-cases-seen";
+
+  function readSeen() {
+    try {
+      return JSON.parse(window.localStorage.getItem(SEEN_KEY) || "{}") || {};
+    } catch (_error) {
+      return {};
+    }
+  }
+
+  function seenCase(caseId) {
+    return readSeen()[String(caseId)] || null;
+  }
+
+  function markCaseSeen(caseId, { commentId = null } = {}) {
+    try {
+      const seen = readSeen();
+      const before = seen[String(caseId)] || {};
+      seen[String(caseId)] = {
+        at: new Date().toISOString(),
+        commentId: Math.max(Number(before.commentId) || 0, Number(commentId) || 0) || null,
+      };
+      window.localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+    } catch (_error) {
+      // Private mode or a full storage: the marks just stay.
+    }
+  }
+
   // ---------- cp-dd dropdown ----------
 
   const openDropdowns = new Set();
@@ -2397,8 +2447,9 @@
   // visibilities the user reads (tabs) and writes (a composer under the tab).
   // `visibilities`: show only these of the ones the user reads. A thread's `readOnlyText` (else `closedText`)
   // shows under a thread the user cannot write to.
+  // `onLoaded(comments)`: after every load, with the comments the user reads.
   function mountComments(container, {
-    entityType, entityId, threads = {}, visibilities = null, onPosted = null, closedText = "",
+    entityType, entityId, threads = {}, visibilities = null, onPosted = null, onLoaded = null, closedText = "",
   } = {}) {
     const root = el("div", "gc-comments");
     container.appendChild(root);
@@ -2531,6 +2582,7 @@
         state.write = result.data.permissions?.write || [];
         state.error = "";
         if (!state.read.includes(state.active)) state.active = state.read[0] || "";
+        if (onLoaded) onLoaded(state.comments);
       }
       render();
     }
@@ -2900,8 +2952,12 @@
             },
         },
         closedText: () => (state.view?.case?.status === "closed" ? "This case is closed." : ""),
+        onLoaded: (list) => markCaseSeen(view.case.id, {
+          commentId: list.reduce((max, comment) => Math.max(max, Number(comment.id) || 0), 0),
+        }),
         // A comment changes the case version: reload it quietly so that the next edit is not refused.
-        onPosted: () => {
+        onPosted: (comment) => {
+          markCaseSeen(view.case.id, { commentId: comment?.id });
           load({ quiet: true });
           changed();
         },
@@ -2980,6 +3036,7 @@
         return;
       }
       state.view = result.data;
+      markCaseSeen(state.view.case.id);
       render();
       if (!quiet && comments) comments.reload();
     }
@@ -2996,7 +3053,7 @@
     };
   }
 
-  window.GGCases = { mountCase, mountComments, statusBadge, icon, api, formatDate, STATUS_LABELS };
+  window.GGCases = { mountCase, mountComments, statusBadge, icon, api, formatDate, seenCase, STATUS_LABELS };
 })();
 </script>
 <!-- CASE VIEW END -->
@@ -3164,12 +3221,12 @@
   const BLOCKS = [
     { key: "unplanned_duels", title: "Unplanned matches", tile: "Unplanned matches", icon: "calendarClock", render: renderUnplannedDuel },
     { key: "error_duels", title: "Matches in Error", tile: "Errors", icon: "alert", render: renderErrorDuel },
-    { key: "cases", title: "Open cases", tile: "Open cases", icon: "inbox", render: renderCase },
+    { key: "cases", title: "Open cases", tile: "Open cases", attentionTile: "Cases need you", icon: "inbox", render: renderCase },
     { key: "news_drafts", title: "News proposals in Draft", tile: "News proposals", icon: "newspaper", render: renderNewsDraft, tone: "tone-ok" },
     { key: "new_users", title: "New users", tile: "New users", icon: "userPlus", render: renderNewUser, info: true },
     { key: "my_duels", title: "My matches", tile: "My matches: action needed", icon: "swords", render: renderMyDuel, countKey: "action_count" },
-    { key: "my_cases", title: "My cases", tile: "My open cases", icon: "fileText", render: renderMyCase, countKey: "active_count" },
-    { key: "cases_about_me", title: "Cases about me", tile: "Cases about me", icon: "user", render: renderCaseAboutMe, countKey: "active_count" },
+    { key: "my_cases", title: "My cases", tile: "My open cases", attentionTile: "My cases: new replies", icon: "fileText", render: renderMyCase, countKey: "active_count" },
+    { key: "cases_about_me", title: "Cases about me", tile: "Cases about me", attentionTile: "Cases about me: admins asked you", icon: "user", render: renderCaseAboutMe, countKey: "active_count" },
     { key: "my_challenge_requests", title: "Challenge requests", icon: "send" },
   ];
 
@@ -3697,6 +3754,53 @@
   // Statuses as players see them (GGCases.STATUS_LABELS).
   const PLAYER_CASE_STATUS = { open: "Received", in_progress: "In review", resolved: "Resolved", closed: "Closed" };
 
+  // ---------- Cases that wait for the viewer ----------
+  // Until notifications exist (phase 2): a case needs the viewer when the other side wrote last and this
+  // browser has not opened the case since (GGCases.seenCase), or — for an admin — nobody has taken it yet.
+  const CASE_RESOLVED_FRESH_DAYS = 7;
+
+  function caseAttention(blockKey, item) {
+    const seen = window.GGCases?.seenCase ? window.GGCases.seenCase(item.id) : null;
+    const last = item.last_comment;
+    const unseenFrom = (roles) => Boolean(last && roles.includes(last.author_role)
+      && !(seen && Number(seen.commentId) >= Number(last.id)));
+    const active = item.status === "open" || item.status === "in_progress";
+    if (blockKey === "cases") {
+      if (unseenFrom(["reporter", "counterparty"])) return "New reply";
+      if (item.status === "open") return "Not taken";
+      return "";
+    }
+    if (blockKey === "my_cases") {
+      if (unseenFrom(["agent"])) return "Admin replied";
+      // A fresh resolution the player has not opened yet (they can still reopen it within 7 days).
+      const resolvedAt = Date.parse(item.resolved_at || "");
+      if (item.status === "resolved" && Number.isFinite(resolvedAt)
+        && Date.now() - resolvedAt < CASE_RESOLVED_FRESH_DAYS * 86400000
+        && !(seen && Date.parse(seen.at || "") >= resolvedAt)) return "Resolved";
+      return "";
+    }
+    if (blockKey === "cases_about_me") {
+      return active && unseenFrom(["agent"]) ? "Admin asked you" : "";
+    }
+    return "";
+  }
+
+  // The rows that wait for the viewer first, the server's order otherwise.
+  function withAttention(blockKey, items) {
+    return (items || [])
+      .map((item, index) => ({ item: { ...item, attention: caseAttention(blockKey, item) }, index }))
+      .sort((a, b) => Number(Boolean(b.item.attention)) - Number(Boolean(a.item.attention)) || a.index - b.index)
+      .map((entry) => entry.item);
+  }
+
+  const CASE_BLOCKS = ["cases", "my_cases", "cases_about_me"];
+  const attentionCount = (block) => (block?.items || []).filter((item) => item.attention).length;
+  const attentionBadge = (item) => (item.attention ? badge({ label: item.attention, tone: "attention" }) : null);
+  const markRow = (node, item) => {
+    if (item.attention) node.classList.add("needs-me");
+    return node;
+  };
+
   function commentsLine(item, { agentLabel = "last admin reply" } = {}) {
     if (!item.comments_count) return "";
     return [
@@ -3714,7 +3818,7 @@
   }
 
   function renderCase(item, index, items) {
-    return row({
+    return markRow(row({
       title: caseTitle(item),
       lines: [
         [
@@ -3730,10 +3834,11 @@
         ].filter(Boolean).join(" · "),
       ],
       side: [
+        attentionBadge(item),
         badge({ label: caseLabel(item.priority), tone: CASE_PRIORITY_TONE[item.priority] ?? "" }),
         caseActions(item, index, items),
       ],
-    });
+    }), item);
   }
 
   // Open (the case modal), Close (status = closed) and Delete (soft delete) of an open case; the list
@@ -3789,20 +3894,21 @@
       commentsLine(item),
       !active && item.resolution ? { text: `Resolution: ${item.resolution}`, className: "dash-case-resolution" } : "",
     ];
-    return row({
+    return markRow(row({
       title: caseTitle(item),
       lines,
       side: [
+        attentionBadge(item),
         badge({ label: PLAYER_CASE_STATUS[item.status] || caseLabel(item.status), tone: MY_CASE_STATUS_TONE[item.status] ?? "" }),
         openButton(items, index),
       ],
-    });
+    }), item);
   }
 
   // A case where the player is the other side: an admin asked for their version, or it has a resolution.
   function renderCaseAboutMe(item, index, items) {
     const active = item.status === "open" || item.status === "in_progress";
-    return row({
+    return markRow(row({
       title: caseTitle(item),
       lines: [
         caseContext(item),
@@ -3810,10 +3916,11 @@
         !active && item.resolution ? { text: `Resolution: ${item.resolution}`, className: "dash-case-resolution" } : "",
       ],
       side: [
+        attentionBadge(item),
         badge({ label: PLAYER_CASE_STATUS[item.status] || caseLabel(item.status), tone: MY_CASE_STATUS_TONE[item.status] ?? "" }),
         openButton(items, index),
       ],
-    });
+    }), item);
   }
 
   // ---------- Case modal ----------
@@ -3876,6 +3983,8 @@
       next.disabled = state.index >= state.items.length - 1;
       prev.hidden = next.hidden = state.items.length <= 1;
       fullPage.href = absoluteLink(item.link);
+      // Opening it clears the case's "new" mark: the Dashboard reloads on close.
+      if (item.attention) state.dirty = true;
       state.view = window.GGCases.mountCase(body, {
         caseId: item.id,
         onChange: () => {
@@ -4207,6 +4316,18 @@
         }));
         return;
       }
+      // Case tiles: red with the number of cases that wait for the viewer, grey otherwise.
+      if (CASE_BLOCKS.includes(config.key)) {
+        const waiting = attentionCount(block);
+        tiles.appendChild(createTile({
+          label: waiting ? config.attentionTile : config.tile,
+          count: waiting || blockCount(block, config),
+          iconName: config.icon,
+          tone: waiting ? "tone-attention" : "tone-neutral",
+          onClick: () => scrollToSection(config.key),
+        }));
+        return;
+      }
       tiles.appendChild(createTile({
         label: config.tile,
         count: blockCount(block, config),
@@ -4257,6 +4378,10 @@
       showMessage("Nothing to show yet. Link your BGA profile to see your matches here.");
       return;
     }
+    // Case rows that wait for the viewer: marked and first in their block (tiles and sections read the mark).
+    CASE_BLOCKS.forEach((key) => {
+      if (data.blocks?.[key]) data.blocks[key] = { ...data.blocks[key], items: withAttention(key, data.blocks[key].items) };
+    });
     contentEl.setAttribute("aria-busy", "false");
     contentEl.className = "";
     contentEl.innerHTML = "";

@@ -468,8 +468,9 @@ const CASE_PRIORITY_ORDER = ["urgent", "high", "normal", "low"];
 // Every case opens on its case page; the record it is about is its context_link.
 export const buildCaseLink = buildCasePageLink;
 
-// Comments of each case: how many the viewer's visibilities hold and when an admin last wrote
-// (in `agentVisibilities`). An empty map before the comments schema exists.
+// Comments of each case: how many the viewer's visibilities hold, when an admin last wrote
+// (in `agentVisibilities`) and the latest of them (`last_comment`: id, author role, time), from which
+// the Dashboard tells whose turn it is to answer. An empty map before the comments schema exists.
 async function loadCaseCommentStats(db, caseIds, { visibilities, agentVisibilities = visibilities }) {
   if (!caseIds.length || !(await tableExists(db, "comments"))) return new Map();
   const rows = await dbAll(
@@ -484,13 +485,34 @@ async function loadCaseCommentStats(db, caseIds, { visibilities, agentVisibiliti
     `,
     [CASE_COMMENT_ENTITY, ...caseIds.map(String)]
   );
+  const latest = await dbAll(
+    db,
+    `
+      SELECT cm.entity_id, cm.id, cm.author_role, cm.created_at
+      FROM comments cm
+      WHERE cm.id IN (
+        SELECT MAX(id) FROM comments
+        WHERE entity_type = ? AND deleted_at IS NULL AND visibility IN (${sqlList(visibilities)})
+          AND entity_id IN (${placeholders(caseIds)})
+        GROUP BY entity_id
+      )
+    `,
+    [CASE_COMMENT_ENTITY, ...caseIds.map(String)]
+  );
+  const lastComments = new Map(latest.map((row) => [String(row.entity_id), {
+    id: row.id,
+    author_role: text(row.author_role),
+    created_at: toIso(row.created_at),
+  }]));
   return new Map(rows.map((row) => [String(row.entity_id), {
     comments_count: Number(row.comments_count || 0),
     last_agent_reply_at: toIso(row.last_agent_reply_at),
+    last_comment: lastComments.get(String(row.entity_id)) || null,
   }]));
 }
 
-const commentStatsOf = (stats, id) => stats.get(String(id)) || { comments_count: 0, last_agent_reply_at: null };
+const commentStatsOf = (stats, id) => stats.get(String(id))
+  || { comments_count: 0, last_agent_reply_at: null, last_comment: null };
 
 // Open and in-progress cases, most urgent and oldest first: of every tournament and Fantasy league
 // (global admins, `tournamentIds` = null), or only of `tournamentIds` (tournament admins) and
@@ -677,10 +699,13 @@ export async function loadCasesAboutMe(db, { playerId, nowIso }) {
       const at = (entry) => Date.parse(toIso(entry.row.last_agent_request_at || entry.row.resolved_at || entry.row.created_at) || "") || 0;
       return at(b) - at(a) || b.row.id - a.row.id;
     });
+  const shown = involved.slice(0, DASHBOARD_BLOCK_LIMIT);
+  // The other side reads only their thread with the admins.
+  const stats = await loadCaseCommentStats(db, shown.map(({ row }) => row.id), { visibilities: ["counterparty"] });
   return {
     count: involved.length,
     active_count: involved.filter((entry) => entry.active).length,
-    items: involved.slice(0, DASHBOARD_BLOCK_LIMIT).map(({ row, active }) => {
+    items: shown.map(({ row, active }) => {
       const createdAt = toIso(row.created_at);
       return {
         id: row.id,
@@ -690,6 +715,7 @@ export async function loadCasesAboutMe(db, { playerId, nowIso }) {
         resolution: !active ? text(row.resolution) || null : null,
         resolved_at: toIso(row.resolved_at),
         last_agent_request_at: toIso(row.last_agent_request_at),
+        last_comment: commentStatsOf(stats, row.id).last_comment,
         tournament: text(row.tournament_id) ? tournamentOf(row) : null,
         created_at: createdAt,
         days_open: daysBetween(createdAt, nowIso),

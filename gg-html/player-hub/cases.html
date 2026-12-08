@@ -13,7 +13,10 @@
                                                   description, resolution, about, conversation;
     mountComments(container, { entityType, entityId, threads, onPosted }) — comments of any record
                                                   (auth-server/src/comments.js), not only cases;
-    statusBadge, icon, api, formatDate, STATUS_LABELS — for the case list of cases.html.
+    statusBadge, icon, api, formatDate, STATUS_LABELS — for the case list of cases.html;
+    seenCase(caseId)                             — when this browser last opened the case and the latest comment
+                                                  it showed ({ at, commentId }), for the Dashboard's
+                                                  "new reply" marks until real notifications exist.
   Look: Player Hub (Montserrat, cp-btn buttons, cp-dd dropdowns, flat colors, lucide icons).
   All user text is set with textContent; links in comments are built as anchor nodes.
 -->
@@ -849,6 +852,37 @@
     }
   }
 
+  // ---------- Seen cases (this browser only) ----------
+
+  // { [caseId]: { at: ISO time the case was last open, commentId: the latest comment it showed } }.
+  const SEEN_KEY = "gg-cases-seen";
+
+  function readSeen() {
+    try {
+      return JSON.parse(window.localStorage.getItem(SEEN_KEY) || "{}") || {};
+    } catch (_error) {
+      return {};
+    }
+  }
+
+  function seenCase(caseId) {
+    return readSeen()[String(caseId)] || null;
+  }
+
+  function markCaseSeen(caseId, { commentId = null } = {}) {
+    try {
+      const seen = readSeen();
+      const before = seen[String(caseId)] || {};
+      seen[String(caseId)] = {
+        at: new Date().toISOString(),
+        commentId: Math.max(Number(before.commentId) || 0, Number(commentId) || 0) || null,
+      };
+      window.localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+    } catch (_error) {
+      // Private mode or a full storage: the marks just stay.
+    }
+  }
+
   // ---------- cp-dd dropdown ----------
 
   const openDropdowns = new Set();
@@ -943,8 +977,9 @@
   // visibilities the user reads (tabs) and writes (a composer under the tab).
   // `visibilities`: show only these of the ones the user reads. A thread's `readOnlyText` (else `closedText`)
   // shows under a thread the user cannot write to.
+  // `onLoaded(comments)`: after every load, with the comments the user reads.
   function mountComments(container, {
-    entityType, entityId, threads = {}, visibilities = null, onPosted = null, closedText = "",
+    entityType, entityId, threads = {}, visibilities = null, onPosted = null, onLoaded = null, closedText = "",
   } = {}) {
     const root = el("div", "gc-comments");
     container.appendChild(root);
@@ -1077,6 +1112,7 @@
         state.write = result.data.permissions?.write || [];
         state.error = "";
         if (!state.read.includes(state.active)) state.active = state.read[0] || "";
+        if (onLoaded) onLoaded(state.comments);
       }
       render();
     }
@@ -1446,8 +1482,12 @@
             },
         },
         closedText: () => (state.view?.case?.status === "closed" ? "This case is closed." : ""),
+        onLoaded: (list) => markCaseSeen(view.case.id, {
+          commentId: list.reduce((max, comment) => Math.max(max, Number(comment.id) || 0), 0),
+        }),
         // A comment changes the case version: reload it quietly so that the next edit is not refused.
-        onPosted: () => {
+        onPosted: (comment) => {
+          markCaseSeen(view.case.id, { commentId: comment?.id });
           load({ quiet: true });
           changed();
         },
@@ -1526,6 +1566,7 @@
         return;
       }
       state.view = result.data;
+      markCaseSeen(state.view.case.id);
       render();
       if (!quiet && comments) comments.reload();
     }
@@ -1542,12 +1583,16 @@
     };
   }
 
-  window.GGCases = { mountCase, mountComments, statusBadge, icon, api, formatDate, STATUS_LABELS };
+  window.GGCases = { mountCase, mountComments, statusBadge, icon, api, formatDate, seenCase, STATUS_LABELS };
 })();
 </script>
 <!-- CASE VIEW END -->
 
 <style>
+  body {
+    font-family: "Montserrat", sans-serif;
+  }
+
   .gcp {
     max-width: 1100px;
     margin: 0 8px 24px;

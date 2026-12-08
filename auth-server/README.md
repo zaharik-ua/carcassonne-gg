@@ -626,7 +626,16 @@ location = /bga/player-avatar { proxy_pass http://127.0.0.1:3100; proxy_http_ver
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Endpoint публічний, кешує успішні відповіді на годину та допускає лише один
+Коментарі (`GET /comments`, `POST /comments`, `src/comments.js`; переписка в кейсах, далі й в інших записах)
+теж потребують правила в тому ж `server`:
+
+```nginx
+location /comments { proxy_pass http://127.0.0.1:3100; proxy_http_version 1.1; proxy_set_header Host $host; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }
+```
+
+Без нього nginx відповідає `404` без CORS-заголовків, і сторінка кейсу показує «Network error».
+
+Endpoint `/bga/player-avatar` публічний, кешує успішні відповіді на годину та допускає лише один
 активний BGA lookup. Зайнятість повертає HTTP 429 з `Retry-After: 2`.
 Apps Script повторює такий запит один раз через 2 секунди й також кешує BGA URL
 на годину. Для діапазонів робиться один запит до `/profiles/public`, повторні

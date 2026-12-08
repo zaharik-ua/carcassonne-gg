@@ -497,13 +497,17 @@ test("case comments on the Dashboard, and the cases about the other side", async
   // The reporter counts only public comments: the thread with the other side is not theirs.
   assert.equal(mine.comments_count, 2);
   assert.equal(mine.last_agent_reply_at, "2026-11-15T10:00:00.000Z");
+  // The latest comment the viewer reads: the reporter wrote last, so nothing waits for them.
+  assert.deepEqual(mine.last_comment, { id: 2, author_role: "reporter", created_at: "2026-11-15T11:00:00.000Z" });
   assert.equal(reporter.blocks.my_cases.items[1].comments_count, 0);
+  assert.equal(reporter.blocks.my_cases.items[1].last_comment, null);
   assert.equal(reporter.blocks.cases_about_me, undefined);
 
   const admin = await buildDashboard(db, USERS.globalAdmin, { now: NOW });
   const adminCase = admin.blocks.cases.items.find((item) => item.id === 1);
   assert.equal(adminCase.comments_count, 3);
   assert.equal(adminCase.last_agent_reply_at, "2026-11-16T10:00:00.000Z");
+  assert.deepEqual(adminCase.last_comment, { id: 3, author_role: "agent", created_at: "2026-11-16T10:00:00.000Z" });
 
   const otherSide = await buildDashboard(db, { id: 9, admin: 0, player_id: "p2" }, { now: NOW });
   const aboutMe = otherSide.blocks.cases_about_me;
@@ -511,6 +515,9 @@ test("case comments on the Dashboard, and the cases about the other side", async
   assert.equal(aboutMe.active_count, 1);
   assert.equal(aboutMe.items[0].last_agent_request_at, "2026-11-16T10:00:00.000Z");
   assert.equal(aboutMe.items[0].resolution, null);
+  // The other side's own thread: the admin's question is the latest comment there.
+  assert.equal(aboutMe.items[0].last_comment.id, 3);
+  assert.equal(aboutMe.items[0].last_comment.author_role, "agent");
   assert.equal(aboutMe.items[0].link, "/player-hub/cases?id=1");
   assert.equal(aboutMe.items[0].details, undefined);
   // p3 plays the duel, but the case names p2 as the player it is about.
