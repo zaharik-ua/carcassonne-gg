@@ -473,6 +473,28 @@ test("player sees their open Challenge requests, sent and received", async (t) =
   assert.equal(admin.blocks.my_challenge_requests, undefined);
 });
 
+test("an admin's own case is in My cases only, and their own comment is marked", async (t) => {
+  const db = await createDatabase(t);
+  await ensureCommentsSchema(db);
+  await exec(db, `
+    INSERT INTO cases (id, case_type, category, status, priority, details, submitted_by_player_id,
+      submitted_by_user_id, tournament_id, created_at) VALUES
+      (8, 'problem', NULL, 'open', 'normal', 'My own problem', 'p-admin', 1, 'WTCOC', '2026-11-19 10:00:00'),
+      (9, 'problem', NULL, 'open', 'normal', 'Sent before the profile was linked', NULL, 1, 'WTCOC', '2026-11-19 11:00:00');
+    INSERT INTO comments (entity_type, entity_id, visibility, body, author_role, author_user_id, created_at) VALUES
+      ('tournament_case', '8', 'public', 'More details', 'agent', 1, '2026-11-19 12:00:00');
+  `);
+  const admin = await buildDashboard(db, USERS.globalAdmin, { now: NOW });
+  const openIds = admin.blocks.cases.items.map((item) => item.id);
+  assert.equal(openIds.includes(8), false);
+  assert.equal(openIds.includes(9), false);
+  const own = admin.blocks.my_cases.items.find((item) => item.id === 8);
+  assert.equal(own.last_comment.by_me, true);
+  // Another admin still handles it in Open cases.
+  const other = await buildDashboard(db, { id: 5, admin: 1, player_id: "" }, { now: NOW });
+  assert.equal(other.blocks.cases.items.some((item) => item.id === 8), true);
+});
+
 test("player case context links never open the admin edit mode", () => {
   assert.equal(buildCaseContextLink({ tournament_id: "WTCOC", match_id: "M1" }), "/player-hub/tournaments?id=WTCOC");
   assert.equal(buildCaseContextLink({ related_entity_type: "fantasy_league", related_entity_id: "CCL-2027-Q" }), null);
@@ -498,7 +520,7 @@ test("case comments on the Dashboard, and the cases about the other side", async
   assert.equal(mine.comments_count, 2);
   assert.equal(mine.last_agent_reply_at, "2026-11-15T10:00:00.000Z");
   // The latest comment the viewer reads: the reporter wrote last, so nothing waits for them.
-  assert.deepEqual(mine.last_comment, { id: 2, author_role: "reporter", created_at: "2026-11-15T11:00:00.000Z" });
+  assert.deepEqual(mine.last_comment, { id: 2, author_role: "reporter", created_at: "2026-11-15T11:00:00.000Z", by_me: false });
   assert.equal(reporter.blocks.my_cases.items[1].comments_count, 0);
   assert.equal(reporter.blocks.my_cases.items[1].last_comment, null);
   assert.equal(reporter.blocks.cases_about_me, undefined);
@@ -507,7 +529,7 @@ test("case comments on the Dashboard, and the cases about the other side", async
   const adminCase = admin.blocks.cases.items.find((item) => item.id === 1);
   assert.equal(adminCase.comments_count, 3);
   assert.equal(adminCase.last_agent_reply_at, "2026-11-16T10:00:00.000Z");
-  assert.deepEqual(adminCase.last_comment, { id: 3, author_role: "agent", created_at: "2026-11-16T10:00:00.000Z" });
+  assert.deepEqual(adminCase.last_comment, { id: 3, author_role: "agent", created_at: "2026-11-16T10:00:00.000Z", by_me: false });
 
   const otherSide = await buildDashboard(db, { id: 9, admin: 0, player_id: "p2" }, { now: NOW });
   const aboutMe = otherSide.blocks.cases_about_me;

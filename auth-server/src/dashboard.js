@@ -469,9 +469,10 @@ const CASE_PRIORITY_ORDER = ["urgent", "high", "normal", "low"];
 export const buildCaseLink = buildCasePageLink;
 
 // Comments of each case: how many the viewer's visibilities hold, when an admin last wrote
-// (in `agentVisibilities`) and the latest of them (`last_comment`: id, author role, time), from which
-// the Dashboard tells whose turn it is to answer. An empty map before the comments schema exists.
-async function loadCaseCommentStats(db, caseIds, { visibilities, agentVisibilities = visibilities }) {
+// (in `agentVisibilities`) and the latest of them (`last_comment`: id, author role, time, `by_me` when
+// `viewerUserId` wrote it), from which the Dashboard tells whose turn it is to answer. An empty map before
+// the comments schema exists.
+async function loadCaseCommentStats(db, caseIds, { visibilities, agentVisibilities = visibilities, viewerUserId = null }) {
   if (!caseIds.length || !(await tableExists(db, "comments"))) return new Map();
   const rows = await dbAll(
     db,
@@ -488,7 +489,7 @@ async function loadCaseCommentStats(db, caseIds, { visibilities, agentVisibiliti
   const latest = await dbAll(
     db,
     `
-      SELECT cm.entity_id, cm.id, cm.author_role, cm.created_at
+      SELECT cm.entity_id, cm.id, cm.author_role, cm.author_user_id, cm.created_at
       FROM comments cm
       WHERE cm.id IN (
         SELECT MAX(id) FROM comments
@@ -503,6 +504,7 @@ async function loadCaseCommentStats(db, caseIds, { visibilities, agentVisibiliti
     id: row.id,
     author_role: text(row.author_role),
     created_at: toIso(row.created_at),
+    by_me: viewerUserId !== null && Number(row.author_user_id) === Number(viewerUserId),
   }]));
   return new Map(rows.map((row) => [String(row.entity_id), {
     comments_count: Number(row.comments_count || 0),
@@ -516,8 +518,11 @@ const commentStatsOf = (stats, id) => stats.get(String(id))
 
 // Open and in-progress cases, most urgent and oldest first: of every tournament and Fantasy league
 // (global admins, `tournamentIds` = null), or only of `tournamentIds` (tournament admins) and
-// `fantasyLeagueIds` (league admins); `tournamentId` narrows to one tournament.
-export async function loadOpenCases(db, { nowIso, tournamentId = "", tournamentIds = null, fantasyLeagueIds = [] }) {
+// `fantasyLeagueIds` (league admins); `tournamentId` narrows to one tournament. The viewer's own cases
+// (`playerId`, `userId`) are left out: they are in My cases, where the viewer is the reporter.
+export async function loadOpenCases(db, {
+  nowIso, tournamentId = "", tournamentIds = null, fantasyLeagueIds = [], playerId = "", userId = null,
+}) {
   const scoped = Array.isArray(tournamentIds);
   const leagueIds = scoped ? (fantasyLeagueIds || []) : [];
   if (scoped && !tournamentIds.length && !leagueIds.length) return { count: 0, items: [] };
@@ -526,6 +531,14 @@ export async function loadOpenCases(db, { nowIso, tournamentId = "", tournamentI
   if (tournamentId) {
     filters.push("AND upper(trim(COALESCE(c.tournament_id, ''))) = upper(trim(?))");
     params.push(tournamentId);
+  }
+  if (text(playerId)) {
+    filters.push("AND COALESCE(c.submitted_by_player_id, '') <> ?");
+    params.push(text(playerId));
+  }
+  if (userId !== null && userId !== undefined) {
+    filters.push("AND COALESCE(c.submitted_by_user_id, -1) <> ?");
+    params.push(Number(userId));
   }
   if (scoped) {
     const scopes = [];
@@ -571,7 +584,9 @@ export async function loadOpenCases(db, { nowIso, tournamentId = "", tournamentI
     return { id, name: text(row[`${prefix}_nickname`]) || text(row[`${prefix}_name`]) || id };
   };
   const shown = rows.slice(0, DASHBOARD_BLOCK_LIMIT);
-  const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), { visibilities: ["public", "counterparty"] });
+  const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), {
+    visibilities: ["public", "counterparty"], viewerUserId: userId,
+  });
   return {
     count: rows.length,
     items: shown.map((row) => {
@@ -633,7 +648,7 @@ export async function loadMyCases(db, { playerId, userId = null, nowIso }) {
   const activeCount = rows.filter((row) => OPEN_CASE_STATUSES.includes(text(row.status))).length;
   const shown = rows.slice(0, DASHBOARD_BLOCK_LIMIT);
   // The reporter reads public comments only; the thread with the other side is hidden from them.
-  const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), { visibilities: ["public"] });
+  const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), { visibilities: ["public"], viewerUserId: userId });
   return {
     count: rows.length,
     active_count: activeCount,
@@ -665,7 +680,7 @@ export async function loadMyCases(db, { playerId, userId = null, nowIso }) {
 // player, else the duel player who did not submit the case) and that they may open
 // (caseViewerRole: an admin wrote to them in the counterparty thread, or the case has a resolution).
 // Active ones first, then by the latest admin request or resolution, newest first.
-export async function loadCasesAboutMe(db, { playerId, nowIso }) {
+export async function loadCasesAboutMe(db, { playerId, userId = null, nowIso }) {
   if (!playerId || !(await tableExists(db, "comments"))) return { count: 0, active_count: 0, items: [] };
   const rows = await dbAll(
     db,
@@ -701,7 +716,7 @@ export async function loadCasesAboutMe(db, { playerId, nowIso }) {
     });
   const shown = involved.slice(0, DASHBOARD_BLOCK_LIMIT);
   // The other side reads only their thread with the admins.
-  const stats = await loadCaseCommentStats(db, shown.map(({ row }) => row.id), { visibilities: ["counterparty"] });
+  const stats = await loadCaseCommentStats(db, shown.map(({ row }) => row.id), { visibilities: ["counterparty"], viewerUserId: userId });
   return {
     count: involved.length,
     active_count: involved.filter((entry) => entry.active).length,
@@ -883,11 +898,11 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
 
   const blocks = {};
   if (isGlobalAdmin) {
-    blocks.cases = await loadOpenCases(db, { nowIso, tournamentId: requestedTournamentId });
+    blocks.cases = await loadOpenCases(db, { nowIso, tournamentId: requestedTournamentId, playerId, userId });
   } else if (adminTournaments.length || fantasyLeagues.length) {
     // The tournament filter narrows the block to that tournament: no Fantasy cases then.
     const fantasyLeagueIds = requestedTournamentId ? [] : fantasyLeagues.map((league) => league.id);
-    blocks.cases = await loadOpenCases(db, { nowIso, tournamentIds, fantasyLeagueIds });
+    blocks.cases = await loadOpenCases(db, { nowIso, tournamentIds, fantasyLeagueIds, playerId, userId });
   }
   if (isGlobalAdmin) {
     blocks.news_drafts = await loadNewsDrafts(db, { nowIso });
@@ -906,7 +921,7 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
   if (playerId) {
     blocks.my_duels = await loadMyDuels(db, { playerId, nowIso });
     blocks.my_cases = await loadMyCases(db, { playerId, userId, nowIso });
-    const casesAboutMe = await loadCasesAboutMe(db, { playerId, nowIso });
+    const casesAboutMe = await loadCasesAboutMe(db, { playerId, userId, nowIso });
     // Shown only to the players some case is about.
     if (casesAboutMe.count) blocks.cases_about_me = casesAboutMe;
     blocks.my_challenge_requests = await loadMyChallengeRequests(db, { playerId });

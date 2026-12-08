@@ -3762,7 +3762,8 @@
   function caseAttention(blockKey, item) {
     const seen = window.GGCases?.seenCase ? window.GGCases.seenCase(item.id) : null;
     const last = item.last_comment;
-    const unseenFrom = (roles) => Boolean(last && roles.includes(last.author_role)
+    // The viewer's own comment never waits for them (an admin may write in a case they sent).
+    const unseenFrom = (roles) => Boolean(last && !last.by_me && roles.includes(last.author_role)
       && !(seen && Number(seen.commentId) >= Number(last.id)));
     const active = item.status === "open" || item.status === "in_progress";
     if (blockKey === "cases") {
