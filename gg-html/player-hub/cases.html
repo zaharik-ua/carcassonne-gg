@@ -9,8 +9,9 @@
 <!-- CASE VIEW BEGIN
   The case view (window.GGCases), the same in cases.html and dashboard.html: keep both copies equal
   (auth-server/src/case-view-ui.test.js checks it).
-    mountCase(container, { caseId, onChange })  — the case: header, status, admin panel, reporter actions,
-                                                  description, resolution, about, conversation;
+    mountCase(container, { caseId, onChange, onDeleted }) — the case: header, status, admin panel (Close and
+                                                  Delete for global admins), reporter actions, description,
+                                                  resolution, about, conversation; onDeleted after Delete;
     mountComments(container, { entityType, entityId, threads, onPosted }) — comments of any record
                                                   (auth-server/src/comments.js), not only cases;
     statusBadge, icon, api, formatDate, STATUS_LABELS — for the case list of cases.html;
@@ -763,6 +764,8 @@
     rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
   };
 
   function el(tag, className, textValue) {
@@ -1146,7 +1149,7 @@
     return node;
   }
 
-  function mountCase(container, { caseId, onChange = null } = {}) {
+  function mountCase(container, { caseId, onChange = null, onDeleted = null } = {}) {
     const root = el("div", "gc");
     container.appendChild(root);
     const main = el("div", "gc-stack");
@@ -1277,6 +1280,33 @@
       act(casePath(), "PATCH", { status }, { confirmText });
     }
 
+    // Soft delete (deleted_at): the case leaves every list; the view shows that it was deleted.
+    async function deleteCase(item) {
+      if (state.busy) return;
+      const name = [item.type_label, item.category_label].filter(Boolean).join(": ");
+      if (!window.confirm(`Delete the case #${item.id}${name ? ` "${name}"` : ""}? Nobody will see it any more.`)) return;
+      state.busy = true;
+      state.notice = null;
+      render();
+      const result = await api(casePath(), { method: "DELETE", body: {} });
+      state.busy = false;
+      if (destroyed) return;
+      if (!result.ok) {
+        state.notice = { text: result.data?.message || "Failed to delete the case" };
+        render();
+        return;
+      }
+      state.view = null;
+      state.error = "The case was deleted.";
+      if (comments) {
+        comments.destroy();
+        comments = null;
+      }
+      render();
+      changed();
+      if (onDeleted) onDeleted();
+    }
+
     const STATUS_NOTES = {
       open: "The admins have the case and will look at it soon.",
       in_progress: "An admin is working on the case.",
@@ -1298,6 +1328,13 @@
         if (item.status === "open") {
           const actions = el("div", "gc-actions");
           actions.appendChild(button("Take the case", "primary", () => changeStatus(item, "in_progress"), "userCheck"));
+          node.appendChild(actions);
+        }
+        // Global admins: close the case without a resolution, or delete it (spam, duplicates).
+        if (permissions.can_close || permissions.can_delete) {
+          const actions = el("div", "gc-actions");
+          if (permissions.can_close) actions.appendChild(button("Close", "", () => changeStatus(item, "closed"), "archive"));
+          if (permissions.can_delete) actions.appendChild(button("Delete", "danger", () => deleteCase(item), "trash"));
           node.appendChild(actions);
         }
       } else {
@@ -1765,7 +1802,13 @@
     const slot = el("div");
     root.appendChild(slot);
     document.title = `Case #${caseId} · carcassonne.gg`;
-    view = mountCase(slot, { caseId });
+    // A deleted case: back to the list.
+    view = mountCase(slot, {
+      caseId,
+      onDeleted: () => {
+        window.location.href = LIST_PATH;
+      },
+    });
   }
 
   // ---------- The list ----------

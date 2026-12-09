@@ -487,7 +487,7 @@ test("GET /tournament-cases/:caseId shows the case to its reporter and admins on
   assert.equal(reporter.body.case.context_link, "/player-hub/tournaments?id=CCL-2027");
   assert.equal(reporter.body.case.page_link, "/player-hub/cases?id=1");
   assert.deepEqual(reporter.body.permissions, {
-    can_manage: false, can_delete: false, can_comment: true, comment_visibilities: ["public"],
+    can_manage: false, can_close: false, can_delete: false, can_comment: true, comment_visibilities: ["public"],
     can_withdraw: true, can_reopen: false, reopen_until: null,
   });
 
@@ -497,6 +497,12 @@ test("GET /tournament-cases/:caseId shows the case to its reporter and admins on
   assert.equal(admin.body.case.counterparty_player_id, "other");
   assert.deepEqual(admin.body.permissions.comment_visibilities, ["public", "counterparty"]);
   assert.equal(admin.body.permissions.can_manage, true);
+  // Close and Delete on the case are for global admins only.
+  assert.equal(admin.body.permissions.can_delete, false);
+  assert.equal(admin.body.permissions.can_close, false);
+  const globalView = await api.call(route, { user: GLOBAL_ADMIN, params });
+  assert.equal(globalView.body.permissions.can_delete, true);
+  assert.equal(globalView.body.permissions.can_close, true);
   assert.equal((await api.call(route, { user: GLOBAL_ADMIN, params })).body.viewer_role, "agent");
 
   // The opponent, before an admin asked them, and anyone else: as if the case did not exist.

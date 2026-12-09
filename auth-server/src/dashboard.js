@@ -9,8 +9,8 @@
 //   and their open Challenge requests, sent and received.
 // - The other side of a case (cases_about_me): cases about the player that an admin asked them about
 //   or that have a resolution.
-// Blocks list records with a link; a case opens on its case page (/player-hub/cases?id=N), open cases can
-// be closed or deleted (tournament-cases.js).
+// Blocks list records with a link; a case opens on its case page (/player-hub/cases?id=N), where global
+// admins can also close or delete it (tournament-cases.js).
 
 import {
   CASE_COMMENT_ENTITY,
@@ -23,7 +23,8 @@ export const DASHBOARD_BLOCK_LIMIT = 10;
 export const DEFAULT_DAYS_BEFORE_DEADLINE = 7;
 export const MAX_DAYS_BEFORE_DEADLINE = 60;
 export const NEW_USERS_DAYS = 7;
-// The unplanned duels, error duels and new users blocks are paged; the other blocks show their first DASHBOARD_BLOCK_LIMIT records.
+// The unplanned duels, error duels, new users and the case lists (Open cases, My cases) are paged; the other
+// blocks show their first DASHBOARD_BLOCK_LIMIT records.
 export const PAGE_SIZES = [10, 20, 50];
 export const PLANNING_STATUSES = ["deadline_passed", "no_proposal", "time_proposed", "change_pending"];
 // Unplanned duels with an active time proposal, by when the proposed time is: within N hours, or already passed.
@@ -516,16 +517,76 @@ async function loadCaseCommentStats(db, caseIds, { visibilities, agentVisibiliti
 const commentStatsOf = (stats, id) => stats.get(String(id))
   || { comments_count: 0, last_agent_reply_at: null, last_comment: null };
 
-// Open and in-progress cases, most urgent and oldest first: of every tournament and Fantasy league
-// (global admins, `tournamentIds` = null), or only of `tournamentIds` (tournament admins) and
-// `fantasyLeagueIds` (league admins); `tournamentId` narrows to one tournament. The viewer's own cases
+// The case lists of the Dashboard show the open cases (open, in progress), or with the Closed filter
+// the resolved and closed ones; both lists are paged.
+export const CASE_LIST_STATES = ["open", "closed"];
+const CLOSED_CASE_STATUSES = ["resolved", "closed"];
+
+export function parseCaseListState(value) {
+  return text(value).toLowerCase() === "closed" ? "closed" : "open";
+}
+
+const isOpenCase = (row) => OPEN_CASE_STATUSES.includes(text(row.status));
+const isClosedCase = (row) => CLOSED_CASE_STATUSES.includes(text(row.status));
+const priorityRank = (row) => {
+  const index = CASE_PRIORITY_ORDER.indexOf(text(row.priority) || "normal");
+  return index < 0 ? 9 : index;
+};
+const caseTs = (value) => Date.parse(toIso(value) || "") || 0;
+
+// Open cases: most urgent, then oldest. Closed cases: the latest resolved (or closed) first.
+function sortCaseRows(rows, state) {
+  return [...rows].sort((a, b) => (state === "closed"
+    ? caseTs(b.resolved_at || b.created_at) - caseTs(a.resolved_at || a.created_at) || b.id - a.id
+    : priorityRank(a) - priorityRank(b) || caseTs(a.created_at) - caseTs(b.created_at) || a.id - b.id));
+}
+
+// The rows of one state, paged, with the counts of both states.
+function pageCaseRows(rows, { state, page, pageSize }) {
+  const open = rows.filter(isOpenCase);
+  const closed = rows.filter(isClosedCase);
+  const listed = sortCaseRows(state === "closed" ? closed : open, state);
+  const paged = paginate(listed, page, pageSize);
+  return {
+    rows: paged.items,
+    meta: {
+      count: listed.length, open_count: open.length, closed_count: closed.length, state,
+      page: paged.page, page_size: paged.page_size, total_pages: paged.total_pages,
+    },
+  };
+}
+
+const emptyCaseList = (state, pageSize) => ({
+  count: 0, open_count: 0, closed_count: 0, state, items: [], page: 1, page_size: pageSize, total_pages: 1,
+});
+
+// What a case is about, for its row: the tournament (with its logo), the Rivals period or the Fantasy league.
+const CASE_CONTEXT_COLUMNS = `t.name AS tournament_name, t.short_title AS tournament_short_title, t.logo AS tournament_logo,
+        cp.name AS period_name, cp.short_name AS period_short_name`;
+const CASE_CONTEXT_JOINS = `LEFT JOIN tournaments t ON upper(trim(t.id)) = upper(trim(c.tournament_id))
+      LEFT JOIN challenge_periods cp ON cp.id = c.challenge_period_id`;
+
+function caseContextOf(row) {
+  return {
+    tournament: text(row.tournament_id) ? tournamentOf(row) : null,
+    challenge_period: text(row.challenge_period_id)
+      ? { id: text(row.challenge_period_id), name: text(row.period_short_name) || text(row.period_name) || text(row.challenge_period_id) }
+      : null,
+    fantasy_league: fantasyLeagueOf(row),
+  };
+}
+
+// Open cases (open, in progress; or with `state` = "closed" resolved and closed ones) of every tournament
+// and Fantasy league (global admins, `tournamentIds` = null), or only of `tournamentIds` (tournament admins)
+// and `fantasyLeagueIds` (league admins); `tournamentId` narrows to one tournament. The viewer's own cases
 // (`playerId`, `userId`) are left out: they are in My cases, where the viewer is the reporter.
-export async function loadOpenCases(db, {
+export async function loadManagedCases(db, {
   nowIso, tournamentId = "", tournamentIds = null, fantasyLeagueIds = [], playerId = "", userId = null,
+  state = "open", page = 1, pageSize = PAGE_SIZES[0],
 }) {
   const scoped = Array.isArray(tournamentIds);
   const leagueIds = scoped ? (fantasyLeagueIds || []) : [];
-  if (scoped && !tournamentIds.length && !leagueIds.length) return { count: 0, items: [] };
+  if (scoped && !tournamentIds.length && !leagueIds.length) return emptyCaseList(state, pageSize);
   const filters = [];
   const params = [];
   if (tournamentId) {
@@ -553,42 +614,57 @@ export async function loadOpenCases(db, {
     filters.push(`AND (${scopes.join(" OR ")})`);
   }
   const fantasy = await fantasyLeagueSql(db);
+  // The reporter: their profile (sent with the case, else the one linked to their user later), or for a
+  // user without a BGA profile the name of their Google account.
   const rows = await dbAll(
     db,
     `
-      SELECT c.id, c.case_type, c.category, c.status, c.priority, c.details, c.created_at,
+      SELECT c.id, c.case_type, c.category, c.status, c.priority, c.details, c.created_at, c.resolved_at,
         c.tournament_id, c.match_id, c.duel_id, c.challenge_period_id,
         c.related_entity_type, c.related_entity_id, ${fantasy.columns},
-        c.submitted_by_player_id, sp.bga_nickname AS submitted_nickname, sp.name AS submitted_name,
+        c.submitted_by_user_id, su.name AS submitted_user_name,
+        sp.id AS submitted_profile_id, sp.bga_nickname AS submitted_nickname, sp.name AS submitted_name,
+        sp.association AS submitted_association,
         c.reported_player_id, rp.bga_nickname AS reported_nickname, rp.name AS reported_name,
         ru.name AS responsible_name, d.match_id AS duel_match_id,
-        t.name AS tournament_name, t.short_title AS tournament_short_title
+        ${CASE_CONTEXT_COLUMNS}
       FROM cases c
-      LEFT JOIN profiles sp ON sp.id = c.submitted_by_player_id
+      LEFT JOIN users su ON su.id = c.submitted_by_user_id
+      LEFT JOIN profiles sp ON sp.id = COALESCE(NULLIF(trim(COALESCE(c.submitted_by_player_id, '')), ''), su.bga_id)
       LEFT JOIN profiles rp ON rp.id = c.reported_player_id
       LEFT JOIN users ru ON ru.id = c.responsible_user_id
       LEFT JOIN duels d ON d.id = c.duel_id
-      LEFT JOIN tournaments t ON upper(trim(t.id)) = upper(trim(c.tournament_id))
+      ${CASE_CONTEXT_JOINS}
       ${fantasy.join}
       WHERE c.deleted_at IS NULL
-        AND c.status IN (${sqlList(OPEN_CASE_STATUSES)})
         ${filters.join("\n        ")}
-      ORDER BY CASE c.priority ${CASE_PRIORITY_ORDER.map((value, index) => `WHEN '${value}' THEN ${index}`).join(" ")} ELSE 9 END,
-        julianday(c.created_at) ASC, c.id ASC
     `,
     params
   );
+  const { rows: shown, meta } = pageCaseRows(rows, { state, page, pageSize });
+  const flags = shown.some((row) => text(row.submitted_association)) ? await loadAssociationFlags(db) : new Map();
+  const reporter = (row) => {
+    const id = text(row.submitted_profile_id) || text(row.submitted_by_player_id);
+    if (id) {
+      return {
+        id,
+        name: text(row.submitted_nickname) || text(row.submitted_name) || id,
+        association_flag: flags.get(text(row.submitted_association).toUpperCase()) || null,
+      };
+    }
+    const name = text(row.submitted_user_name);
+    return name ? { id: null, name, association_flag: null } : null;
+  };
   const person = (row, idField, prefix) => {
     const id = text(row[idField]);
     if (!id) return null;
     return { id, name: text(row[`${prefix}_nickname`]) || text(row[`${prefix}_name`]) || id };
   };
-  const shown = rows.slice(0, DASHBOARD_BLOCK_LIMIT);
   const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), {
     visibilities: ["public", "counterparty"], viewerUserId: userId,
   });
   return {
-    count: rows.length,
+    ...meta,
     items: shown.map((row) => {
       const createdAt = toIso(row.created_at);
       return {
@@ -598,14 +674,15 @@ export async function loadOpenCases(db, {
         status: text(row.status),
         priority: text(row.priority) || "normal",
         details: text(row.details),
-        submitted_by: person(row, "submitted_by_player_id", "submitted"),
+        // A profile (id, nickname, flag), or { id: null, name } for a user without a BGA profile.
+        submitted_by: reporter(row),
         // The player a complaint is about (a no-show); admins only, players never see it.
         reported_player: person(row, "reported_player_id", "reported"),
         responsible: text(row.responsible_name) || null,
-        tournament: text(row.tournament_id) ? tournamentOf(row) : null,
-        fantasy_league: fantasyLeagueOf(row),
+        ...caseContextOf(row),
         duel_id: text(row.duel_id) || null,
         created_at: createdAt,
+        resolved_at: toIso(row.resolved_at),
         days_open: daysBetween(createdAt, nowIso),
         ...commentStatsOf(stats, row.id),
         link: buildCaseLink(row),
@@ -616,11 +693,17 @@ export async function loadOpenCases(db, {
 }
 
 const ALL_CASE_STATUSES = ["open", "in_progress", "resolved", "closed"];
+// My cases lists the cases resolved within these days in `recently_resolved` (id, resolved_at), whatever the
+// Closed filter: the Dashboard marks a resolution the player has not opened yet (CASE_RESOLVED_FRESH_DAYS).
+export const RECENTLY_RESOLVED_DAYS = 7;
 
-// Cases the player submitted, in every tournament: active ones first (most urgent, oldest),
-// then resolved and closed ones, newest first.
-export async function loadMyCases(db, { playerId, userId = null, nowIso }) {
-  if (!playerId && !userId) return { count: 0, active_count: 0, items: [] };
+// Cases the player submitted, in every tournament: the open ones (most urgent, oldest first), or with
+// `state` = "closed" the resolved and closed ones (newest first). `active_count`: the open ones.
+// `recently_resolved`: see RECENTLY_RESOLVED_DAYS.
+export async function loadMyCases(db, {
+  playerId, userId = null, nowIso, state = "open", page = 1, pageSize = PAGE_SIZES[0],
+}) {
+  if (!playerId && !userId) return { ...emptyCaseList(state, pageSize), active_count: 0, recently_resolved: [] };
   const fantasy = await fantasyLeagueSql(db);
   const rows = await dbAll(
     db,
@@ -629,29 +712,27 @@ export async function loadMyCases(db, { playerId, userId = null, nowIso }) {
         c.resolution, c.resolved_at, c.tournament_id, c.match_id, c.duel_id, c.challenge_period_id,
         c.related_entity_type, c.related_entity_id, ${fantasy.columns},
         ru.name AS responsible_name,
-        t.name AS tournament_name, t.short_title AS tournament_short_title
+        ${CASE_CONTEXT_COLUMNS}
       FROM cases c
       LEFT JOIN users ru ON ru.id = c.responsible_user_id
-      LEFT JOIN tournaments t ON upper(trim(t.id)) = upper(trim(c.tournament_id))
+      ${CASE_CONTEXT_JOINS}
       ${fantasy.join}
       WHERE c.deleted_at IS NULL
         AND (c.submitted_by_player_id = ? OR (? IS NOT NULL AND c.submitted_by_user_id = ?))
-      ORDER BY CASE WHEN c.status IN (${sqlList(OPEN_CASE_STATUSES)}) THEN 0 ELSE 1 END,
-        CASE WHEN c.status IN (${sqlList(OPEN_CASE_STATUSES)})
-          THEN CASE c.priority ${CASE_PRIORITY_ORDER.map((value, index) => `WHEN '${value}' THEN ${index}`).join(" ")} ELSE 9 END
-          ELSE 0 END,
-        CASE WHEN c.status IN (${sqlList(OPEN_CASE_STATUSES)}) THEN julianday(c.created_at) ELSE -julianday(COALESCE(c.resolved_at, c.created_at)) END ASC,
-        c.id ASC
     `,
     [playerId || "", userId, userId]
   );
-  const activeCount = rows.filter((row) => OPEN_CASE_STATUSES.includes(text(row.status))).length;
-  const shown = rows.slice(0, DASHBOARD_BLOCK_LIMIT);
+  const { rows: shown, meta } = pageCaseRows(rows, { state, page, pageSize });
   // The reporter reads public comments only; the thread with the other side is hidden from them.
   const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), { visibilities: ["public"], viewerUserId: userId });
+  const resolvedSince = Date.parse(nowIso) - RECENTLY_RESOLVED_DAYS * DAY_MS;
+  const recentlyResolved = rows
+    .filter((row) => text(row.status) === "resolved" && caseTs(row.resolved_at) >= resolvedSince)
+    .map((row) => ({ id: row.id, resolved_at: toIso(row.resolved_at) }));
   return {
-    count: rows.length,
-    active_count: activeCount,
+    ...meta,
+    active_count: meta.open_count,
+    recently_resolved: recentlyResolved,
     items: shown.map((row) => {
       const createdAt = toIso(row.created_at);
       return {
@@ -664,8 +745,7 @@ export async function loadMyCases(db, { playerId, userId = null, nowIso }) {
         responsible: text(row.responsible_name) || null,
         resolution: text(row.resolution) || null,
         resolved_at: toIso(row.resolved_at),
-        tournament: text(row.tournament_id) ? tournamentOf(row) : null,
-        fantasy_league: fantasyLeagueOf(row),
+        ...caseContextOf(row),
         created_at: createdAt,
         days_open: daysBetween(createdAt, nowIso),
         ...commentStatsOf(stats, row.id),
@@ -886,6 +966,9 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
   const proposedTime = parseProposedTimeFilter(query.proposed_time);
   const unplannedPage = parsePage(query.unplanned_page);
   const unplannedPageSize = parsePageSize(query.unplanned_page_size);
+  const casesState = parseCaseListState(query.cases_state);
+  const casesPaging = { state: casesState, page: parsePage(query.cases_page), pageSize: parsePageSize(query.cases_page_size) };
+  const myCasesState = parseCaseListState(query.my_cases_state);
 
   const adminTournaments = await loadAdminTournaments(db, userId);
   // Global admins see the cases of every league anyway.
@@ -898,11 +981,11 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
 
   const blocks = {};
   if (isGlobalAdmin) {
-    blocks.cases = await loadOpenCases(db, { nowIso, tournamentId: requestedTournamentId, playerId, userId });
+    blocks.cases = await loadManagedCases(db, { nowIso, tournamentId: requestedTournamentId, playerId, userId, ...casesPaging });
   } else if (adminTournaments.length || fantasyLeagues.length) {
     // The tournament filter narrows the block to that tournament: no Fantasy cases then.
     const fantasyLeagueIds = requestedTournamentId ? [] : fantasyLeagues.map((league) => league.id);
-    blocks.cases = await loadOpenCases(db, { nowIso, tournamentIds, fantasyLeagueIds, playerId, userId });
+    blocks.cases = await loadManagedCases(db, { nowIso, tournamentIds, fantasyLeagueIds, playerId, userId, ...casesPaging });
   }
   if (isGlobalAdmin) {
     blocks.news_drafts = await loadNewsDrafts(db, { nowIso });
@@ -920,7 +1003,10 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
   }
   if (playerId) {
     blocks.my_duels = await loadMyDuels(db, { playerId, nowIso });
-    blocks.my_cases = await loadMyCases(db, { playerId, userId, nowIso });
+    blocks.my_cases = await loadMyCases(db, {
+      playerId, userId, nowIso, state: myCasesState,
+      page: parsePage(query.my_cases_page), pageSize: parsePageSize(query.my_cases_page_size),
+    });
     const casesAboutMe = await loadCasesAboutMe(db, { playerId, userId, nowIso });
     // Shown only to the players some case is about.
     if (casesAboutMe.count) blocks.cases_about_me = casesAboutMe;
@@ -941,6 +1027,8 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
       days_before_deadline: days,
       planning_status: planningStatus,
       proposed_time: proposedTime,
+      cases_state: casesState,
+      my_cases_state: myCasesState,
     },
     tournaments: adminTournaments,
     blocks,

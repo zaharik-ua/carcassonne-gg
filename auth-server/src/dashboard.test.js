@@ -209,6 +209,45 @@ test("global admin sees global blocks and only the tournaments they were added t
   assert.deepEqual(dashboard.blocks.error_duels.items, []);
 });
 
+test("Open cases: the reporter's flag, the context, paging and the Closed filter", async (t) => {
+  const db = await createDatabase(t);
+  await exec(db, `
+    INSERT INTO challenge_periods VALUES ('cp1', 'Challenge November', 'Nov', 'active');
+    UPDATE tournaments SET logo = 'wtcoc.png' WHERE id = 'WTCOC';
+    INSERT INTO users VALUES (8, 'Google Name', NULL, 0, '2026-11-01 10:00:00');
+    INSERT INTO cases (id, case_type, category, status, priority, details, submitted_by_player_id, submitted_by_user_id,
+      tournament_id, created_at, resolved_at) VALUES
+      (10, 'request', NULL, 'open', 'low', 'No BGA profile', NULL, 8, 'WTCOC', '2026-11-19 10:00:00', NULL),
+      (11, 'problem', NULL, 'closed', 'normal', 'Closed later', 'p2', NULL, 'OTHER', '2026-11-02 10:00:00', '2026-11-05 10:00:00');
+  `);
+  const dashboard = await buildDashboard(db, USERS.globalAdmin, { now: NOW });
+  const cases = dashboard.blocks.cases;
+  assert.equal(cases.state, "open");
+  assert.equal(cases.count, 4);
+  assert.equal(cases.open_count, 4);
+  assert.equal(cases.closed_count, 2);
+  assert.deepEqual(cases.items.map((item) => item.id), [2, 1, 3, 10]);
+  const fromOne = cases.items.find((item) => item.id === 1);
+  assert.deepEqual(fromOne.submitted_by, { id: "p1", name: "one", association_flag: "ua.png" });
+  assert.deepEqual(fromOne.tournament, { id: "WTCOC", name: "WTCOC 2026", logo: "wtcoc.png" });
+  assert.deepEqual(cases.items.find((item) => item.id === 3).challenge_period, { id: "cp1", name: "Nov" });
+  // A user without a BGA profile: the name of their Google account.
+  assert.deepEqual(cases.items.find((item) => item.id === 10).submitted_by, { id: null, name: "Google Name", association_flag: null });
+
+  const paged = await buildDashboard(db, USERS.globalAdmin, { now: NOW, query: { cases_page: "9", cases_page_size: "10" } });
+  assert.equal(paged.blocks.cases.page, 1);
+  assert.equal(paged.blocks.cases.total_pages, 1);
+
+  // Closed: resolved and closed cases, the latest first; the open count stays for the tile.
+  const closed = await buildDashboard(db, USERS.globalAdmin, { now: NOW, query: { cases_state: "closed" } });
+  assert.equal(closed.filters.cases_state, "closed");
+  assert.equal(closed.blocks.cases.state, "closed");
+  assert.deepEqual(closed.blocks.cases.items.map((item) => item.id), [11, 4]);
+  assert.equal(closed.blocks.cases.count, 2);
+  assert.equal(closed.blocks.cases.open_count, 4);
+  assert.equal(closed.blocks.cases.items[0].resolved_at, "2026-11-05T10:00:00.000Z");
+});
+
 test("global admin cases follow the tournament filter, even for tournaments they do not administer", async (t) => {
   const db = await createDatabase(t);
   const other = await buildDashboard(db, USERS.globalAdmin, { now: NOW, query: { tournament_id: "other" } });
@@ -416,15 +455,31 @@ test("player sees the cases they submitted in every tournament, active first", a
   const db = await createDatabase(t);
   const dashboard = await buildDashboard(db, USERS.player, { now: NOW });
   const myCases = dashboard.blocks.my_cases;
-  // Case 3 was filed by p3, case 5 is deleted.
-  assert.deepEqual(myCases.items.map((item) => [item.id, item.status]), [[1, "open"], [4, "resolved"]]);
-  assert.equal(myCases.count, 2);
+  // Case 3 was filed by p3, case 5 is deleted; the open ones by default.
+  assert.deepEqual(myCases.items.map((item) => [item.id, item.status]), [[1, "open"]]);
+  assert.equal(myCases.state, "open");
+  assert.equal(myCases.count, 1);
   assert.equal(myCases.active_count, 1);
+  assert.equal(myCases.closed_count, 1);
+  assert.equal(myCases.page, 1);
+  assert.equal(myCases.total_pages, 1);
   assert.equal(myCases.items[0].details, "Player two did not show up");
   assert.equal(myCases.items[0].link, "/player-hub/cases?id=1");
   assert.equal(myCases.items[0].context_link, "/player-hub/tournaments?id=WTCOC");
-  assert.equal(myCases.items[1].resolution, "Fixed");
-  assert.equal(myCases.items[1].resolved_at, "2026-11-03T10:00:00.000Z");
+  assert.equal(myCases.items[0].tournament.name, "WTCOC 2026");
+  // Case 4 was resolved more than 7 days ago.
+  assert.deepEqual(myCases.recently_resolved, []);
+
+  // The Closed filter: resolved and closed ones.
+  const closed = (await buildDashboard(db, USERS.player, { now: NOW, query: { my_cases_state: "closed" } })).blocks.my_cases;
+  assert.deepEqual(closed.items.map((item) => [item.id, item.status]), [[4, "resolved"]]);
+  assert.equal(closed.count, 1);
+  assert.equal(closed.active_count, 1);
+  assert.equal(closed.items[0].resolution, "Fixed");
+  assert.equal(closed.items[0].resolved_at, "2026-11-03T10:00:00.000Z");
+  await exec(db, "UPDATE cases SET resolved_at = '2026-11-18 10:00:00' WHERE id = 4");
+  const fresh = (await buildDashboard(db, USERS.player, { now: NOW })).blocks.my_cases;
+  assert.deepEqual(fresh.recently_resolved, [{ id: 4, resolved_at: "2026-11-18T10:00:00.000Z" }]);
 });
 
 test("player sees their open Challenge requests, sent and received", async (t) => {
@@ -521,8 +576,9 @@ test("case comments on the Dashboard, and the cases about the other side", async
   assert.equal(mine.last_agent_reply_at, "2026-11-15T10:00:00.000Z");
   // The latest comment the viewer reads: the reporter wrote last, so nothing waits for them.
   assert.deepEqual(mine.last_comment, { id: 2, author_role: "reporter", created_at: "2026-11-15T11:00:00.000Z", by_me: false });
-  assert.equal(reporter.blocks.my_cases.items[1].comments_count, 0);
-  assert.equal(reporter.blocks.my_cases.items[1].last_comment, null);
+  const closedMine = await buildDashboard(db, USERS.player, { now: NOW, query: { my_cases_state: "closed" } });
+  assert.equal(closedMine.blocks.my_cases.items[0].comments_count, 0);
+  assert.equal(closedMine.blocks.my_cases.items[0].last_comment, null);
   assert.equal(reporter.blocks.cases_about_me, undefined);
 
   const admin = await buildDashboard(db, USERS.globalAdmin, { now: NOW });

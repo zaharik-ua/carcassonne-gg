@@ -554,47 +554,10 @@
     overflow-wrap: anywhere;
   }
 
-  /* The case text as the player typed it (line breaks kept); repeated submissions with -- between them.
-     Two lines until Show more. */
-  .dash-row-line.dash-case-details {
-    white-space: pre-wrap;
-    color: var(--dash-text);
-  }
-
-  .dash-case-details.is-clamped {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-  }
-
-  /* The admin's decision in My cases and Cases about me. */
+  /* The admin's decision in Cases about me. */
   .dash-row-line.dash-case-resolution {
     white-space: pre-wrap;
     color: var(--dash-ok);
-  }
-
-  .dash-case-toggle {
-    all: unset;
-    justify-self: start;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--dash-primary);
-    cursor: pointer;
-  }
-
-  .dash-case-toggle[hidden] {
-    display: none;
-  }
-
-  .dash-case-toggle:hover {
-    text-decoration: underline;
-  }
-
-  .dash-case-toggle:focus-visible {
-    outline: 2px solid var(--dash-primary);
-    outline-offset: 2px;
   }
 
   .dash-row-side {
@@ -647,17 +610,6 @@
   .dash-link:disabled {
     opacity: 0.6;
     cursor: default;
-  }
-
-  .dash-link-danger {
-    color: var(--dash-attention);
-  }
-
-  .dash-row-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 6px;
   }
 
   .dash-link:focus-visible {
@@ -1005,6 +957,103 @@
     fill: #fbd0d0;
   }
 
+  /* ---------- Case lists (Open cases, My cases): rows in the style of the match lists ---------- */
+
+  .dash-case-row {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  /* A case that waits for the viewer (the mark of .dash-row.needs-me). */
+  .dash-om-row.needs-me {
+    box-shadow: inset 3px 0 0 var(--dash-attention);
+    background: var(--dash-attention-bg);
+  }
+
+  /* What the case is about: the tournament logo and name, the Fantasy league or the Rivals period. */
+  .dash-case-context {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin-top: 3px;
+    font-size: 12px;
+    color: #667286;
+  }
+
+  .dash-case-context span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dash-case-logo {
+    display: block;
+    width: auto;
+    max-width: 40px;
+    height: 16px;
+    object-fit: contain;
+    flex: 0 0 auto;
+  }
+
+  .dash-case-title {
+    margin-top: 3px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #333;
+    overflow-wrap: anywhere;
+  }
+
+  /* My cases: the title is the first line. */
+  .dash-case-title.is-main {
+    margin-top: 0;
+    font-size: 15px;
+  }
+
+  /* The Closed filter of a case list: a button in the style of the Per page dropdown, blue while on. */
+  .dash-toggle {
+    all: unset;
+    box-sizing: border-box;
+    min-height: 24px;
+    padding: 4px 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    background: #fff;
+    color: #2f3947;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .dash-toggle:hover {
+    border-color: #9ea7b3;
+  }
+
+  .dash-toggle:focus-visible {
+    outline: 2px solid var(--dash-primary);
+    outline-offset: 2px;
+  }
+
+  .dash-toggle.is-active {
+    border-color: #1a73b7;
+    background: #e4f0fb;
+    color: #0f4c81;
+  }
+
+  .dash-toggle-count {
+    color: #667286;
+  }
+
+  .dash-toggle.is-active .dash-toggle-count {
+    color: #0f4c81;
+  }
+
   .dash-om-meta {
     margin-top: 2px;
     font-size: 11px;
@@ -1276,6 +1325,12 @@
     color: #5c4300;
   }
 
+  .dash-status-badge.is-ok {
+    border-color: #a6e3c3;
+    background: #e7f8ef;
+    color: #067647;
+  }
+
   .dash-more {
     padding: 10px 16px;
     font-size: 13px;
@@ -1479,8 +1534,9 @@
 <!-- CASE VIEW BEGIN
   The case view (window.GGCases), the same in cases.html and dashboard.html: keep both copies equal
   (auth-server/src/case-view-ui.test.js checks it).
-    mountCase(container, { caseId, onChange })  — the case: header, status, admin panel, reporter actions,
-                                                  description, resolution, about, conversation;
+    mountCase(container, { caseId, onChange, onDeleted }) — the case: header, status, admin panel (Close and
+                                                  Delete for global admins), reporter actions, description,
+                                                  resolution, about, conversation; onDeleted after Delete;
     mountComments(container, { entityType, entityId, threads, onPosted }) — comments of any record
                                                   (auth-server/src/comments.js), not only cases;
     statusBadge, icon, api, formatDate, STATUS_LABELS — for the case list of cases.html;
@@ -2233,6 +2289,8 @@
     rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
   };
 
   function el(tag, className, textValue) {
@@ -2616,7 +2674,7 @@
     return node;
   }
 
-  function mountCase(container, { caseId, onChange = null } = {}) {
+  function mountCase(container, { caseId, onChange = null, onDeleted = null } = {}) {
     const root = el("div", "gc");
     container.appendChild(root);
     const main = el("div", "gc-stack");
@@ -2747,6 +2805,33 @@
       act(casePath(), "PATCH", { status }, { confirmText });
     }
 
+    // Soft delete (deleted_at): the case leaves every list; the view shows that it was deleted.
+    async function deleteCase(item) {
+      if (state.busy) return;
+      const name = [item.type_label, item.category_label].filter(Boolean).join(": ");
+      if (!window.confirm(`Delete the case #${item.id}${name ? ` "${name}"` : ""}? Nobody will see it any more.`)) return;
+      state.busy = true;
+      state.notice = null;
+      render();
+      const result = await api(casePath(), { method: "DELETE", body: {} });
+      state.busy = false;
+      if (destroyed) return;
+      if (!result.ok) {
+        state.notice = { text: result.data?.message || "Failed to delete the case" };
+        render();
+        return;
+      }
+      state.view = null;
+      state.error = "The case was deleted.";
+      if (comments) {
+        comments.destroy();
+        comments = null;
+      }
+      render();
+      changed();
+      if (onDeleted) onDeleted();
+    }
+
     const STATUS_NOTES = {
       open: "The admins have the case and will look at it soon.",
       in_progress: "An admin is working on the case.",
@@ -2768,6 +2853,13 @@
         if (item.status === "open") {
           const actions = el("div", "gc-actions");
           actions.appendChild(button("Take the case", "primary", () => changeStatus(item, "in_progress"), "userCheck"));
+          node.appendChild(actions);
+        }
+        // Global admins: close the case without a resolution, or delete it (spam, duplicates).
+        if (permissions.can_close || permissions.can_delete) {
+          const actions = el("div", "gc-actions");
+          if (permissions.can_close) actions.appendChild(button("Close", "", () => changeStatus(item, "closed"), "archive"));
+          if (permissions.can_delete) actions.appendChild(button("Delete", "danger", () => deleteCase(item), "trash"));
           node.appendChild(actions);
         }
       } else {
@@ -3080,11 +3172,13 @@
   const PAGE_SIZE_OPTIONS = [10, 20, 50];
   const DEFAULT_PAGE_SIZE = PAGE_SIZE_OPTIONS[0];
   // `page` and `pageSize`: paging of Unplanned matches; `usersPage` and `usersPageSize`: of New users
-  // (PAGE_SIZES on the server).
+  // (PAGE_SIZES on the server); `cases…` and `myCases…`: paging and the Closed filter of Open cases and My cases.
   const filterState = {
     tournamentId: "", days: DEFAULT_DAYS, status: "", proposed: "",
     page: 1, pageSize: DEFAULT_PAGE_SIZE, usersPage: 1, usersPageSize: DEFAULT_PAGE_SIZE,
     errorsPage: 1, errorsPageSize: DEFAULT_PAGE_SIZE,
+    casesPage: 1, casesPageSize: DEFAULT_PAGE_SIZE, casesClosed: false,
+    myCasesPage: 1, myCasesPageSize: DEFAULT_PAGE_SIZE, myCasesClosed: false,
   };
   const dropdowns = [];
   let loadSeq = 0;
@@ -3221,7 +3315,7 @@
   const BLOCKS = [
     { key: "unplanned_duels", title: "Unplanned matches", tile: "Unplanned matches", icon: "calendarClock", render: renderUnplannedDuel },
     { key: "error_duels", title: "Matches in Error", tile: "Errors", icon: "alert", render: renderErrorDuel },
-    { key: "cases", title: "Open cases", tile: "Open cases", attentionTile: "Cases need you", icon: "inbox", render: renderCase },
+    { key: "cases", title: "Open cases", tile: "Open cases", attentionTile: "Cases need you", icon: "inbox", render: renderCase, countKey: "open_count" },
     { key: "news_drafts", title: "News proposals in Draft", tile: "News proposals", icon: "newspaper", render: renderNewsDraft, tone: "tone-ok" },
     { key: "new_users", title: "New users", tile: "New users", icon: "userPlus", render: renderNewUser, info: true },
     { key: "my_duels", title: "My matches", tile: "My matches: action needed", icon: "swords", render: renderMyDuel, countKey: "action_count" },
@@ -3242,6 +3336,12 @@
       usersPageSize: String(params.get("users_per_page") || "").trim(),
       errorsPage: String(params.get("errors_page") || "").trim(),
       errorsPageSize: String(params.get("errors_per_page") || "").trim(),
+      casesPage: String(params.get("cases_page") || "").trim(),
+      casesPageSize: String(params.get("cases_per_page") || "").trim(),
+      casesClosed: params.get("cases_closed") === "1",
+      myCasesPage: String(params.get("my_cases_page") || "").trim(),
+      myCasesPageSize: String(params.get("my_cases_per_page") || "").trim(),
+      myCasesClosed: params.get("my_cases_closed") === "1",
     };
   }
 
@@ -3261,6 +3361,12 @@
     setParam("users_per_page", Number(state.usersPageSize) !== DEFAULT_PAGE_SIZE ? String(state.usersPageSize) : "");
     setParam("errors_page", Number(state.errorsPage) > 1 ? String(state.errorsPage) : "");
     setParam("errors_per_page", Number(state.errorsPageSize) !== DEFAULT_PAGE_SIZE ? String(state.errorsPageSize) : "");
+    setParam("cases_page", Number(state.casesPage) > 1 ? String(state.casesPage) : "");
+    setParam("cases_per_page", Number(state.casesPageSize) !== DEFAULT_PAGE_SIZE ? String(state.casesPageSize) : "");
+    setParam("cases_closed", state.casesClosed ? "1" : "");
+    setParam("my_cases_page", Number(state.myCasesPage) > 1 ? String(state.myCasesPage) : "");
+    setParam("my_cases_per_page", Number(state.myCasesPageSize) !== DEFAULT_PAGE_SIZE ? String(state.myCasesPageSize) : "");
+    setParam("my_cases_closed", state.myCasesClosed ? "1" : "");
     window.history.replaceState(null, "", url.toString());
   }
 
@@ -3701,7 +3807,6 @@
     });
   }
 
-  const CASE_PRIORITY_TONE = { urgent: "attention", high: "attention", normal: "warn", low: "" };
   // Case types and categories as players see them (auth-server/src/tournament-cases.js).
   const CASE_LABELS = {
     problem: "Match problem", complaint: "Complaint", request: "Request", feedback: "Feedback", other: "Other",
@@ -3712,43 +3817,14 @@
     urgent: "Urgent", high: "High", normal: "Normal", low: "Low",
   };
   const caseLabel = (value) => CASE_LABELS[value] || String(value || "").replace(/_/g, " ");
-  // Whether the viewer is a global admin (roles of the last /dashboard answer).
-  let viewerIsGlobalAdmin = false;
 
-  // What a case is about: its tournament, or the Fantasy league for feedback from the Fantasy page.
-  const caseContext = (item) => item.tournament?.name || (item.fantasy_league ? `Fantasy: ${item.fantasy_league.name}` : "");
+  // What a case is about: its tournament, the Rivals period, or the Fantasy league for feedback from the Fantasy page.
+  const caseContext = (item) => item.tournament?.name
+    || (item.fantasy_league ? `Fantasy: ${item.fantasy_league.name}` : "")
+    || (item.challenge_period ? `Rivals: ${item.challenge_period.name}` : "");
 
   function caseTitle(item) {
     return [caseLabel(item.type), item.category ? caseLabel(item.category) : ""].filter(Boolean).join(": ") || `Case #${item.id}`;
-  }
-
-  // The case text with its line breaks; repeated submissions (CASE_DETAILS_SEPARATOR on the server)
-  // with -- between them. Two lines, and Show more when the text is longer.
-  function caseDetailsPreview(item) {
-    const text = String(item.details || "")
-      .replace(/\r\n?/g, "\n")
-      .split(/\n--\n/)
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .join("\n--\n");
-    if (!text) return null;
-    const wrap = el("div", "dash-row-main");
-    const body = el("div", "dash-row-line dash-case-details is-clamped", text);
-    const toggle = el("button", "dash-case-toggle", "Show more");
-    toggle.type = "button";
-    toggle.hidden = true;
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.addEventListener("click", () => {
-      const expanded = !body.classList.toggle("is-clamped");
-      toggle.textContent = expanded ? "Show less" : "Show more";
-      toggle.setAttribute("aria-expanded", String(expanded));
-    });
-    // Measured once the row is on the page: the toggle only for a text longer than two lines.
-    requestAnimationFrame(() => {
-      if (body.scrollHeight > body.clientHeight + 1) toggle.hidden = false;
-    });
-    wrap.append(body, toggle);
-    return wrap;
   }
 
   // Statuses as players see them (GGCases.STATUS_LABELS).
@@ -3802,14 +3878,6 @@
     return node;
   };
 
-  function commentsLine(item, { agentLabel = "last admin reply" } = {}) {
-    if (!item.comments_count) return "";
-    return [
-      plural(item.comments_count, "message"),
-      item.last_agent_reply_at ? `${agentLabel} ${formatDate(item.last_agent_reply_at)}` : "",
-    ].filter(Boolean).join(" · ");
-  }
-
   // Open: the case in the modal, with Previous / Next over `items` (the rows of the same block).
   function openButton(items, index) {
     const btn = el("button", "dash-link", "Open");
@@ -3818,92 +3886,133 @@
     return btn;
   }
 
-  function renderCase(item, index, items) {
-    return markRow(row({
-      title: caseTitle(item),
-      lines: [
-        [
-          caseContext(item),
-          item.submitted_by?.name ? `From ${item.submitted_by.name}` : "",
-          item.reported_player?.name ? `About ${item.reported_player.name}` : "",
-        ].filter(Boolean).join(" · "),
-        caseDetailsPreview(item),
-        [
-          item.created_at ? `Opened ${formatDate(item.created_at)} (${item.days_open ?? 0} d)` : "",
-          `${caseLabel(item.status)}${item.responsible ? `, ${item.responsible}` : ", unassigned"}`,
-          commentsLine(item),
-        ].filter(Boolean).join(" · "),
-      ],
-      side: [
-        attentionBadge(item),
-        badge({ label: caseLabel(item.priority), tone: CASE_PRIORITY_TONE[item.priority] ?? "" }),
-        caseActions(item, index, items),
-      ],
-    }), item);
-  }
-
-  // Open (the case modal), Close (status = closed) and Delete (soft delete) of an open case; the list
-  // reloads after a change. League admins only read Fantasy league cases here; global admins manage them.
-  function caseActions(item, index, items) {
-    const wrap = el("div", "dash-row-actions");
-    wrap.appendChild(openButton(items, index));
-    if (item.fantasy_league && !viewerIsGlobalAdmin) return wrap;
-    const action = (label, className, confirmText, method, path, failText) => {
-      const btn = el("button", className, label);
-      btn.type = "button";
-      btn.addEventListener("click", async () => {
-        if (!window.confirm(confirmText)) return;
-        wrap.querySelectorAll("button").forEach((node) => { node.disabled = true; });
-        try {
-          const response = await fetch(`${AUTH_BASE}${path}`, {
-            method, credentials: "include", headers: { "Content-Type": "application/json" }, body: "{}",
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok || !data?.ok) throw new Error(data?.message || failText);
-          load();
-        } catch (error) {
-          wrap.querySelectorAll("button").forEach((node) => { node.disabled = false; });
-          window.alert(error?.message || failText);
-        }
-      });
-      return btn;
-    };
-    const name = caseTitle(item);
-    wrap.appendChild(action("Close", "dash-link", `Close the case "${name}"?`, "POST",
-      `/tournament-cases/${encodeURIComponent(item.id)}/close`, "Failed to close the case"));
-    wrap.appendChild(action("Delete", "dash-link dash-link-danger", `Delete the case "${name}"?`, "DELETE",
-      `/tournament-cases/${encodeURIComponent(item.id)}`, "Failed to delete the case"));
-    return wrap;
-  }
-
+  // Status badges of Open cases: whether an admin took the case.
+  const ADMIN_CASE_STATUS = {
+    open: { label: "Not taken", tone: "attention" },
+    in_progress: { label: "In progress", tone: "warn" },
+    resolved: { label: "Resolved", tone: "ok" },
+    closed: { label: "Closed", tone: "" },
+  };
   const MY_CASE_STATUS_TONE = { open: "warn", in_progress: "warn", resolved: "ok", closed: "" };
 
+  const statusPill = (label, tone) => el("span", `dash-status-badge${tone ? ` is-${tone}` : ""}`, label);
+
+  // The status badge, and before it the mark of a case that waits for the viewer (New reply, Admin replied);
+  // a mark that says the same as the status (Not taken, Resolved) turns the status badge red instead.
+  function caseBadges(status, item) {
+    const badges = [];
+    if (item.attention && item.attention !== status.label) badges.push(statusPill(item.attention, "attention"));
+    badges.push(statusPill(status.label, item.attention && item.attention === status.label ? "attention" : status.tone));
+    return badges;
+  }
+
+  // What the case is about: the tournament with its logo, the Fantasy league or the Rivals period.
+  function caseContextLine(item) {
+    const label = caseContext(item);
+    if (!label) return null;
+    const line = el("div", "dash-case-context");
+    if (item.tournament?.logo) {
+      const img = el("img", "dash-case-logo");
+      img.src = item.tournament.logo;
+      img.alt = "";
+      line.appendChild(img);
+    }
+    const textEl = el("span", "", label);
+    textEl.title = label;
+    line.appendChild(textEl);
+    return line;
+  }
+
+  // A row of the case lists: the case | its badges and Open.
+  function caseRow(item, index, items, info, status) {
+    const rowEl = el("div", "dash-om-row dash-case-row");
+    rowEl.appendChild(info);
+    const right = el("div", "dash-om-right");
+    caseBadges(status, item).forEach((node) => right.appendChild(node));
+    right.appendChild(openButton(items, index));
+    rowEl.appendChild(right);
+    return markRow(rowEl, item);
+  }
+
+  // Open cases: flag and nickname of the reporter (their profile on .gg; the Google account name for a user
+  // without a BGA profile), what the case is about, the case title.
+  function renderCase(item, index, items) {
+    const info = el("div", "dash-om-players");
+    const reporter = item.submitted_by;
+    const line = el("div", "dash-om-player");
+    if (reporter?.association_flag) {
+      const flag = el("img", "dash-om-flag");
+      flag.src = reporter.association_flag;
+      flag.alt = "";
+      line.appendChild(flag);
+    }
+    const name = el(reporter?.id ? "a" : "span", "dash-om-name", reporter?.name || "Unknown player");
+    if (reporter?.id) name.href = `${PLAYER_PROFILE_URL}${encodeURIComponent(reporter.id)}`;
+    line.appendChild(name);
+    info.appendChild(line);
+    const context = caseContextLine(item);
+    if (context) info.appendChild(context);
+    info.appendChild(el("div", "dash-case-title", caseTitle(item)));
+    return caseRow(item, index, items, info, ADMIN_CASE_STATUS[item.status] || { label: caseLabel(item.status), tone: "" });
+  }
+
+  // My cases: the case title, what the case is about.
   function renderMyCase(item, index, items) {
-    const active = item.status === "open" || item.status === "in_progress";
-    const lines = [
-      caseContext(item),
-      caseDetailsPreview(item),
-      active
-        ? [
-          item.created_at ? `Submitted ${formatDate(item.created_at)} (${item.days_open ?? 0} d)` : "",
-          item.responsible ? `Handled by ${item.responsible}` : "Waiting for an admin",
-        ].filter(Boolean).join(" · ")
-        : [
-          item.created_at ? `Submitted ${formatDate(item.created_at)}` : "",
-          item.resolved_at ? `${PLAYER_CASE_STATUS[item.status] || caseLabel(item.status)} ${formatDate(item.resolved_at)}` : "",
-        ].filter(Boolean).join(" · "),
-      commentsLine(item),
-      !active && item.resolution ? { text: `Resolution: ${item.resolution}`, className: "dash-case-resolution" } : "",
-    ];
-    return markRow(row({
-      title: caseTitle(item),
-      lines,
-      side: [
-        attentionBadge(item),
-        badge({ label: PLAYER_CASE_STATUS[item.status] || caseLabel(item.status), tone: MY_CASE_STATUS_TONE[item.status] ?? "" }),
-        openButton(items, index),
-      ],
-    }), item);
+    const info = el("div", "dash-om-players");
+    info.appendChild(el("div", "dash-case-title is-main", caseTitle(item)));
+    const context = caseContextLine(item);
+    if (context) info.appendChild(context);
+    return caseRow(item, index, items, info, {
+      label: PLAYER_CASE_STATUS[item.status] || caseLabel(item.status),
+      tone: MY_CASE_STATUS_TONE[item.status] ?? "",
+    });
+  }
+
+  // The Closed filter of a case list, next to Per page: open cases by default, closed ones while it is on.
+  function closedToggle(block, closed, onToggle) {
+    const btn = el("button", `dash-toggle${closed ? " is-active" : ""}`);
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", closed ? "true" : "false");
+    btn.title = closed ? "Show the open cases" : "Show the closed cases";
+    btn.appendChild(el("span", "", "Closed"));
+    btn.appendChild(el("span", "dash-toggle-count", Number(block?.closed_count || 0)));
+    btn.addEventListener("click", () => onToggle(!closed));
+    return btn;
+  }
+
+  // Open cases and My cases: the paging row with the Closed filter, then the case rows.
+  // `keys`: the filterState fields of the list's page, page size and Closed filter.
+  function renderCaseListSection(config, block, keys, { title, emptyText }) {
+    const closed = Boolean(filterState[keys.closed]);
+    const items = block?.items || [];
+    const reload = (changes) => {
+      Object.assign(filterState, changes);
+      onFilterChange(config.key, { keepPage: true });
+    };
+    return renderListSection(config.key, title(closed), block, {
+      rows: items.map((item, index) => config.render(item, index, items)),
+      emptyText: emptyText(closed),
+      pager: renderPager(block, {
+        extra: [closedToggle(block, closed, (value) => reload({ [keys.closed]: value, [keys.page]: 1 }))],
+        pageSize: filterState[keys.size],
+        onPageSize: (size) => reload({ [keys.size]: size, [keys.page]: 1 }),
+        onPage: (page) => reload({ [keys.page]: page }),
+      }),
+    });
+  }
+
+  function renderCasesSection(config, block) {
+    return renderCaseListSection(config, block, { page: "casesPage", size: "casesPageSize", closed: "casesClosed" }, {
+      title: (closed) => (closed ? "Closed cases" : config.title),
+      emptyText: (closed) => (closed ? "No closed cases." : "No open cases."),
+    });
+  }
+
+  function renderMyCasesSection(config, block) {
+    return renderCaseListSection(config, block, { page: "myCasesPage", size: "myCasesPageSize", closed: "myCasesClosed" }, {
+      title: (closed) => (closed ? "My closed cases" : config.title),
+      emptyText: (closed) => (closed ? "You have no closed cases." : "You have no open cases."),
+    });
   }
 
   // A case where the player is the other side: an admin asked for their version, or it has a resolution.
@@ -3990,6 +4099,11 @@
         caseId: item.id,
         onChange: () => {
           state.dirty = true;
+        },
+        // A deleted case leaves the list: close the modal, the Dashboard reloads.
+        onDeleted: () => {
+          state.dirty = true;
+          hide();
         },
       });
       overlay.scrollTop = 0;
@@ -4171,11 +4285,11 @@
 
   function blockMeta(block, config) {
     if (config.key === "my_duels") return `${block.action_count} need action · ${block.count} active`;
-    if (config.key === "my_cases" || config.key === "cases_about_me") return `${block.active_count} open · ${block.count} total`;
+    if (config.key === "cases_about_me") return `${block.active_count} open · ${block.count} total`;
     return `${block.count}`;
   }
 
-  function renderSection(config, block, data) {
+  function renderSection(config, block) {
     const section = el("section", "dash-section");
     section.id = `dash-${config.key}`;
     const count = Number(block?.count || 0);
@@ -4194,22 +4308,6 @@
     head.appendChild(meta);
     section.appendChild(head);
 
-    if (config.key === "cases") {
-      section.appendChild(el(
-        "div",
-        "dash-section-note",
-        data.filters?.tournament_id
-          ? "Cases of the selected tournament."
-          : data.roles?.global_admin
-            ? "Cases of all tournaments and Fantasy leagues, most urgent and oldest first."
-            : data.roles?.fantasy_admin
-              ? `Cases of the ${data.roles?.tournament_admin ? "tournaments and " : ""}Fantasy leagues you manage, most urgent and oldest first.`
-              : "Cases of the tournaments you manage, most urgent and oldest first."
-      ));
-    }
-    if (config.key === "my_cases") {
-      section.appendChild(el("div", "dash-section-note", "Cases you submitted in all tournaments, open ones first."));
-    }
     if (config.key === "cases_about_me") {
       section.appendChild(el("div", "dash-section-note", "Cases other players sent about your matches, where an admin asked for your version or made a decision."));
     }
@@ -4298,6 +4396,25 @@
     ].map((tile) => createTile({ ...tile, count: Number(tile.count || 0) }));
   }
 
+  // Cases that wait for the viewer, for the case tiles. With the Closed filter on, the open cases count as
+  // they did on the last open list; My cases adds fresh resolutions the player has not opened yet.
+  const openCaseAttention = {};
+
+  function caseTileAttention(key, block) {
+    let waiting;
+    if (block?.state === "closed") {
+      waiting = openCaseAttention[key] || 0;
+    } else {
+      waiting = attentionCount(block);
+      openCaseAttention[key] = waiting;
+    }
+    if (key === "my_cases") {
+      waiting += (block?.recently_resolved || [])
+        .filter((item) => caseAttention("my_cases", { ...item, status: "resolved", last_comment: null }) === "Resolved").length;
+    }
+    return waiting;
+  }
+
   function renderTiles(data, visibleBlocks) {
     const tiles = el("div", "dash-tiles");
     visibleBlocks.forEach((config) => {
@@ -4319,7 +4436,7 @@
       }
       // Case tiles: red with the number of cases that wait for the viewer, grey otherwise.
       if (CASE_BLOCKS.includes(config.key)) {
-        const waiting = attentionCount(block);
+        const waiting = caseTileAttention(config.key, block);
         tiles.appendChild(createTile({
           label: waiting ? config.attentionTile : config.tile,
           count: waiting || blockCount(block, config),
@@ -4357,6 +4474,7 @@
     tournamentSlot.appendChild(createDropdown(filterState.tournamentId, tournamentOptions, (value) => {
       filterState.tournamentId = value;
       filterState.errorsPage = 1;
+      filterState.casesPage = 1;
       onFilterChange();
     }).root);
   }
@@ -4372,7 +4490,12 @@
     filterState.usersPageSize = pageSizeOf(data.blocks?.new_users);
     filterState.errorsPage = Number(data.blocks?.error_duels?.page) || 1;
     filterState.errorsPageSize = pageSizeOf(data.blocks?.error_duels);
-    viewerIsGlobalAdmin = Boolean(data.roles?.global_admin);
+    filterState.casesPage = Number(data.blocks?.cases?.page) || 1;
+    filterState.casesPageSize = pageSizeOf(data.blocks?.cases);
+    filterState.casesClosed = data.blocks?.cases?.state === "closed";
+    filterState.myCasesPage = Number(data.blocks?.my_cases?.page) || 1;
+    filterState.myCasesPageSize = pageSizeOf(data.blocks?.my_cases);
+    filterState.myCasesClosed = data.blocks?.my_cases?.state === "closed";
     renderFilters(data);
     const visibleBlocks = BLOCKS.filter((config) => data.blocks?.[config.key]);
     if (!visibleBlocks.length) {
@@ -4393,9 +4516,9 @@
       const block = data.blocks[config.key];
       const special = {
         unplanned_duels: renderUnplannedSection, error_duels: renderErrorSection, new_users: renderNewUsersSection,
-        my_challenge_requests: renderChallengeRequestsSection,
+        my_challenge_requests: renderChallengeRequestsSection, cases: renderCasesSection, my_cases: renderMyCasesSection,
       }[config.key];
-      wrap.appendChild(special ? special(config, block) : renderSection(config, block, data));
+      wrap.appendChild(special ? special(config, block) : renderSection(config, block));
     });
     contentEl.appendChild(wrap);
   }
@@ -4414,6 +4537,12 @@
     if (state.usersPageSize) url.searchParams.set("new_users_page_size", state.usersPageSize);
     if (state.errorsPage) url.searchParams.set("error_page", state.errorsPage);
     if (state.errorsPageSize) url.searchParams.set("error_page_size", state.errorsPageSize);
+    if (state.casesPage) url.searchParams.set("cases_page", state.casesPage);
+    if (state.casesPageSize) url.searchParams.set("cases_page_size", state.casesPageSize);
+    if (state.casesClosed) url.searchParams.set("cases_state", "closed");
+    if (state.myCasesPage) url.searchParams.set("my_cases_page", state.myCasesPage);
+    if (state.myCasesPageSize) url.searchParams.set("my_cases_page_size", state.myCasesPageSize);
+    if (state.myCasesClosed) url.searchParams.set("my_cases_state", "closed");
     try {
       const response = await fetch(url.toString(), { method: "GET", credentials: "include" });
       if (seq !== loadSeq) return;

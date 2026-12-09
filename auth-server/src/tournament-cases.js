@@ -575,7 +575,8 @@ const person = (id, nickname, name) => {
 
 // The case as the viewer may see it: the reporter's text and name and the player the case is about
 // are hidden from the other side; the reported player only admins see.
-export async function loadCaseView(db, row, role, { now = new Date() } = {}) {
+// `globalAdmin`: the viewer is a global admin (users.admin = 1); only they get Close and Delete on the case.
+export async function loadCaseView(db, row, role, { now = new Date(), globalAdmin = false } = {}) {
   const fantasy = await tableExists(db, "fantasy_leagues");
   const context = await dbGet(
     db,
@@ -654,7 +655,8 @@ export async function loadCaseView(db, row, role, { now = new Date() } = {}) {
     viewer_role: role,
     permissions: {
       can_manage: agent,
-      can_delete: agent,
+      can_close: agent && globalAdmin && row.status !== "closed",
+      can_delete: agent && globalAdmin,
       can_comment: access.write.length > 0,
       comment_visibilities: access.write,
       can_withdraw: role === "reporter" && isActive(row),
@@ -729,7 +731,7 @@ export function createCaseCommentAdapter() {
 // PATCH /tournament-cases/:caseId — an admin changes the status (Take, Resolve, Close, Reopen) and the resolution.
 // POST /tournament-cases/:caseId/withdraw — the reporter withdraws an active case.
 // POST /tournament-cases/:caseId/reopen — the reporter reopens a resolved case within CASE_REOPEN_DAYS.
-// POST /tournament-cases/:caseId/close — an admin closes a case (status = closed; the Dashboard button).
+// POST /tournament-cases/:caseId/close — an admin closes a case (status = closed).
 // DELETE /tournament-cases/:caseId — an admin soft-deletes a case (deleted_at is set); a Fantasy league
 // case only a global admin, its league admins cannot.
 export function registerTournamentCaseRoutes(app, {
@@ -889,8 +891,8 @@ export function registerTournamentCaseRoutes(app, {
     return result.changes > 0;
   }
 
-  const sendView = async (res, row, role, status = 200) => res.status(status).json({
-    ok: true, ...(await loadCaseView(db, row, role, { now: now() })),
+  const sendView = async (req, res, row, role, status = 200) => res.status(status).json({
+    ok: true, ...(await loadCaseView(db, row, role, { now: now(), globalAdmin: Number(req.user?.admin) === 1 })),
   });
 
   app.get("/tournament-cases", requireAuthenticated, async (req, res) => {
@@ -908,7 +910,7 @@ export function registerTournamentCaseRoutes(app, {
       res.set?.("Cache-Control", "no-store");
       const viewed = await loadViewedCase(req, res);
       if (!viewed) return undefined;
-      return sendView(res, viewed.row, viewed.role);
+      return sendView(req, res, viewed.row, viewed.role);
     } catch (error) {
       logger.error?.("Failed to load tournament case", error);
       return res.status(500).json({ ok: false, message: "Failed to load the case" });
@@ -949,14 +951,14 @@ export function registerTournamentCaseRoutes(app, {
         }
       }
       if ((resolution ?? null) !== (before.resolution ?? null)) fields.resolution = resolution;
-      if (!Object.keys(fields).length) return sendView(res, before, "agent");
+      if (!Object.keys(fields).length) return sendView(req, res, before, "agent");
 
       if (!(await updateCase(before, fields))) {
         return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
       }
       const after = await loadTournamentCase(db, before.id);
       logChange(req, before, after, "update");
-      return sendView(res, after, "agent");
+      return sendView(req, res, after, "agent");
     } catch (error) {
       logger.error?.("Failed to update tournament case", error);
       return res.status(500).json({ ok: false, message: "Failed to update the case" });
@@ -1007,7 +1009,7 @@ export function registerTournamentCaseRoutes(app, {
       }
       const after = await loadTournamentCase(db, before.id);
       logChange(req, before, after, "update", "tournament_case.withdrawn");
-      return sendView(res, after, role);
+      return sendView(req, res, after, role);
     } catch (error) {
       logger.error?.("Failed to withdraw tournament case", error);
       return res.status(500).json({ ok: false, message: "Failed to withdraw the case" });
@@ -1050,7 +1052,7 @@ export function registerTournamentCaseRoutes(app, {
       }
       const after = await loadTournamentCase(db, before.id);
       logChange(req, before, after, "update", "tournament_case.reopened");
-      return sendView(res, after, role);
+      return sendView(req, res, after, role);
     } catch (error) {
       logger.error?.("Failed to reopen tournament case", error);
       return res.status(500).json({ ok: false, message: "Failed to reopen the case" });
