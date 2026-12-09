@@ -4,8 +4,11 @@ import sqlite3 from "sqlite3";
 import {
   MATCH_CASE_CHOICES,
   NON_MATCH_CASE_CHOICES,
+  caseAuditEntry,
+  caseChangesAfterComment,
   createOrAppendTournamentCase,
   ensureTournamentCasesSchema,
+  loadActiveMatchCases,
   normalizeCaseChoice,
   normalizeCaseDetails,
   createCaseCommentAdapter,
@@ -75,9 +78,23 @@ test("creates cases with details and reported_player_id, without subject", async
   ].forEach((name) => assert.equal(names.has(name), true, `missing ${name}`));
   assert.equal(names.has("subject"), false);
 
+  [
+    "waiting_on", "waiting_since", "resolution_code", "resolved_by_user_id", "first_response_at", "closed_at", "reopened_count",
+  ].forEach((name) => assert.equal(names.has(name), true, `missing ${name}`));
+
   await run(db, "INSERT INTO cases (case_type, details, submitted_by_player_id) VALUES ('feedback', 'Nice', 'reporter')");
+  await run(db, "INSERT INTO cases (case_type, status, waiting_on, submitted_by_player_id) VALUES ('problem', 'waiting', 'reporter', 'reporter')");
+  // Waiting says whom it waits for; no other status does.
   await assert.rejects(
     run(db, "INSERT INTO cases (case_type, status, submitted_by_player_id) VALUES ('problem', 'waiting', 'reporter')"),
+    /CHECK constraint failed/
+  );
+  await assert.rejects(
+    run(db, "INSERT INTO cases (case_type, status, waiting_on, submitted_by_player_id) VALUES ('problem', 'open', 'reporter', 'reporter')"),
+    /CHECK constraint failed/
+  );
+  await assert.rejects(
+    run(db, "INSERT INTO cases (case_type, status, resolution_code, submitted_by_player_id) VALUES ('problem', 'closed', 'lost', 'reporter')"),
     /CHECK constraint failed/
   );
   await assert.rejects(
@@ -179,7 +196,7 @@ test("adds reported_player_id back to a table that was rebuilt without it", asyn
   assert.equal(row.details, "Player other did not show up");
 });
 
-test("a player's open case on a duel takes new details of the same category", async (t) => {
+test("a player's open case on a duel takes new details of the same category as a comment", async (t) => {
   const db = await createDatabase(t);
   const base = {
     case_type: "problem", category: "scheduling", submitted_by_user_id: 1,
@@ -192,7 +209,23 @@ test("a player's open case on a duel takes new details of the same category", as
   const second = await createOrAppendTournamentCase(db, { ...base, details: "Still no answer" });
   assert.equal(second.appended, true);
   assert.equal(second.case.id, first.case.id);
-  assert.equal(second.case.details, "No answer\n--\nStill no answer");
+  assert.equal(second.case.details, "No answer");
+  assert.equal(second.comment.body, "Still no answer");
+  assert.deepEqual(
+    await all(db, "SELECT visibility, author_role, author_user_id, author_player_id, body FROM comments WHERE entity_id = ?", [String(first.case.id)]),
+    [{ visibility: "public", author_role: "reporter", author_user_id: 1, author_player_id: "reporter", body: "Still no answer" }]
+  );
+  const entry = caseAuditEntry(second);
+  assert.equal(entry.event_type, "tournament_case.updated");
+  assert.deepEqual(entry.changes.comment, { old: null, new: "Still no answer" });
+  assert.equal(entry.metadata.comment_id, second.comment.id);
+
+  // A case that waited for the reporter goes back to the admins.
+  await run(db, "UPDATE cases SET status = 'waiting', waiting_on = 'reporter', waiting_since = '2026-12-01 10:00:00' WHERE id = ?", [first.case.id]);
+  const answered = await createOrAppendTournamentCase(db, { ...base, details: "Here is my answer" });
+  assert.equal(answered.case.status, "in_progress");
+  assert.equal(answered.case.waiting_on, null);
+  assert.deepEqual(caseAuditEntry(answered).changes.status, { old: "waiting", new: "in_progress" });
 
   // Another category, or a closed case, starts a new case.
   const other = await createOrAppendTournamentCase(db, { ...base, category: "result_dispute", details: "Wrong" });
@@ -239,10 +272,11 @@ function createApi(db, { now = () => new Date() } = {}) {
   registerTournamentCaseRoutes(app, { db, requireAuthenticated: () => {}, logAuditEvent, logger: { error() {} }, now });
   registerCommentRoutes(app, {
     db,
-    adapters: { tournament_case: createCaseCommentAdapter() },
+    adapters: { tournament_case: createCaseCommentAdapter({ now }) },
     requireAuthenticated: () => {},
     logAuditEvent,
     logger: { error() {} },
+    now,
   });
   const call = async (route, { user = null, params = {}, body = {}, query = {} } = {}) => {
     const result = { status: 200, body: null };
@@ -298,7 +332,7 @@ test("POST /tournaments/:tournamentId/cases sends a case from the Rules page", a
   assert.equal(noProfile.status, 403);
 });
 
-test("admins close and soft-delete cases of their tournaments", async (t) => {
+test("global admins close cases with a code; admins soft-delete cases of their tournaments", async (t) => {
   const db = await createDatabase(t);
   await exec(db, `
     CREATE TABLE tournament_access_users (tournament_entity_type TEXT, tournament_id TEXT, user_id INTEGER, role TEXT);
@@ -320,10 +354,18 @@ test("admins close and soft-delete cases of their tournaments", async (t) => {
   assert.equal((await api.call(close, { user: tournamentAdmin, params: { caseId: "2" } })).status, 403);
   assert.equal((await api.call(remove, { user: tournamentAdmin, params: { caseId: "3" } })).status, 403);
   assert.equal((await api.call(close, { user: tournamentAdmin, params: { caseId: "x" } })).status, 400);
+  // Close is for global admins, with the reason as a code.
+  assert.equal((await api.call(close, { user: tournamentAdmin, params: { caseId: "1" }, body: { resolution_code: "duplicate" } })).status, 403);
+  assert.equal((await api.call(close, { user: globalAdmin, params: { caseId: "1" } })).status, 400);
+  assert.equal((await api.call(close, { user: globalAdmin, params: { caseId: "1" }, body: { resolution_code: "fixed" } })).status, 400);
 
-  const closed = await api.call(close, { user: tournamentAdmin, params: { caseId: "1" } });
+  const closed = await api.call(close, { user: globalAdmin, params: { caseId: "1" }, body: { resolution_code: "duplicate" } });
   assert.equal(closed.status, 200, JSON.stringify(closed.body));
   assert.equal(closed.body.case.status, "closed");
+  assert.equal(closed.body.case.resolution_code, "duplicate");
+  assert.equal(closed.body.case.resolution_code_label, "Duplicate");
+  assert.equal(closed.body.case.resolved_by, "agent");
+  assert.ok(closed.body.case.closed_at);
   assert.equal(api.audit.at(-1).event_type, "tournament_case.updated");
   assert.deepEqual(api.audit.at(-1).changes.status, { old: "open", new: "closed" });
 
@@ -374,9 +416,11 @@ test("POST /fantasy/:leagueId/cases sends feedback about a Fantasy league; its a
   // The admins of the league's CCL tournament and of another league do not manage it.
   assert.equal((await api.call(close, { user: { id: 3 }, params: caseParams(sent) })).status, 403);
   assert.equal((await api.call(close, { user: { id: 2 }, params: caseParams(other) })).status, 403);
-  const closed = await api.call(close, { user: { id: 2 }, params: caseParams(sent) });
-  assert.equal(closed.status, 200, JSON.stringify(closed.body));
-  assert.equal(closed.body.case.status, "closed");
+  // Its league admin manages it (Take), but only a global admin closes it.
+  assert.equal((await api.call(close, { user: { id: 2 }, params: caseParams(sent), body: { resolution_code: "no_action" } })).status, 403);
+  const taken = await api.call("PATCH /tournament-cases/:caseId", { user: { id: 2 }, params: caseParams(sent), body: { status: "in_progress" } });
+  assert.equal(taken.status, 200, JSON.stringify(taken.body));
+  assert.equal(taken.body.case.status, "in_progress");
   assert.equal(api.audit.at(-1).metadata.fantasy_league_id, "CCL-2027-Q");
 
   // Only a global admin deletes a Fantasy league case.
@@ -487,22 +531,32 @@ test("GET /tournament-cases/:caseId shows the case to its reporter and admins on
   assert.equal(reporter.body.case.context_link, "/player-hub/tournaments?id=CCL-2027");
   assert.equal(reporter.body.case.page_link, "/player-hub/cases?id=1");
   assert.deepEqual(reporter.body.permissions, {
-    can_manage: false, can_close: false, can_delete: false, can_comment: true, comment_visibilities: ["public"],
-    can_withdraw: true, can_reopen: false, reopen_until: null,
+    can_manage: false, can_close: false, close_needs_code: false, can_delete: false, can_comment: true,
+    comment_visibilities: ["public"], can_wait: false, waiting_options: [], resolve_codes: [], close_codes: [],
+    can_mark_solved: false, can_withdraw: true, can_reopen: false, reopen_until: null,
   });
+  assert.equal(reporter.body.case.reopened_count, 0);
+  assert.equal(reporter.body.case.waiting_on, null);
+  assert.equal(reporter.body.case.first_response_at, null);
 
   const admin = await api.call(route, { user: ADMIN, params });
   assert.equal(admin.body.viewer_role, "agent");
   assert.equal(admin.body.case.submitted_by.name, "Reporter");
   assert.equal(admin.body.case.counterparty_player_id, "other");
-  assert.deepEqual(admin.body.permissions.comment_visibilities, ["public", "counterparty"]);
+  assert.deepEqual(admin.body.permissions.comment_visibilities, ["public", "counterparty", "internal"]);
   assert.equal(admin.body.permissions.can_manage, true);
+  assert.equal(admin.body.permissions.can_wait, true);
+  assert.deepEqual(admin.body.permissions.waiting_options, ["reporter", "counterparty", "external"]);
+  assert.deepEqual(admin.body.permissions.resolve_codes.map((option) => option.code), ["fixed", "answered", "no_action", "rejected", "out_of_scope"]);
+  assert.deepEqual(admin.body.permissions.close_codes, []);
   // Close and Delete on the case are for global admins only.
   assert.equal(admin.body.permissions.can_delete, false);
   assert.equal(admin.body.permissions.can_close, false);
   const globalView = await api.call(route, { user: GLOBAL_ADMIN, params });
   assert.equal(globalView.body.permissions.can_delete, true);
   assert.equal(globalView.body.permissions.can_close, true);
+  assert.equal(globalView.body.permissions.close_needs_code, true);
+  assert.deepEqual(globalView.body.permissions.close_codes.map((option) => option.code), ["duplicate", "no_action", "out_of_scope"]);
   assert.equal((await api.call(route, { user: GLOBAL_ADMIN, params })).body.viewer_role, "agent");
 
   // The opponent, before an admin asked them, and anyone else: as if the case did not exist.
@@ -514,7 +568,7 @@ test("GET /tournament-cases/:caseId shows the case to its reporter and admins on
   assert.equal((await api.call(route, { user: ADMIN, params })).status, 404);
 });
 
-test("PATCH /tournament-cases/:caseId: Take, Resolve, Close and Reopen by an admin", async (t) => {
+test("PATCH /tournament-cases/:caseId: Take, Resolve with a code, Close and Reopen by an admin", async (t) => {
   const db = await createCaseDatabase(t);
   const api = createApi(db, { now: () => NOW });
   const route = "PATCH /tournament-cases/:caseId";
@@ -535,24 +589,42 @@ test("PATCH /tournament-cases/:caseId: Take, Resolve, Close and Reopen by an adm
   const stale = await api.call(route, { user: ADMIN, params, body: { status: "resolved", resolution: "x", expected_updated_at: "2026-12-01 10:00:00" } });
   assert.equal(stale.status, 409);
   assert.equal(stale.body.code, "case_changed");
-  assert.equal((await patch({ status: "resolved", resolution: "  " })).status, 400);
+  assert.equal((await patch({ status: "resolved", resolution: "  ", resolution_code: "fixed" })).status, 400);
   assert.equal((await patch({ status: "open" })).status, 409);
+  // Resolve needs one of the resolve codes; a closing code or none is refused.
+  assert.equal((await patch({ status: "resolved", resolution: "Technical win" })).status, 400);
+  assert.equal((await patch({ status: "resolved", resolution: "Technical win", resolution_code: "duplicate" })).status, 400);
+  assert.equal((await patch({ resolution_code: "fixed" })).status, 400);
+  // A tournament admin does not close.
+  assert.equal((await patch({ status: "closed", resolution_code: "no_action" })).status, 403);
 
-  const resolved = await patch({ status: "resolved", resolution: "Technical win to Reporter" });
-  assert.equal(resolved.status, 200);
+  const resolved = await patch({ status: "resolved", resolution: "Technical win to Reporter", resolution_code: "fixed" });
+  assert.equal(resolved.status, 200, JSON.stringify(resolved.body));
   assert.equal(resolved.body.case.status, "resolved");
   assert.equal(resolved.body.case.resolution, "Technical win to Reporter");
+  assert.equal(resolved.body.case.resolution_code, "fixed");
+  assert.equal(resolved.body.case.resolution_code_label, "Resolved — action taken");
+  assert.equal(resolved.body.case.resolved_by, "agent");
   assert.equal(resolved.body.case.resolved_at, "2026-12-08T12:00:00.000Z");
+  assert.equal((await all(db, "SELECT resolved_by_user_id FROM cases WHERE id = 1"))[0].resolved_by_user_id, 2);
 
-  // Another admin resolving does not take the case over.
+  // Another admin closing does not take the case over; a resolved case keeps its code.
+  const globalView = await api.call("GET /tournament-cases/:caseId", { user: GLOBAL_ADMIN, params });
+  assert.equal(globalView.body.permissions.close_needs_code, false);
   const closed = await patch({ status: "closed" }, GLOBAL_ADMIN);
+  assert.equal(closed.status, 200, JSON.stringify(closed.body));
   assert.equal(closed.body.case.status, "closed");
+  assert.equal(closed.body.case.resolution_code, "fixed");
   assert.equal(closed.body.case.resolved_at, "2026-12-08T12:00:00.000Z");
+  assert.equal(closed.body.case.closed_at, "2026-12-08T12:00:00.000Z");
   assert.equal(closed.body.case.responsible, "Admin Anna");
 
   const reopened = await patch({ status: "in_progress" });
   assert.equal(reopened.body.case.status, "in_progress");
   assert.equal(reopened.body.case.resolved_at, null);
+  assert.equal(reopened.body.case.closed_at, null);
+  assert.equal(reopened.body.case.resolution_code, null);
+  assert.equal(reopened.body.case.reopened_count, 1);
   assert.equal(reopened.body.case.resolution, "Technical win to Reporter");
 });
 
@@ -575,6 +647,9 @@ test("the reporter withdraws an active case and reopens a resolved one within 7 
   const withdrawn = await action("withdraw", { reason: "We played" });
   assert.equal(withdrawn.status, 200, JSON.stringify(withdrawn.body));
   assert.equal(withdrawn.body.case.status, "closed");
+  assert.equal(withdrawn.body.case.resolution_code, "withdrawn");
+  assert.equal(withdrawn.body.case.resolved_by, "reporter");
+  assert.equal(withdrawn.body.case.closed_at, "2026-12-08T12:00:00.000Z");
   assert.equal(withdrawn.body.permissions.can_withdraw, false);
   assert.equal(withdrawn.body.permissions.can_comment, false);
   assert.equal(api.audit.at(-1).event_type, "tournament_case.withdrawn");
@@ -583,8 +658,11 @@ test("the reporter withdraws an active case and reopens a resolved one within 7 
 
   // An admin reopens and resolves it; the reporter may reopen it until resolved_at + 7 days.
   await api.call("PATCH /tournament-cases/:caseId", { user: ADMIN, params, body: { status: "in_progress" } });
-  await api.call("PATCH /tournament-cases/:caseId", { user: ADMIN, params, body: { status: "resolved", resolution: "Replay" } });
+  await api.call("PATCH /tournament-cases/:caseId", {
+    user: ADMIN, params, body: { status: "resolved", resolution: "Replay", resolution_code: "fixed" },
+  });
   const view = await api.call("GET /tournament-cases/:caseId", { user: REPORTER, params });
+  assert.equal(view.body.case.reopened_count, 1);
   assert.equal(view.body.permissions.can_reopen, true);
   assert.equal(view.body.permissions.reopen_until, "2026-12-15T12:00:00.000Z");
 
@@ -599,6 +677,8 @@ test("the reporter withdraws an active case and reopens a resolved one within 7 
   assert.equal(reopened.status, 200, JSON.stringify(reopened.body));
   assert.equal(reopened.body.case.status, "in_progress");
   assert.equal(reopened.body.case.resolved_at, null);
+  assert.equal(reopened.body.case.resolution_code, null);
+  assert.equal(reopened.body.case.reopened_count, 2);
   assert.equal(reopened.body.case.responsible, "Admin Anna");
   assert.equal(api.audit.at(-1).event_type, "tournament_case.reopened");
   assert.deepEqual((await publicComments()).at(-1), ["reporter", "The replay never happened"]);
@@ -621,14 +701,24 @@ test("case comments: the reporter and admins write public ones, the other side o
   assert.equal(api.audit.at(-1).event_type, "comment.created");
   assert.equal(api.audit.at(-1).metadata.case_id, 1);
 
-  // Internal notes come in phase 2; the reporter cannot write in the thread with the other side.
-  assert.equal((await post(ADMIN, "Note", "internal")).status, 403);
+  // Admins write internal notes, which only admins read; the reporter cannot write there or in the
+  // thread with the other side. A note does not take the case.
+  assert.equal((await post(ADMIN, "Note", "internal")).status, 201);
+  assert.equal((await caseView(ADMIN)).body.case.status, "open");
+  assert.equal((await post(REPORTER, "Psst", "internal")).status, 403);
   assert.equal((await post(REPORTER, "Psst", "counterparty")).status, 403);
   assert.equal((await post(OPPONENT, "Hi", "counterparty")).status, 404);
   assert.equal((await post(STRANGER, "Hi")).status, 404);
   assert.equal((await post(REPORTER, " ")).status, 400);
 
+  // The first public answer of an admin takes the case.
   assert.equal((await post(ADMIN, "We are checking the games")).body.comment.author.role, "agent");
+  const taken = (await caseView(ADMIN)).body.case;
+  assert.equal(taken.status, "in_progress");
+  assert.equal(taken.responsible, "Admin Anna");
+  assert.ok(taken.first_response_at);
+  assert.equal(api.audit.at(-2).event_type, "tournament_case.updated");
+  assert.deepEqual(api.audit.at(-2).changes.status, { old: "open", new: "in_progress" });
   const asked = await post(ADMIN, "Did you play this match?", "counterparty");
   assert.equal(asked.status, 201);
 
@@ -648,11 +738,13 @@ test("case comments: the reporter and admins write public ones, the other side o
   assert.deepEqual(opponentComments, ["Did you play this match?", "Yes, we played on BGA"]);
   const reporterComments = (await list(REPORTER)).body.comments.map((comment) => comment.body);
   assert.deepEqual(reporterComments, ["Here is the screenshot link", "We are checking the games"]);
-  assert.equal((await list(ADMIN)).body.comments.length, 4);
+  assert.equal((await list(ADMIN)).body.comments.length, 5);
   assert.equal((await list(STRANGER)).status, 404);
 
   // A closed case takes no more comments from the reporter or the other side.
-  await api.call("PATCH /tournament-cases/:caseId", { user: ADMIN, params: { caseId: "1" }, body: { status: "closed" } });
+  await api.call("PATCH /tournament-cases/:caseId", {
+    user: GLOBAL_ADMIN, params: { caseId: "1" }, body: { status: "closed", resolution_code: "no_action" },
+  });
   assert.equal((await post(REPORTER, "One more thing")).status, 403);
   assert.equal((await post(OPPONENT, "And me", "counterparty")).status, 403);
   assert.equal((await post(ADMIN, "Closing note")).status, 201);
@@ -667,10 +759,13 @@ test("the other side of a reported player opens the case once it has a resolutio
   const api = createApi(db, { now: () => NOW });
   const view = (user) => api.call("GET /tournament-cases/:caseId", { user, params: { caseId: "2" } });
   assert.equal((await view(STRANGER)).status, 404);
-  await api.call("PATCH /tournament-cases/:caseId", { user: ADMIN, params: { caseId: "2" }, body: { status: "resolved", resolution: "Warning issued" } });
+  await api.call("PATCH /tournament-cases/:caseId", {
+    user: ADMIN, params: { caseId: "2" }, body: { status: "resolved", resolution: "Warning issued", resolution_code: "fixed" },
+  });
   const opened = await view(STRANGER);
   assert.equal(opened.status, 200);
   assert.equal(opened.body.case.resolution, "Warning issued");
+  assert.equal(opened.body.case.resolution_code, "fixed");
   assert.equal(opened.body.case.details, null);
   assert.equal(opened.body.permissions.can_comment, false);
   // The duel opponent of case 1 is not the other side of case 2.
@@ -708,4 +803,269 @@ test("GET /tournament-cases lists the cases the user may open, newest first", as
   assert.equal(item.category_label, "Match was not played");
   assert.equal(item.tournament.name, "CCL 2027");
   assert.equal(item.link, "/player-hub/cases?id=1");
+});
+
+test("phase 2 rebuild: codes of withdrawn cases, first answers, closing times, details parts as comments", async (t) => {
+  const db = await openDatabase(t);
+  await ensureCommentsSchema(db);
+  await exec(db, `
+    INSERT INTO users (id) VALUES (2);
+    CREATE TABLE audit_trail (event_type TEXT, record_id TEXT);
+    CREATE TABLE cases (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      case_type TEXT NOT NULL DEFAULT 'problem',
+      category TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      priority TEXT NOT NULL DEFAULT 'normal',
+      details TEXT NOT NULL DEFAULT '',
+      submitted_by_user_id INTEGER,
+      submitted_by_player_id TEXT NOT NULL,
+      responsible_user_id INTEGER,
+      reported_player_id TEXT,
+      match_id TEXT,
+      duel_id TEXT,
+      tournament_id TEXT,
+      challenge_period_id TEXT,
+      related_entity_type TEXT,
+      related_entity_id TEXT,
+      resolution TEXT,
+      resolved_at TEXT,
+      deleted_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CHECK (case_type IN ('problem', 'complaint', 'request', 'feedback', 'other')),
+      CHECK (status IN ('open', 'in_progress', 'resolved', 'closed'))
+    );
+    INSERT INTO cases (id, status, details, submitted_by_user_id, submitted_by_player_id, resolved_at, created_at) VALUES
+      (1, 'closed', 'Withdrawn by comment', 1, 'reporter', '2026-11-02 10:00:00', '2026-11-01 10:00:00'),
+      (2, 'closed', 'Withdrawn by audit', 1, 'reporter', '2026-11-03 10:00:00', '2026-11-01 10:00:00'),
+      (3, 'closed', 'Closed by an admin', 1, 'reporter', '2026-11-04 10:00:00', '2026-11-01 10:00:00'),
+      (4, 'in_progress', 'First\n--\nSecond\n--\nThird', 1, 'reporter', NULL, '2026-11-05 10:00:00');
+    INSERT INTO comments (entity_type, entity_id, visibility, body, author_role, author_user_id, created_at) VALUES
+      ('tournament_case', '1', 'public', 'Withdrawn by reporter.', 'system', NULL, '2026-11-02 10:00:00'),
+      ('tournament_case', '4', 'internal', 'Note', 'agent', 2, '2026-11-05 11:00:00'),
+      ('tournament_case', '4', 'public', 'First answer', 'agent', 2, '2026-11-05 12:00:00'),
+      ('tournament_case', '4', 'public', 'Second answer', 'agent', 2, '2026-11-05 13:00:00');
+    INSERT INTO audit_trail VALUES ('tournament_case.withdrawn', '2');
+  `);
+  await ensureTournamentCasesSchema(db);
+  await ensureTournamentCasesSchema(db); // a second start changes nothing
+
+  const rows = await all(db, "SELECT id, status, details, resolution_code, first_response_at, closed_at, reopened_count FROM cases ORDER BY id");
+  assert.deepEqual(rows, [
+    { id: 1, status: "closed", details: "Withdrawn by comment", resolution_code: "withdrawn", first_response_at: null, closed_at: "2026-11-02 10:00:00", reopened_count: 0 },
+    { id: 2, status: "closed", details: "Withdrawn by audit", resolution_code: "withdrawn", first_response_at: null, closed_at: "2026-11-03 10:00:00", reopened_count: 0 },
+    { id: 3, status: "closed", details: "Closed by an admin", resolution_code: null, first_response_at: null, closed_at: "2026-11-04 10:00:00", reopened_count: 0 },
+    { id: 4, status: "in_progress", details: "First", resolution_code: null, first_response_at: "2026-11-05 12:00:00", closed_at: null, reopened_count: 0 },
+  ]);
+  const parts = await all(db, "SELECT body, author_role, author_player_id, created_at FROM comments WHERE entity_id = '4' AND author_role = 'reporter' ORDER BY id");
+  assert.deepEqual(parts, [
+    { body: "Second", author_role: "reporter", author_player_id: "reporter", created_at: "2026-11-05 10:00:00" },
+    { body: "Third", author_role: "reporter", author_player_id: "reporter", created_at: "2026-11-05 10:00:00" },
+  ]);
+});
+
+test("caseChangesAfterComment: who takes the case, who answers a waiting one, Reply & wait", () => {
+  const nowText = "2026-12-08 12:00:00";
+  const comment = (author_role, visibility = "public") => ({ author_role, visibility, created_at: "2026-12-08 11:00:00" });
+  const open = { status: "open", responsible_user_id: null, first_response_at: null };
+  assert.deepEqual(caseChangesAfterComment(open, comment("reporter"), { nowText }), {});
+  assert.deepEqual(caseChangesAfterComment(open, comment("agent", "internal"), { userId: 2, nowText }), {});
+  assert.deepEqual(caseChangesAfterComment(open, comment("agent"), { userId: 2, nowText }), {
+    first_response_at: "2026-12-08 11:00:00", status: "in_progress", waiting_on: null, waiting_since: null, responsible_user_id: 2,
+  });
+  const waiting = { status: "waiting", waiting_on: "counterparty", responsible_user_id: 2, first_response_at: "x" };
+  assert.deepEqual(caseChangesAfterComment(waiting, comment("reporter"), { nowText }), {});
+  assert.deepEqual(caseChangesAfterComment(waiting, comment("counterparty", "counterparty"), { nowText }), {
+    status: "in_progress", waiting_on: null, waiting_since: null,
+  });
+  const taken = { status: "in_progress", responsible_user_id: 2, first_response_at: "x" };
+  assert.deepEqual(caseChangesAfterComment(taken, comment("agent", "counterparty"), { then: "wait", userId: 2, nowText }), {
+    waiting_on: "counterparty", waiting_since: nowText, status: "waiting",
+  });
+});
+
+test("Reply & wait: the case waits for the reporter or the other side until they answer", async (t) => {
+  const db = await createCaseDatabase(t);
+  const api = createApi(db, { now: () => NOW });
+  const entity = { entity_type: "tournament_case", entity_id: "1" };
+  const post = (user, body, extra = {}) => api.call("POST /comments", { user, body: { ...entity, body, ...extra } });
+  const view = (user = ADMIN) => api.call("GET /tournament-cases/:caseId", { user, params: { caseId: "1" } });
+
+  assert.equal((await post(REPORTER, "Hello", { then: "wait" })).status, 403);
+  assert.equal((await post(ADMIN, "Hello", { then: "resolve" })).status, 400);
+  assert.equal((await post(ADMIN, "Note", { visibility: "internal", then: "wait" })).status, 400);
+
+  const asked = await post(ADMIN, "Send the BGA table link", { then: "wait" });
+  assert.equal(asked.status, 201, JSON.stringify(asked.body));
+  let item = (await view()).body.case;
+  assert.equal(item.status, "waiting");
+  assert.equal(item.waiting_on, "reporter");
+  assert.equal(item.waiting_since, "2026-12-08T12:00:00.000Z");
+  assert.equal(item.responsible, "Admin Anna");
+  assert.equal(api.audit.at(-1).metadata.then, "wait");
+  assert.deepEqual(api.audit.at(-2).changes.status, { old: "open", new: "waiting" });
+  const reporterView = await view(REPORTER);
+  assert.equal(reporterView.body.case.waiting_on, "reporter");
+  assert.equal(reporterView.body.permissions.can_withdraw, true);
+
+  // The reporter's answer brings the case back to the admins.
+  assert.equal((await post(REPORTER, "https://boardgamearena.com/table?table=1")).status, 201);
+  item = (await view()).body.case;
+  assert.equal(item.status, "in_progress");
+  assert.equal(item.waiting_on, null);
+
+  // Ask the other side and wait for them: the reporter's comment does not end that wait.
+  assert.equal((await post(ADMIN, "Did you play?", { visibility: "counterparty", then: "wait" })).status, 201);
+  assert.equal((await view()).body.case.waiting_on, "counterparty");
+  assert.equal((await post(REPORTER, "Any news?")).status, 201);
+  assert.equal((await view()).body.case.status, "waiting");
+  assert.equal((await post(OPPONENT, "Yes we did", { visibility: "counterparty" })).status, 201);
+  assert.equal((await view()).body.case.status, "in_progress");
+});
+
+test("On hold: waiting for nobody in the case needs an internal note", async (t) => {
+  const db = await createCaseDatabase(t);
+  const api = createApi(db, { now: () => NOW });
+  const params = { caseId: "1" };
+  const patch = async (body) => api.call("PATCH /tournament-cases/:caseId", { user: ADMIN, params, body: { expected_updated_at: await versionOf(db), ...body } });
+
+  assert.equal((await patch({ status: "waiting" })).status, 400);
+  assert.equal((await patch({ status: "waiting", waiting_on: "nobody" })).status, 400);
+  assert.equal((await patch({ status: "waiting", waiting_on: "external" })).status, 400);
+  const held = await patch({ status: "waiting", waiting_on: "external", note: "Waiting for BGA support" });
+  assert.equal(held.status, 200, JSON.stringify(held.body));
+  assert.equal(held.body.case.status, "waiting");
+  assert.equal(held.body.case.waiting_on, "external");
+  const notes = await all(db, "SELECT visibility, author_role, body FROM comments WHERE entity_id = '1'");
+  assert.deepEqual(notes, [{ visibility: "internal", author_role: "agent", body: "Waiting for BGA support" }]);
+  // The reporter does not read the note.
+  const reporterComments = await api.call("GET /comments", { user: REPORTER, query: { entity_type: "tournament_case", entity_id: "1" } });
+  assert.deepEqual(reporterComments.body.comments, []);
+
+  const back = await patch({ status: "in_progress" });
+  assert.equal(back.body.case.status, "in_progress");
+  assert.equal(back.body.case.waiting_on, null);
+  assert.equal(back.body.case.waiting_since, null);
+});
+
+test("Mark as solved: the reporter accepts the admin's latest answer as the resolution", async (t) => {
+  const db = await createCaseDatabase(t);
+  await exec(db, `
+    INSERT INTO cases (id, case_type, category, status, details, submitted_by_user_id, submitted_by_player_id, tournament_id)
+      VALUES (2, 'complaint', 'conduct', 'in_progress', 'Rude in chat', 1, 'reporter', 'CCL-2027');
+    INSERT INTO comments (entity_type, entity_id, visibility, body, author_role, author_user_id)
+      VALUES ('tournament_case', '2', 'public', 'We are looking', 'agent', 2);
+  `);
+  const api = createApi(db, { now: () => NOW });
+  const params = { caseId: "1" };
+  const solve = async (user = REPORTER, caseId = "1") => api.call("POST /tournament-cases/:caseId/solve", {
+    user, params: { caseId }, body: { expected_updated_at: await versionOf(db, Number(caseId)) },
+  });
+  const post = (user, body) => api.call("POST /comments", { user, body: { entity_type: "tournament_case", entity_id: "1", body } });
+
+  // Not before an admin answered, not for an open case, not for a complaint, only by the reporter.
+  assert.equal((await solve()).status, 403);
+  await api.call("PATCH /tournament-cases/:caseId", { user: ADMIN, params, body: { status: "in_progress" } });
+  assert.equal((await solve()).status, 403);
+  assert.equal((await solve(REPORTER, "2")).status, 403);
+  assert.equal((await api.call("GET /tournament-cases/:caseId", { user: REPORTER, params: { caseId: "2" } })).body.permissions.can_mark_solved, false);
+
+  await post(ADMIN, "Old advice");
+  await post(ADMIN, "Clear the browser cache and reload the table");
+  assert.equal((await solve(ADMIN)).status, 403);
+  const stale = await api.call("POST /tournament-cases/:caseId/solve", { user: REPORTER, params, body: { expected_updated_at: "2026-01-01 00:00:00" } });
+  assert.equal(stale.status, 409);
+  const before = await api.call("GET /tournament-cases/:caseId", { user: REPORTER, params });
+  assert.equal(before.body.permissions.can_mark_solved, true);
+
+  const solved = await solve();
+  assert.equal(solved.status, 200, JSON.stringify(solved.body));
+  assert.equal(solved.body.case.status, "resolved");
+  assert.equal(solved.body.case.resolution, "Clear the browser cache and reload the table");
+  assert.equal(solved.body.case.resolution_code, "answered");
+  assert.equal(solved.body.case.resolved_by, "reporter");
+  assert.equal(solved.body.case.resolved_at, "2026-12-08T12:00:00.000Z");
+  assert.equal(solved.body.permissions.can_mark_solved, false);
+  assert.equal(solved.body.permissions.can_reopen, true);
+  assert.equal(api.audit.at(-1).event_type, "tournament_case.solved");
+  const [last] = (await all(db, "SELECT author_role, body FROM comments WHERE entity_id = '1' ORDER BY id DESC LIMIT 1"));
+  assert.deepEqual(last, { author_role: "system", body: "Marked as solved by the reporter." });
+  // The admins see who solved it.
+  const adminView = await api.call("GET /tournament-cases/:caseId", { user: ADMIN, params });
+  assert.equal(adminView.body.case.resolved_by, "reporter");
+  const listed = (await api.call("GET /tournament-cases", { user: ADMIN })).body.cases.find((entry) => entry.id === 1);
+  assert.equal(listed.resolved_by, "reporter");
+  assert.equal(listed.resolution_code, "answered");
+  assert.equal((await solve()).status, 403);
+});
+
+test("the author edits and deletes their comment for 7 days", async (t) => {
+  const db = await createCaseDatabase(t);
+  let now = NOW;
+  const api = createApi(db, { now: () => now });
+  const entity = { entity_type: "tournament_case", entity_id: "1" };
+  const list = async (user) => (await api.call("GET /comments", { user, query: entity })).body.comments;
+  await run(db, "UPDATE cases SET status = 'in_progress' WHERE id = 1");
+  await run(db, `
+    INSERT INTO comments (id, entity_type, entity_id, visibility, body, author_role, author_user_id, author_player_id, created_at)
+    VALUES (10, 'tournament_case', '1', 'public', 'Typo here', 'reporter', 1, 'reporter', '2026-12-08 10:00:00'),
+           (11, 'tournament_case', '1', 'public', 'Admin text', 'agent', 2, NULL, '2026-12-08 10:00:00'),
+           (12, 'tournament_case', '1', 'public', 'System', 'system', NULL, NULL, '2026-12-08 10:00:00')
+  `);
+  const edit = (user, id, body) => api.call("PATCH /comments/:commentId", { user, params: { commentId: String(id) }, body: { body } });
+  const remove = (user, id) => api.call("DELETE /comments/:commentId", { user, params: { commentId: String(id) } });
+
+  const mine = (await list(REPORTER)).find((comment) => comment.id === 10);
+  assert.equal(mine.can_edit, true);
+  assert.equal(mine.editable_until, "2026-12-15T10:00:00.000Z");
+  assert.equal((await list(REPORTER)).find((comment) => comment.id === 11).can_edit, false);
+
+  assert.equal((await edit(REPORTER, 11, "Hacked")).status, 403);
+  assert.equal((await edit(ADMIN, 12, "Hacked")).status, 403);
+  assert.equal((await edit(STRANGER, 10, "Hacked")).status, 404);
+  assert.equal((await edit(REPORTER, 10, " ")).status, 400);
+  const edited = await edit(REPORTER, 10, "Fixed text");
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.equal(edited.body.comment.body, "Fixed text");
+  assert.equal(edited.body.comment.edited_at, "2026-12-08 12:00:00");
+  assert.equal(api.audit.at(-1).event_type, "comment.edited");
+  assert.deepEqual(api.audit.at(-1).changes.body, { old: "Typo here", new: "Fixed text" });
+
+  now = new Date("2026-12-15T10:00:01.000Z");
+  const late = await edit(REPORTER, 10, "Too late");
+  assert.equal(late.status, 403);
+  assert.equal(late.body.code, "edit_period_ended");
+  assert.equal((await remove(REPORTER, 10)).status, 403);
+
+  now = NOW;
+  assert.equal((await remove(ADMIN, 10)).status, 403);
+  const deleted = await remove(REPORTER, 10);
+  assert.equal(deleted.status, 200);
+  assert.equal(api.audit.at(-1).event_type, "comment.deleted");
+  assert.deepEqual((await list(REPORTER)).map((comment) => comment.id), [11, 12]);
+  assert.equal((await remove(REPORTER, 10)).status, 404);
+});
+
+test("the match badge: a player gets the active cases they sent, an admin the cases of the match they manage", async (t) => {
+  const db = await createCaseDatabase(t);
+  await exec(db, `
+    INSERT INTO matches (id) VALUES ('M-1');
+    UPDATE duels SET match_id = 'M-1' WHERE id = 'duel-1';
+    INSERT INTO cases (id, case_type, category, status, waiting_on, details, submitted_by_player_id, duel_id, tournament_id)
+      VALUES (2, 'problem', 'result_dispute', 'waiting', 'reporter', 'Wrong score', 'other', 'duel-1', 'CCL-2027'),
+             (3, 'problem', 'scheduling', 'resolved', NULL, 'Old', 'reporter', 'duel-1', 'CCL-2027');
+  `);
+  const ids = (items) => items.map((item) => item.id);
+  assert.deepEqual(ids(await loadActiveMatchCases(db, { duelIds: ["duel-1"], playerId: "reporter" })), [1]);
+  assert.deepEqual(ids(await loadActiveMatchCases(db, { duelIds: ["duel-1"] })), [1, 2]);
+  assert.deepEqual(ids(await loadActiveMatchCases(db, { matchId: "M-1" })), [1, 2]);
+  assert.equal((await loadActiveMatchCases(db, { duelIds: ["duel-1"] }))[0].link, "/player-hub/cases?id=1");
+  assert.deepEqual(await loadActiveMatchCases(db, {}), []);
+
+  const api = createApi(db, { now: () => NOW });
+  const route = "GET /tournament-cases/match-cases";
+  assert.deepEqual(ids((await api.call(route, { user: ADMIN, query: { match_id: "M-1" } })).body.cases), [1, 2]);
+  assert.deepEqual((await api.call(route, { user: REPORTER, query: { match_id: "M-1" } })).body.cases, []);
+  assert.equal((await api.call(route, { user: ADMIN, query: {} })).status, 400);
 });

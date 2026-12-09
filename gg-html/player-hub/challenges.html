@@ -1529,6 +1529,27 @@
     position: relative;
   }
 
+  /* An active case about the match: Case #N · In review, a link to the case page. */
+  .challenge-duel-case {
+    display: inline-flex;
+    align-items: center;
+    min-height: 20px;
+    padding: 0 8px;
+    border: 1px solid #f5d48f;
+    border-radius: 999px;
+    background: #fff6e0;
+    color: #93590b;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+
+  .challenge-duel-case:hover {
+    background: #ffedc2;
+  }
+
   .challenge-duel-edit-btn {
     display: inline-flex;
     align-items: center;
@@ -6208,6 +6229,16 @@
     actions.className = "challenge-duel-actions";
     const statusNode = createChallengeDuelStatusNode(duel?.status, request, !!duel?.deleted_at);
     if (statusNode) actions.appendChild(statusNode);
+    // The active cases about the match (request.cases: a player gets the ones they sent, an admin every one).
+    (Array.isArray(request?.cases) ? request.cases : []).forEach((item) => {
+      if (!item?.id) return;
+      const link = document.createElement("a");
+      link.className = "challenge-duel-case";
+      link.href = item.link || `/player-hub/cases?id=${encodeURIComponent(String(item.id))}`;
+      link.textContent = `Case #${item.id} · In review`;
+      link.title = [item.type_label, item.category_label].filter(Boolean).join(" · ") || "Case";
+      actions.appendChild(link);
+    });
     if (options.adminView) {
       actions.appendChild(createActionButton("Edit", "challenge-btn-secondary", () => {
         openAdminChallengeMatchDialog(period, request);

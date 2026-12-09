@@ -948,6 +948,25 @@
     color: #b42318;
   }
 
+  /* An active case about the match: Case #N · In review, a link to the case page. */
+  a.cp-status-badge.cp-status-badge-case {
+    background: #fff6e0;
+    border-color: #f5d48f;
+    color: #93590b;
+    text-decoration: none;
+  }
+
+  a.cp-status-badge.cp-status-badge-case:hover {
+    background: #ffedc2;
+  }
+
+  .cp-match-case-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 12px;
+  }
+
   /* Forfeit Win of a CCL match, in place of the match time. */
   .cp-match-time-text.cp-ccl-forfeit {
     color: #b54708;
@@ -5563,6 +5582,43 @@
     }
   }
 
+  // "Case #N · In review" links of the active cases about a match (match.cases from the server: a player
+  // gets the cases they sent, an admin every case of the match); null when there are none.
+  function createMatchCaseBadges(cases, className = "") {
+    const list = Array.isArray(cases) ? cases.filter((item) => item && item.id) : [];
+    if (!list.length) return null;
+    const wrap = document.createElement("span");
+    if (className) wrap.className = className;
+    list.forEach((item) => {
+      const link = document.createElement("a");
+      link.className = "cp-status-badge cp-status-badge-case";
+      link.href = item.link || `/player-hub/cases?id=${encodeURIComponent(String(item.id))}`;
+      link.textContent = `Case #${item.id} · In review`;
+      link.title = [item.type_label, item.category_label].filter(Boolean).join(" · ") || "Case";
+      wrap.appendChild(link);
+    });
+    return wrap;
+  }
+
+  // The admin match editor: the active cases of the match the user manages, above the form.
+  async function showMatchEditorCaseBadges(matchId) {
+    const id = String(matchId || "").trim();
+    if (!id) return;
+    try {
+      const response = await fetch(`${AUTH_BASE}/tournament-cases/match-cases?match_id=${encodeURIComponent(id)}`, {
+        method: "GET",
+        credentials: "include",
+      });
+      const result = await response.json().catch(() => ({}));
+      const badges = response.ok && result?.ok ? createMatchCaseBadges(result.cases, "cp-match-case-badges") : null;
+      if (!badges || contentEl.className !== "cp-edit-form") return;
+      badges.style.display = "flex";
+      contentEl.prepend(badges);
+    } catch (_error) {
+      // the badge is a hint; the editor works without it
+    }
+  }
+
   function renderMatchEditForm(match, teamsById, editContext, formMode) {
     const isCreateMode = formMode === "create";
     const isGlobalAdmin = !!editContext?.isGlobalAdmin;
@@ -9585,6 +9641,8 @@
     const isPlanned = String(match.status || "Planned").trim().toLowerCase() === "planned";
     const isForfeit = isCclForfeit(match);
     const hasResults = isCclResultEditableStatus(match.status) && !isForfeit;
+    const caseBadges = createMatchCaseBadges(match.cases, "cp-match-case-badges");
+    if (caseBadges) contentEl.appendChild(caseBadges);
     const form = document.createElement("form");
     form.className = "cp-edit-form";
     form.noValidate = true;
@@ -11008,6 +11066,8 @@
       onClick: () => openCclReportProblemModal(match, scenario),
     };
     const isPlanned = String(match.status || "Planned").toLowerCase() === "planned";
+    const caseBadges = createMatchCaseBadges(match.cases);
+    if (caseBadges) actions.appendChild(caseBadges);
     if (isError) {
       const badge = document.createElement("span");
       badge.className = "cp-status-badge cp-status-badge-error";
@@ -11759,6 +11819,7 @@
           },
           "edit"
         );
+        showMatchEditorCaseBadges(matchToEdit?.id);
         return;
       }
 

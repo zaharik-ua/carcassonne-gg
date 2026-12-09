@@ -125,10 +125,15 @@ test("Report a problem saves a case of the match scenario", async (t) => {
   );
   assert.equal(api.audit.at(-1).event_type, "tournament_case.created");
 
-  // A second report on the same match adds to the open case.
+  // A second report on the same match adds a comment of the reporter to the open case.
   const again = await report(api, "no-time", { category: "scheduling", details: "Still nothing" });
   assert.equal(again.body.appended, true);
   assert.equal(again.body.case.id, sent.body.case.id);
+  assert.equal(again.body.case.details, "Taras does not answer");
+  assert.deepEqual(
+    { ...(await get(db, "SELECT visibility, author_role, body FROM comments WHERE entity_id = ?", [String(sent.body.case.id)])) },
+    { visibility: "public", author_role: "reporter", body: "Still nothing" }
+  );
   assert.equal(api.audit.at(-1).event_type, "tournament_case.updated");
 
   const partial = await report(api, "error-partial", { category: "incomplete", details: "Disconnected in game 2" });

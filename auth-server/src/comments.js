@@ -7,7 +7,12 @@
 //   load(db, entityId) → entity or null (a deleted entity is null);
 //   access(db, user, entity) → { read: [visibility…], write: [visibility…] }; read = [] hides the entity (404);
 //   authorRole(db, user, entity, visibility) → one of COMMENT_AUTHOR_ROLES;
-//   afterCreate(db, { user, entity, comment }) → side effects (optional);
+//   validateThen(db, user, entity, then, { visibility }) → { status, error } or null: may the comment
+//     carry `then`, an action of the entity that the comment also makes (optional; without it any
+//     `then` is 400);
+//   afterCreate(db, { user, entity, comment, then }) → side effects in the comment's transaction,
+//     returns the audit entries of what it changed (optional);
+//   afterChange(db, { user, entity, comment, action }) → side effects of an edit or delete (optional);
 //   auditMetadata(entity) → extra audit metadata (optional);
 //   canonicalId(entity) → the id comments are stored under (optional, default String(entityId)).
 // }
@@ -16,6 +21,9 @@ export const COMMENT_VISIBILITIES = ["public", "counterparty", "internal"];
 export const COMMENT_AUTHOR_ROLES = ["reporter", "agent", "counterparty", "user", "system"];
 export const COMMENT_BODY_MAX_LENGTH = 5000;
 export const COMMENTS_PER_HOUR_LIMIT = 30;
+// The author edits or deletes their comment for this long after writing it.
+export const COMMENT_EDIT_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const text = (value) => String(value ?? "").trim();
 const sqlList = (values) => values.map((value) => `'${value}'`).join(", ");
@@ -88,6 +96,21 @@ export function normalizeCommentBody(value) {
   return { value: body };
 }
 
+// A CURRENT_TIMESTAMP text (UTC) as milliseconds, or NaN.
+const timeMs = (value) => {
+  const raw = text(value);
+  if (!raw) return NaN;
+  const iso = raw.includes("T") ? raw : `${raw.replace(" ", "T")}Z`;
+  return Date.parse(iso);
+};
+
+// Until when the author may edit or delete the comment (ISO), or null for a comment they cannot.
+export function commentEditableUntil(row) {
+  if (!row || row.author_role === "system" || row.deleted_at) return null;
+  const created = timeMs(row.created_at);
+  return Number.isFinite(created) ? new Date(created + COMMENT_EDIT_DAYS * DAY_MS).toISOString() : null;
+}
+
 const actorUserId = (user) => (Number.isInteger(Number(user?.id)) && Number(user?.id) > 0 ? Number(user.id) : null);
 const actorPlayerId = (user) => text(user?.player_id ?? user?.bga_id) || null;
 
@@ -111,8 +134,10 @@ export async function insertComment(db, {
   return dbGet(db, "SELECT * FROM comments WHERE id = ?", [result.lastID]);
 }
 
-// Comments of one entity in the given visibilities, oldest first, with the author's name.
-export async function listComments(db, { entityType, entityId, visibilities }) {
+// Comments of one entity in the given visibilities, oldest first, with the author's name. With
+// `viewer` ({ userId, write, now }), each comment says whether the viewer may edit it (can_edit,
+// editable_until): their own, in a visibility they still write, within COMMENT_EDIT_DAYS.
+export async function listComments(db, { entityType, entityId, visibilities, viewer = null }) {
   if (!visibilities.length) return [];
   const rows = await dbAll(
     db,
@@ -128,7 +153,19 @@ export async function listComments(db, { entityType, entityId, visibilities }) {
     `,
     [entityType, String(entityId), ...visibilities]
   );
-  return rows.map(formatComment);
+  return rows.map((row) => {
+    const comment = formatComment(row);
+    if (!viewer) return comment;
+    const until = canEditComment(row, viewer) ? commentEditableUntil(row) : null;
+    return { ...comment, can_edit: !!until, editable_until: until };
+  });
+}
+
+// May the viewer ({ userId, write, now }) edit or delete the comment row.
+export function canEditComment(row, { userId, write = [], now = new Date() } = {}) {
+  if (!userId || Number(row?.author_user_id) !== Number(userId) || !write.includes(row.visibility)) return false;
+  const until = commentEditableUntil(row);
+  return !!until && Date.parse(until) >= new Date(now).getTime();
 }
 
 export function formatComment(row) {
@@ -152,7 +189,9 @@ export function formatComment(row) {
 }
 
 // GET /comments?entity_type=&entity_id= — the comments the user may read, oldest first.
-// POST /comments — { entity_type, entity_id, body, visibility = "public", parent_comment_id? }.
+// POST /comments — { entity_type, entity_id, body, visibility = "public", parent_comment_id?, then? }.
+// PATCH /comments/:commentId — { body }: the author edits their comment within COMMENT_EDIT_DAYS.
+// DELETE /comments/:commentId — the author deletes their comment within COMMENT_EDIT_DAYS.
 export function registerCommentRoutes(app, {
   db,
   adapters,
@@ -162,25 +201,26 @@ export function registerCommentRoutes(app, {
   logAuditEvent = null,
   logger = console,
   perHourLimit = COMMENTS_PER_HOUR_LIMIT,
+  now = () => new Date(),
 }) {
   if (!app || !db || !adapters || typeof requireAuthenticated !== "function") {
     throw new Error("app, db, adapters and requireAuthenticated are required");
   }
 
-  // { adapter, entity, access } of the request, or null after sending the error response.
-  // A user who reads nothing gets 404: the entity's existence is not revealed.
+  // { adapter, entity, access } of the request, or null after sending the error response (when `res`
+  // is given). A user who reads nothing gets 404: the entity's existence is not revealed.
   async function loadTarget(req, res, source) {
     const entityType = text(source?.entity_type);
     const entityId = text(source?.entity_id);
     const adapter = Object.prototype.hasOwnProperty.call(adapters, entityType) ? adapters[entityType] : null;
     if (!adapter || !entityId) {
-      res.status(400).json({ ok: false, message: "Unknown entity" });
+      res?.status(400).json({ ok: false, message: "Unknown entity" });
       return null;
     }
     const entity = await adapter.load(db, entityId);
     const access = entity ? await adapter.access(db, req.user || null, entity) : null;
     if (!entity || !access?.read?.length) {
-      res.status(404).json({ ok: false, message: "Not found" });
+      res?.status(404).json({ ok: false, message: "Not found" });
       return null;
     }
     const storedId = typeof adapter.canonicalId === "function" ? String(adapter.canonicalId(entity)) : entityId;
@@ -193,7 +233,10 @@ export function registerCommentRoutes(app, {
       const target = await loadTarget(req, res, req.query);
       if (!target) return undefined;
       const comments = await listComments(db, {
-        entityType: target.entityType, entityId: target.entityId, visibilities: target.access.read,
+        entityType: target.entityType,
+        entityId: target.entityId,
+        visibilities: target.access.read,
+        viewer: { userId: actorUserId(req.user), write: target.access.write || [], now: now() },
       });
       return res.json({
         ok: true,
@@ -238,20 +281,41 @@ export function registerCommentRoutes(app, {
         return res.status(429).json({ ok: false, message: "Too many comments. Try again later" });
       }
 
-      const row = await insertComment(db, {
-        entityType: target.entityType,
-        entityId: target.entityId,
-        visibility,
-        body: body.value,
-        authorRole: await target.adapter.authorRole(db, req.user, target.entity, visibility),
-        authorUserId: userId,
-        authorPlayerId: actorPlayerId(req.user),
-        parentCommentId,
-      });
-      if (typeof target.adapter.afterCreate === "function") {
-        await target.adapter.afterCreate(db, { user: req.user, entity: target.entity, comment: row });
+      const then = text(req.body?.then).toLowerCase() || null;
+      if (then) {
+        const invalid = typeof target.adapter.validateThen === "function"
+          ? await target.adapter.validateThen(db, req.user, target.entity, then, { visibility })
+          : { status: 400, error: "Unknown action" };
+        if (invalid?.error) return res.status(invalid.status || 400).json({ ok: false, message: invalid.error });
+      }
+      const authorRole = await target.adapter.authorRole(db, req.user, target.entity, visibility);
+
+      // The comment and what it changes in the entity are written together.
+      let row;
+      let entityAudit = [];
+      await dbExec(db, "BEGIN IMMEDIATE TRANSACTION");
+      try {
+        row = await insertComment(db, {
+          entityType: target.entityType,
+          entityId: target.entityId,
+          visibility,
+          body: body.value,
+          authorRole,
+          authorUserId: userId,
+          authorPlayerId: actorPlayerId(req.user),
+          parentCommentId,
+        });
+        if (typeof target.adapter.afterCreate === "function") {
+          const entries = await target.adapter.afterCreate(db, { user: req.user, entity: target.entity, comment: row, then });
+          entityAudit = Array.isArray(entries) ? entries : [];
+        }
+        await dbExec(db, "COMMIT");
+      } catch (error) {
+        await dbExec(db, "ROLLBACK").catch(() => {});
+        throw error;
       }
       if (typeof logAuditEvent === "function") {
+        entityAudit.forEach((entry) => logAuditEvent({ ...getAuditActor(req.user), ...entry }, () => {}));
         logAuditEvent({
           ...getAuditActor(req.user),
           event_type: "comment.created",
@@ -266,16 +330,129 @@ export function registerCommentRoutes(app, {
             entity_type: target.entityType,
             entity_id: target.entityId,
             ...(typeof target.adapter.auditMetadata === "function" ? target.adapter.auditMetadata(target.entity) : {}),
+            ...(then ? { then } : {}),
           },
         }, () => {});
       }
       const [created] = (await listComments(db, {
-        entityType: target.entityType, entityId: target.entityId, visibilities: [row.visibility],
+        entityType: target.entityType,
+        entityId: target.entityId,
+        visibilities: [row.visibility],
+        viewer: { userId, write: target.access.write || [], now: now() },
       })).filter((comment) => comment.id === row.id);
       return res.status(201).json({ ok: true, comment: created || formatComment(row) });
     } catch (error) {
       logger.error?.("Failed to save the comment", error);
       return res.status(500).json({ ok: false, message: "Failed to save the comment" });
+    }
+  });
+
+  // The comment the user edits or deletes, with its entity, or null after sending the error response.
+  // A comment the user may not read is 404, as a missing one.
+  async function loadOwnComment(req, res) {
+    const userId = actorUserId(req.user);
+    if (!userId) {
+      res.status(401).json({ ok: false, message: "Sign in to change a comment" });
+      return null;
+    }
+    const commentId = Number(req.params?.commentId);
+    const row = Number.isInteger(commentId) && commentId > 0
+      ? await dbGet(db, "SELECT * FROM comments WHERE id = ? AND deleted_at IS NULL", [commentId])
+      : null;
+    const target = row ? await loadTarget(req, null, row) : null;
+    if (!row || !target || !target.access.read.includes(row.visibility)) {
+      res.status(404).json({ ok: false, message: "Comment not found" });
+      return null;
+    }
+    if (Number(row.author_user_id) !== userId || row.author_role === "system") {
+      res.status(403).json({ ok: false, message: "You can change only your own comments" });
+      return null;
+    }
+    if (!canEditComment(row, { userId, write: target.access.write || [], now: now() })) {
+      res.status(403).json({
+        ok: false,
+        code: "edit_period_ended",
+        message: `A comment can be changed for ${COMMENT_EDIT_DAYS} days while the discussion is open`,
+      });
+      return null;
+    }
+    return { row, target, userId };
+  }
+
+  const nowText = () => new Date(now()).toISOString().replace("T", " ").slice(0, 19);
+
+  function logCommentChange(req, target, row, action, changes) {
+    if (typeof logAuditEvent !== "function") return;
+    logAuditEvent({
+      ...getAuditActor(req.user),
+      event_type: `comment.${action === "delete" ? "deleted" : "edited"}`,
+      entity_type: "comment",
+      action,
+      record_id: String(row.id),
+      changes,
+      metadata: {
+        entity_type: target.entityType,
+        entity_id: target.entityId,
+        ...(typeof target.adapter.auditMetadata === "function" ? target.adapter.auditMetadata(target.entity) : {}),
+      },
+    }, () => {});
+  }
+
+  async function afterChange(req, target, row, action) {
+    if (typeof target.adapter.afterChange === "function") {
+      await target.adapter.afterChange(db, { user: req.user, entity: target.entity, comment: row, action });
+    }
+  }
+
+  app.patch("/comments/:commentId", requireAuthenticated, requireTrustedJsonRequest, async (req, res) => {
+    try {
+      const own = await loadOwnComment(req, res);
+      if (!own) return undefined;
+      const { row, target, userId } = own;
+      const body = normalizeCommentBody(req.body?.body);
+      if (body.error) return res.status(400).json({ ok: false, message: body.error });
+      if (body.value !== row.body) {
+        const editedAt = nowText();
+        await dbRun(
+          db,
+          "UPDATE comments SET body = ?, edited_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+          [body.value, editedAt, editedAt, row.id]
+        );
+        await afterChange(req, target, row, "update");
+        logCommentChange(req, target, row, "update", {
+          body: { old: row.body, new: body.value },
+          edited_at: { old: row.edited_at ?? null, new: editedAt },
+        });
+      }
+      const [updated] = (await listComments(db, {
+        entityType: target.entityType,
+        entityId: target.entityId,
+        visibilities: [row.visibility],
+        viewer: { userId, write: target.access.write || [], now: now() },
+      })).filter((comment) => comment.id === row.id);
+      return res.json({ ok: true, comment: updated || null });
+    } catch (error) {
+      logger.error?.("Failed to edit the comment", error);
+      return res.status(500).json({ ok: false, message: "Failed to edit the comment" });
+    }
+  });
+
+  app.delete("/comments/:commentId", requireAuthenticated, requireTrustedJsonRequest, async (req, res) => {
+    try {
+      const own = await loadOwnComment(req, res);
+      if (!own) return undefined;
+      const { row, target } = own;
+      const deletedAt = nowText();
+      await dbRun(db, "UPDATE comments SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL", [deletedAt, deletedAt, row.id]);
+      await afterChange(req, target, row, "delete");
+      logCommentChange(req, target, row, "delete", {
+        body: { old: row.body, new: null },
+        deleted_at: { old: null, new: deletedAt },
+      });
+      return res.json({ ok: true, id: row.id });
+    } catch (error) {
+      logger.error?.("Failed to delete the comment", error);
+      return res.status(500).json({ ok: false, message: "Failed to delete the comment" });
     }
   });
 }

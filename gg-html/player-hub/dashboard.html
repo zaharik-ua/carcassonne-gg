@@ -1672,6 +1672,9 @@
   .gc-badge.open { background: #8a5a00; color: #fff; }
   .gc-badge.in_progress { background: #1a73b7; color: #fff; }
   .gc-badge.resolved { background: #2d6a3e; color: #fff; }
+  .gc-badge.waiting { background: #6b4c9a; color: #fff; }
+  /* Waiting for the viewer: their answer is needed. */
+  .gc-badge.waiting.mine { background: #b4232f; color: #fff; }
 
   /* ---------- Layout ----------
      Narrow: status and actions, then the texts and the conversation, then About.
@@ -1995,6 +1998,7 @@
   .gc-dot.open { background: var(--gc-warn); }
   .gc-dot.in_progress { background: var(--gc-primary); }
   .gc-dot.resolved { background: var(--gc-ok); }
+  .gc-dot.waiting { background: #6b4c9a; }
 
   .gc .cp-dd-chevron {
     display: inline-flex;
@@ -2218,6 +2222,88 @@
     justify-content: space-between;
   }
 
+  /* Internal notes: only admins see them, so they look different from the conversation. */
+  .gc-comment.internal .gc-bubble {
+    border-color: #ecd9a0;
+    background: #fffaeb;
+  }
+
+  .gc-composer.internal {
+    padding: 12px;
+    border: 1px dashed #ecd9a0;
+    border-radius: var(--gc-radius);
+    background: #fffaeb;
+  }
+
+  .gc-visible-to {
+    font-size: 12px;
+    color: var(--gc-muted);
+  }
+
+  .gc-comment-tools {
+    display: flex;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  .gc-link-btn {
+    all: unset;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gc-primary);
+    cursor: pointer;
+  }
+
+  .gc-link-btn:hover,
+  .gc-link-btn:focus-visible {
+    text-decoration: underline;
+  }
+
+  .gc-link-btn.danger {
+    color: var(--gc-attention);
+  }
+
+  .gc-edit {
+    display: grid;
+    gap: 8px;
+  }
+
+  /* A send button with more ways to send (Reply & wait). */
+  .gc-split {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .gc-split > .cp-btn:first-child {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .gc-split > .gc-split-toggle {
+    margin-left: 1px;
+    padding-left: 6px;
+    padding-right: 6px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  .gc .gc-split .cp-dd-menu {
+    left: auto;
+    right: 0;
+    top: auto;
+    bottom: calc(100% + 4px);
+    min-width: 240px;
+  }
+
+  .gc-code {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gc-muted);
+  }
+
   @container (max-width: 480px) {
     .gc-title {
       font-size: 20px;
@@ -2257,11 +2343,12 @@
   const MAX_TEXT = 5000;
 
   // Statuses as players see them (Case Management target state).
-  const STATUS_LABELS = { open: "Received", in_progress: "In review", resolved: "Resolved", closed: "Closed" };
+  const STATUS_LABELS = { open: "Received", in_progress: "In review", waiting: "Waiting", resolved: "Resolved", closed: "Closed" };
   // What an admin may change the status to (AGENT_TRANSITIONS of auth-server/src/tournament-cases.js).
   const AGENT_TRANSITIONS = {
-    open: ["in_progress", "resolved", "closed"],
-    in_progress: ["resolved", "closed"],
+    open: ["in_progress", "waiting", "resolved", "closed"],
+    in_progress: ["waiting", "resolved", "closed"],
+    waiting: ["in_progress", "resolved", "closed"],
     resolved: ["closed", "in_progress"],
     closed: ["in_progress"],
   };
@@ -2269,8 +2356,35 @@
   const DEFAULT_THREADS = {
     public: { label: "Comments", sendLabel: "Send", placeholder: "Write a comment" },
     counterparty: { label: "Other side", sendLabel: "Send", placeholder: "Write a message" },
-    internal: { label: "Internal notes", sendLabel: "Add note", placeholder: "Only admins see this" },
+    internal: { label: "Internal", sendLabel: "Add note", placeholder: "Only admins see this" },
   };
+
+  // The status as the viewer sees it. Waiting says whom the case waits for: the viewer ("Waiting for
+  // you"), the other player, or, for admins, the reporter, the other side or nobody (On hold). Players
+  // see On hold as In review.
+  function caseStatusLabel(item, role) {
+    const status = item?.status;
+    if (status !== "waiting") return STATUS_LABELS[status] || status || "";
+    const on = item.waiting_on;
+    if (role === "agent") {
+      return { reporter: "Waiting: reporter", counterparty: "Waiting: other side", external: "Waiting: on hold" }[on] || "Waiting";
+    }
+    if ((role === "reporter" && on === "reporter") || (role === "counterparty" && on === "counterparty")) return "Waiting for you";
+    if (role === "reporter" && on === "counterparty") return "Waiting for opponent";
+    return STATUS_LABELS.in_progress;
+  }
+
+  // Does the case wait for the viewer's answer.
+  const waitsForViewer = (item, role) => item?.status === "waiting"
+    && ((role === "reporter" && item.waiting_on === "reporter") || (role === "counterparty" && item.waiting_on === "counterparty"));
+
+  // How a resolved or closed case ended, for the viewer: who resolved it and the resolution code.
+  function resolutionNote(item, role) {
+    if (item?.resolved_by === "reporter" && item.resolution_code === "answered") {
+      return role === "reporter" ? "You marked this case as solved" : "Solved by reporter";
+    }
+    return item?.resolution_code_label || "";
+  }
 
   // Lucide icons.
   const ICONS = {
@@ -2317,8 +2431,11 @@
     return node;
   }
 
-  function statusBadge(status) {
-    return el("span", `gc-badge ${status || ""}`.trim(), STATUS_LABELS[status] || status || "");
+  // The status badge; with `item` and `role`, the label the viewer sees (caseStatusLabel).
+  function statusBadge(status, item = null, role = "") {
+    const label = item ? caseStatusLabel(item, role) : STATUS_LABELS[status] || status || "";
+    const mine = item && waitsForViewer(item, role) ? " mine" : "";
+    return el("span", `gc-badge ${status || ""}${mine}`.trim(), label);
   }
 
   const absoluteLink = (link) => (!link ? "" : /^https?:\/\//i.test(link) ? link : `${SITE_BASE}${link}`);
@@ -2473,6 +2590,45 @@
     return root;
   }
 
+  // `mainButton` with a menu of more ways to do it; `items`: [{ label, onClick }]. Just the button without items.
+  function splitButton(mainButton, items, { kind = "primary", label = "More options" } = {}) {
+    if (!items.length) return mainButton;
+    const root = el("div", "gc-split");
+    const toggle = el("button", `cp-btn${kind ? ` cp-btn-${kind}` : ""} gc-split-toggle`);
+    toggle.type = "button";
+    toggle.setAttribute("aria-haspopup", "true");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-label", label);
+    toggle.appendChild(icon("chevronDown"));
+    const menu = el("div", "cp-dd-menu");
+    const close = () => {
+      menu.classList.remove("open");
+      toggle.setAttribute("aria-expanded", "false");
+      openDropdowns.delete(close);
+    };
+    items.forEach((item) => {
+      const node = el("button", "cp-dd-option", item.label);
+      node.type = "button";
+      node.addEventListener("click", (event) => {
+        event.stopPropagation();
+        close();
+        item.onClick();
+      });
+      menu.appendChild(node);
+    });
+    toggle.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const isOpen = menu.classList.contains("open");
+      openDropdowns.forEach((closeOther) => closeOther());
+      if (isOpen) return;
+      menu.classList.add("open");
+      toggle.setAttribute("aria-expanded", "true");
+      openDropdowns.add(close);
+    });
+    root.append(mainButton, toggle, menu);
+    return root;
+  }
+
   // ---------- Comments of any record ----------
 
   function initials(name) {
@@ -2501,22 +2657,65 @@
     return node;
   }
 
-  // `threads`: labels per visibility ({ public: { label, sendLabel, placeholder } }); the API says which
-  // visibilities the user reads (tabs) and writes (a composer under the tab).
+  // `threads`: labels per visibility ({ public: { label, sendLabel, placeholder, visibleTo, moreActions } });
+  // the API says which visibilities the user reads (tabs) and writes (a composer under the tab).
+  // A thread's `moreActions()` → [{ label, then }] sends the comment with `then` (POST /comments);
+  // they show in a menu next to the send button.
   // `visibilities`: show only these of the ones the user reads. A thread's `readOnlyText` (else `closedText`)
   // shows under a thread the user cannot write to.
-  // `onLoaded(comments)`: after every load, with the comments the user reads.
+  // `onLoaded(comments)`: after every load, with the comments the user reads. `onPosted(comment)`: after
+  // a comment is sent, edited or deleted.
   function mountComments(container, {
     entityType, entityId, threads = {}, visibilities = null, onPosted = null, onLoaded = null, closedText = "",
   } = {}) {
     const root = el("div", "gc-comments");
     container.appendChild(root);
-    const state = { comments: [], read: [], write: [], active: "", drafts: {}, error: "", loading: true, sending: false };
+    const state = {
+      comments: [], read: [], write: [], active: "", drafts: {}, error: "", loading: true, sending: false,
+      editing: null, editText: "",
+    };
     let destroyed = false;
     const threadOf = (visibility) => ({ ...(DEFAULT_THREADS[visibility] || { label: visibility, sendLabel: "Send" }), ...(threads[visibility] || {}) });
 
+    async function saveEdit(comment) {
+      const body = state.editText.trim();
+      if (!body || state.sending) return;
+      state.sending = true;
+      state.error = "";
+      render();
+      const result = await api(`/comments/${encodeURIComponent(comment.id)}`, { method: "PATCH", body: { body } });
+      state.sending = false;
+      if (destroyed) return;
+      if (!result.ok) {
+        state.error = result.data?.message || "Failed to edit the comment";
+        render();
+        return;
+      }
+      state.comments = state.comments.map((entry) => (entry.id === comment.id ? result.data.comment || entry : entry));
+      state.editing = null;
+      render();
+      if (onPosted) onPosted(result.data.comment);
+    }
+
+    async function deleteComment(comment) {
+      if (state.sending || !window.confirm("Delete this comment? Nobody will see it any more.")) return;
+      state.sending = true;
+      state.error = "";
+      const result = await api(`/comments/${encodeURIComponent(comment.id)}`, { method: "DELETE", body: {} });
+      state.sending = false;
+      if (destroyed) return;
+      if (!result.ok) {
+        state.error = result.data?.message || "Failed to delete the comment";
+        render();
+        return;
+      }
+      state.comments = state.comments.filter((entry) => entry.id !== comment.id);
+      render();
+      if (onPosted) onPosted(null);
+    }
+
     function renderComment(comment) {
-      const item = el("article", `gc-comment ${comment.author?.role || ""}`.trim());
+      const item = el("article", `gc-comment ${comment.author?.role || ""} ${comment.visibility || ""}`.trim());
       item.appendChild(avatar(comment.author));
       const bubble = el("div", "gc-bubble");
       const head = el("div", "gc-comment-head");
@@ -2526,14 +2725,58 @@
       const time = el("time", "", formatDateTime(comment.created_at));
       time.dateTime = String(comment.created_at || "");
       head.appendChild(time);
-      if (comment.edited_at) head.appendChild(el("span", "", "edited"));
+      if (comment.edited_at) {
+        const edited = el("span", "", "edited");
+        edited.title = `Edited ${formatDateTime(comment.edited_at)}`;
+        head.appendChild(edited);
+      }
+      // The author edits or deletes their comment for 7 days (editable_until from the server).
+      if (comment.can_edit && state.editing !== comment.id) {
+        const tools = el("span", "gc-comment-tools");
+        const edit = el("button", "gc-link-btn", "Edit");
+        edit.type = "button";
+        edit.addEventListener("click", () => {
+          state.editing = comment.id;
+          state.editText = comment.body;
+          state.error = "";
+          render();
+        });
+        const remove = el("button", "gc-link-btn danger", "Delete");
+        remove.type = "button";
+        remove.addEventListener("click", () => deleteComment(comment));
+        tools.append(edit, remove);
+        if (comment.editable_until) tools.title = `You can change it until ${formatDateTime(comment.editable_until)}`;
+        head.appendChild(tools);
+      }
       bubble.appendChild(head);
-      bubble.appendChild(linkified(comment.body, "gc-text"));
+      if (state.editing === comment.id) {
+        const form = el("div", "gc-edit");
+        const textarea = el("textarea", "gc-textarea");
+        textarea.maxLength = MAX_TEXT;
+        textarea.rows = 3;
+        textarea.value = state.editText;
+        textarea.setAttribute("aria-label", "Edit the comment");
+        const actions = el("div", "gc-actions");
+        const save = button("Save", "primary", () => saveEdit(comment), "check");
+        save.disabled = !textarea.value.trim() || state.sending;
+        textarea.addEventListener("input", () => {
+          state.editText = textarea.value;
+          save.disabled = !textarea.value.trim() || state.sending;
+        });
+        actions.append(save, button("Cancel", "", () => {
+          state.editing = null;
+          render();
+        }));
+        form.append(textarea, actions);
+        bubble.appendChild(form);
+      } else {
+        bubble.appendChild(linkified(comment.body, "gc-text"));
+      }
       item.appendChild(bubble);
       return item;
     }
 
-    async function send(textarea, sendButton) {
+    async function send(textarea, sendButton, then = null) {
       const body = textarea.value.trim();
       if (!body || state.sending) return;
       state.sending = true;
@@ -2542,7 +2785,7 @@
       const visibility = state.active;
       const result = await api("/comments", {
         method: "POST",
-        body: { entity_type: entityType, entity_id: String(entityId), body, visibility },
+        body: { entity_type: entityType, entity_id: String(entityId), body, visibility, ...(then ? { then } : {}) },
       });
       state.sending = false;
       if (destroyed) return;
@@ -2599,20 +2842,38 @@
         if (readOnly) root.appendChild(el("div", "gc-hint", readOnly));
         return;
       }
-      const composer = el("div", "gc-composer");
+      const composer = el("div", `gc-composer ${state.active}`.trim());
       const textarea = el("textarea", "gc-textarea");
       textarea.maxLength = MAX_TEXT;
       textarea.rows = 3;
       textarea.placeholder = thread.placeholder || "";
       textarea.setAttribute("aria-label", thread.placeholder || thread.label);
       textarea.value = state.drafts[state.active] || "";
+      if (thread.visibleTo) composer.appendChild(el("div", "gc-visible-to", `Visible to: ${thread.visibleTo}`));
       const actions = el("div", "gc-actions");
       actions.appendChild(el("span", "gc-hint", thread.hint || "Ctrl + Enter to send"));
       const sendButton = button(thread.sendLabel || "Send", "primary", () => send(textarea, sendButton), "send");
-      sendButton.disabled = !textarea.value.trim();
+      const more = (typeof thread.moreActions === "function" ? thread.moreActions() : []) || [];
+      const moreButton = splitButton(sendButton, more.map((action) => ({
+        label: action.label,
+        onClick: () => {
+          if (!textarea.value.trim()) {
+            textarea.focus();
+            return;
+          }
+          send(textarea, sendButton, action.then);
+        },
+      })), { label: "More ways to send" });
+      const setDisabled = () => {
+        const disabled = !textarea.value.trim() || state.sending;
+        sendButton.disabled = disabled;
+        const toggle = moreButton.querySelector?.(".gc-split-toggle");
+        if (toggle) toggle.disabled = disabled;
+      };
+      setDisabled();
       textarea.addEventListener("input", () => {
         state.drafts[state.active] = textarea.value;
-        sendButton.disabled = !textarea.value.trim() || state.sending;
+        setDisabled();
       });
       textarea.addEventListener("keydown", (event) => {
         if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
@@ -2620,7 +2881,7 @@
           send(textarea, sendButton);
         }
       });
-      actions.appendChild(sendButton);
+      actions.appendChild(moreButton);
       composer.append(textarea, actions);
       root.appendChild(composer);
     }
@@ -2701,13 +2962,20 @@
       if (context) head.appendChild(el("div", "gc-kicker", context));
       const titleRow = el("div", "gc-title-row");
       titleRow.appendChild(el("h2", "gc-title", `#${item.id} · ${[item.type_label, item.category_label].filter(Boolean).join(": ")}`));
-      titleRow.appendChild(statusBadge(item.status));
+      titleRow.appendChild(statusBadge(item.status, item, state.view?.viewer_role));
       head.appendChild(titleRow);
       const meta = el("div", "gc-meta");
       if (item.created_at) meta.appendChild(metaItem("calendar", `Opened ${formatDate(item.created_at)}`));
       meta.appendChild(metaItem("userCheck", item.responsible ? `Handled by ${item.responsible}` : "Not assigned yet"));
-      if (item.resolved_at && (item.status === "resolved" || item.status === "closed")) {
-        meta.appendChild(metaItem("circleCheck", `${STATUS_LABELS[item.status]} ${formatDate(item.resolved_at)}`));
+      if (item.status === "waiting" && item.waiting_since && state.view?.viewer_role === "agent") {
+        meta.appendChild(metaItem("calendar", `Waiting since ${formatDate(item.waiting_since)}`));
+      }
+      const endedAt = item.status === "closed" ? item.closed_at || item.resolved_at : item.resolved_at;
+      if (endedAt && (item.status === "resolved" || item.status === "closed")) {
+        meta.appendChild(metaItem("circleCheck", `${STATUS_LABELS[item.status]} ${formatDate(endedAt)}`));
+      }
+      if (item.reopened_count > 0 && state.view?.viewer_role === "agent") {
+        meta.appendChild(metaItem("rotate", `Reopened ${item.reopened_count === 1 ? "once" : `${item.reopened_count} times`}`));
       }
       head.appendChild(meta);
       return head;
@@ -2782,23 +3050,47 @@
     // ----- Status: a dropdown for the admins, the badge and its meaning for the others -----
 
     const resolutionDraft = (item) => String(state.drafts.resolution ?? item.resolution ?? "").trim();
+    const resolutionCodeDraft = (item) => state.drafts.resolutionCode
+      ?? (item.status === "resolved" ? item.resolution_code || "" : "");
+    const isActiveStatus = (status) => status === "open" || status === "in_progress" || status === "waiting";
+
+    function focusResolution(message) {
+      showNotice(message);
+      const field = root.querySelector("[data-gc-resolution]");
+      if (field) field.focus();
+    }
 
     function changeStatus(item, status) {
+      const permissions = state.view.permissions;
       if (status === "resolved") {
         const resolution = resolutionDraft(item);
-        if (!resolution) {
-          showNotice("Write the resolution for the player first, then resolve the case.");
-          const field = root.querySelector("[data-gc-resolution]");
-          if (field) field.focus();
+        const code = resolutionCodeDraft(item);
+        if (!code) {
+          focusResolution("Choose the resolution code, then resolve the case.");
           return;
         }
-        act(casePath(), "PATCH", { status, resolution }, { clearDrafts: ["resolution"] });
+        if (!resolution) {
+          focusResolution("Write the resolution for the player first, then resolve the case.");
+          return;
+        }
+        act(casePath(), "PATCH", { status, resolution, resolution_code: code }, { clearDrafts: ["resolution", "resolutionCode"] });
+        return;
+      }
+      // On hold: the panel asks for the internal note.
+      if (status === "waiting") {
+        state.open = "hold";
+        state.notice = null;
+        render();
+        return;
+      }
+      if (status === "closed" && permissions.close_needs_code) {
+        state.open = "close";
+        state.notice = null;
+        render();
         return;
       }
       const confirmText = status === "closed"
-        ? (item.status === "open" || item.status === "in_progress"
-          ? "Close the case without a resolution? Use it for spam, duplicates and cases that no longer matter."
-          : "Close the case? The player can no longer reopen it.")
+        ? "Close the case? The player can no longer reopen it."
         : item.status === "resolved" || item.status === "closed"
           ? "Reopen the case? The player will see it In review again."
           : "";
@@ -2839,24 +3131,87 @@
       closed: "The case is closed.",
     };
 
+    function statusNote(item, role) {
+      if (item.status !== "waiting") return STATUS_NOTES[item.status] || "";
+      if (waitsForViewer(item, role)) return "The admins are waiting for your answer. Reply in the conversation below.";
+      if (role === "reporter" && item.waiting_on === "counterparty") return "The admins have asked the other player and are waiting for their answer.";
+      return STATUS_NOTES.in_progress;
+    }
+
+    // A panel of the status card: a code to choose, a text, a submit button and Cancel.
+    function statusPanel(title, { codes = [], codeKey = "", codeLabel = "", textKey, textLabel, textHint = "", required = false, submitLabel, submitKind = "primary", onSubmit }) {
+      const box = el("div", "gc-stack");
+      box.appendChild(el("div", "gc-label", title));
+      if (codes.length) {
+        const options = [{ value: "", label: codeLabel }, ...codes.map((code) => ({ value: code.code, label: code.label }))];
+        box.appendChild(dropdown(state.drafts[codeKey] || "", options, (value) => {
+          state.drafts[codeKey] = value;
+          render();
+        }, { label: codeLabel }));
+      }
+      const field = textField(textKey, textLabel, "", { rows: 2, hint: textHint });
+      box.appendChild(field.field);
+      const actions = el("div", "gc-actions");
+      const submit = button(submitLabel, submitKind, () => onSubmit(field.textarea.value.trim()));
+      const update = () => {
+        submit.disabled = (required && !field.textarea.value.trim()) || (codes.length && !state.drafts[codeKey]);
+      };
+      field.textarea.addEventListener("input", update);
+      update();
+      actions.append(submit, button("Cancel", "", () => {
+        state.open = "";
+        render();
+      }));
+      box.appendChild(actions);
+      return box;
+    }
+
     function renderStatusCard(item, permissions) {
       const { node } = card("Status", "shield", permissions.can_manage ? "gc-panel" : "");
+      const role = state.view.viewer_role;
       if (permissions.can_manage) {
-        const allowed = AGENT_TRANSITIONS[item.status] || [];
+        const allowed = (AGENT_TRANSITIONS[item.status] || []).filter((status) => status !== "closed" || permissions.can_close);
         const options = [item.status, ...allowed].map((status) => ({
           value: status,
-          label: STATUS_LABELS[status] || status,
+          label: status === item.status ? caseStatusLabel(item, role) : status === "waiting" ? "Waiting (On hold)" : STATUS_LABELS[status] || status,
           dot: status,
-          note: status === "resolved" && status !== item.status ? "needs resolution" : "",
+          note: status === item.status ? ""
+            : status === "resolved" ? "needs resolution"
+              : status === "waiting" ? "needs a note"
+                : status === "closed" && permissions.close_needs_code ? "needs a reason" : "",
         }));
         node.appendChild(dropdown(item.status, options, (status) => changeStatus(item, status), { label: "Case status" }));
-        if (item.status === "open") {
+        if (state.open === "hold") {
+          node.appendChild(statusPanel("Put the case on hold", {
+            textKey: "holdNote",
+            textLabel: "Internal note",
+            textHint: "Why the case waits and for what. Only admins see this.",
+            required: true,
+            submitLabel: "Put on hold",
+            onSubmit: (note) => act(casePath(), "PATCH", { status: "waiting", waiting_on: "external", note }, { clearDrafts: ["holdNote"] }),
+          }));
+        } else if (state.open === "close") {
+          node.appendChild(statusPanel("Close the case", {
+            codes: permissions.close_codes || [],
+            codeKey: "closeCode",
+            codeLabel: "Why is it closed?",
+            textKey: "closeText",
+            textLabel: "For the player (optional)",
+            submitLabel: "Close case",
+            submitKind: "danger",
+            onSubmit: (text) => act(casePath(), "PATCH", {
+              status: "closed",
+              resolution_code: state.drafts.closeCode,
+              ...(text ? { resolution: text } : {}),
+            }, { clearDrafts: ["closeCode", "closeText"] }),
+          }));
+        } else if (item.status === "open") {
           const actions = el("div", "gc-actions");
           actions.appendChild(button("Take the case", "primary", () => changeStatus(item, "in_progress"), "userCheck"));
           node.appendChild(actions);
         }
         // Global admins: close the case without a resolution, or delete it (spam, duplicates).
-        if (permissions.can_close || permissions.can_delete) {
+        if ((permissions.can_close || permissions.can_delete) && state.open !== "close") {
           const actions = el("div", "gc-actions");
           if (permissions.can_close) actions.appendChild(button("Close", "", () => changeStatus(item, "closed"), "archive"));
           if (permissions.can_delete) actions.appendChild(button("Delete", "danger", () => deleteCase(item), "trash"));
@@ -2864,9 +3219,9 @@
         }
       } else {
         const row = el("div", "gc-actions");
-        row.appendChild(statusBadge(item.status));
+        row.appendChild(statusBadge(item.status, item, role));
         node.appendChild(row);
-        node.appendChild(el("div", "gc-hint", STATUS_NOTES[item.status] || ""));
+        node.appendChild(el("div", "gc-hint", statusNote(item, role)));
       }
       return node;
     }
@@ -2907,10 +3262,21 @@
 
     // ----- Admin: the resolution for the player -----
 
-    function renderResolutionEditor(item) {
-      const active = item.status === "open" || item.status === "in_progress";
+    function renderResolutionEditor(item, permissions) {
+      const active = isActiveStatus(item.status);
       const { node, heading } = card("Resolution", "circleCheck", "gc-panel");
       if (item.resolved_at && !active) heading.appendChild(el("span", "gc-card-title-note", formatDate(item.resolved_at)));
+      const note = active ? "" : resolutionNote(item, "agent");
+      if (note) node.appendChild(el("div", "gc-code", note));
+      // The code of a resolution (Resolve); a closed case keeps the code it was closed with.
+      if (active || item.status === "resolved") {
+        const codes = permissions.resolve_codes || [];
+        const options = [{ value: "", label: "Resolution code" }, ...codes.map((code) => ({ value: code.code, label: code.label }))];
+        node.appendChild(dropdown(resolutionCodeDraft(item), options, (value) => {
+          state.drafts.resolutionCode = value;
+          render();
+        }, { label: "Resolution code" }));
+      }
       const resolution = textField("resolution", "For the player", item.resolution, {
         rows: 4,
         hint: "The player sees this text on the case page and on their Dashboard.",
@@ -2922,22 +3288,35 @@
       if (active) {
         actions.appendChild(button("Resolve", "primary", () => changeStatus(item, "resolved"), "check"));
       } else {
-        actions.appendChild(button("Save resolution", "primary", () => act(
-          casePath(), "PATCH", { resolution: resolution.textarea.value.trim() }, { clearDrafts: ["resolution"] }
-        ), "check"));
+        actions.appendChild(button("Save resolution", "primary", () => {
+          const code = item.status === "resolved" ? resolutionCodeDraft(item) : "";
+          act(casePath(), "PATCH", {
+            resolution: resolution.textarea.value.trim(),
+            ...(code && code !== item.resolution_code ? { resolution_code: code } : {}),
+          }, { clearDrafts: ["resolution", "resolutionCode"] });
+        }, "check"));
       }
       node.appendChild(actions);
       return node;
     }
 
-    // ----- Reporter: withdraw while active, reopen for a while after the resolution -----
+    // ----- Reporter: mark as solved or withdraw while active, reopen for a while after the resolution -----
 
+    // The reporter's cards, in order: Mark as solved, Withdraw; or Reopen.
     function renderReporterActions(item, permissions) {
-      const formCard = (title, iconName, field, submit, submitKind, submitIcon) => {
+      const formCard = (title, iconName, field, submit, submitKind, submitIcon, { required = false } = {}) => {
         const { node } = card(title, iconName);
         node.appendChild(field.field);
         const actions = el("div", "gc-actions");
-        actions.appendChild(button(submit.label, submitKind, submit.onClick, submitIcon));
+        const submitButton = button(submit.label, submitKind, submit.onClick, submitIcon);
+        if (required) {
+          const update = () => {
+            submitButton.disabled = !field.textarea.value.trim();
+          };
+          field.textarea.addEventListener("input", update);
+          update();
+        }
+        actions.appendChild(submitButton);
         actions.appendChild(button("Cancel", "", () => {
           state.open = "";
           render();
@@ -2946,43 +3325,56 @@
         return node;
       };
 
+      const cards = [];
+      if (permissions.can_mark_solved) {
+        const { node } = card("Did the admin's answer solve your problem?", "circleCheck");
+        const actions = el("div", "gc-actions");
+        actions.appendChild(button("Yes, mark as solved", "primary", () => act(`${casePath()}/solve`, "POST", {}, {
+          confirmText: "The case will be marked as solved. You can reopen it within 7 days.",
+        }), "check"));
+        node.appendChild(actions);
+        cards.push(node);
+      }
       if (permissions.can_withdraw) {
         if (state.open === "withdraw") {
           const reason = textField("withdrawReason", "Reason (optional)", "", {
             rows: 2, placeholder: "For example: we agreed on a new time",
           });
-          return formCard("Withdraw the case", "undo", reason, {
+          cards.push(formCard("Withdraw the case", "undo", reason, {
             label: "Withdraw",
             onClick: () => act(`${casePath()}/withdraw`, "POST", { reason: reason.textarea.value.trim() }, {
               clearDrafts: ["withdrawReason"],
             }),
-          }, "danger", "undo");
+          }, "danger", "undo"));
+          return cards;
         }
-        const { node } = card("Problem solved?", "undo");
-        node.appendChild(el("div", "gc-hint", "Withdraw the case so that the admins do not spend time on it."));
+        const { node } = card("Don't need help any more?", "undo");
+        node.appendChild(el("div", "gc-hint", "Withdraw if the problem went away or you no longer need help."));
         const actions = el("div", "gc-actions");
         actions.appendChild(button("Withdraw case", "", () => {
           state.open = "withdraw";
           render();
         }, "undo"));
         node.appendChild(actions);
-        return node;
+        cards.push(node);
+        return cards;
       }
       if (permissions.can_reopen) {
         const until = permissions.reopen_until ? `You can reopen it until ${formatDate(permissions.reopen_until)}.` : "";
         if (state.open === "reopen") {
-          const explanation = textField("reopenExplanation", "Why should the case be reopened?", "", { rows: 3, hint: until });
+          const explanation = textField("reopenExplanation", "What is still wrong?", "", {
+            rows: 3,
+            hint: `${until} Your text goes to the conversation.`.trim(),
+            placeholder: "Write to the admins why the case should be reopened",
+          });
           return formCard("Reopen the case", "rotate", explanation, {
-            label: "Reopen",
+            label: "Reopen and send",
             onClick: () => {
               const value = explanation.textarea.value.trim();
-              if (!value) {
-                showNotice("Explain why the case should be reopened.");
-                return;
-              }
+              if (!value) return;
               act(`${casePath()}/reopen`, "POST", { explanation: value }, { clearDrafts: ["reopenExplanation"] });
             },
-          }, "primary", "rotate");
+          }, "primary", "send", { required: true });
         }
         const { node } = card("Not happy with the decision?", "rotate");
         if (until) node.appendChild(el("div", "gc-hint", until));
@@ -3012,36 +3404,51 @@
       return node;
     }
 
-    function renderResolution(item) {
-      if (!item.resolution || !(item.status === "resolved" || item.status === "closed")) return null;
+    function renderResolution(item, role) {
+      if (!(item.status === "resolved" || item.status === "closed")) return null;
+      const note = resolutionNote(item, role);
+      if (!item.resolution && !note) return null;
       const { node, heading } = card("Resolution", "circleCheck", "gc-resolution");
       if (item.resolved_at) heading.appendChild(el("span", "gc-card-title-note", formatDate(item.resolved_at)));
-      node.appendChild(linkified(item.resolution, "gc-text"));
+      if (note) node.appendChild(el("div", "gc-code", note));
+      if (item.resolution) node.appendChild(linkified(item.resolution, "gc-text"));
       return node;
     }
 
     function mountConversation(view) {
       if (comments) return;
       const agent = view.viewer_role === "agent";
+      // Reply & wait sends the comment with then = wait. Resolving is a separate action in the status card.
+      const canWait = () => !!state.view?.permissions?.can_wait;
       comments = mountComments(commentsSlot, {
         // An admin sees the thread with the other side only when the case has one.
-        visibilities: agent && !view.case.counterparty_player_id ? ["public"] : null,
+        visibilities: agent && !view.case.counterparty_player_id ? ["public", "internal"] : null,
         entityType: "tournament_case",
         entityId: view.case.id,
         threads: {
           public: agent
-            ? { label: "With reporter", sendLabel: "Reply to reporter", placeholder: "Write to the player who sent the case" }
+            ? {
+              label: "With reporter", sendLabel: "Reply", placeholder: "Write to the player who sent the case",
+              visibleTo: "the reporter and admins",
+              moreActions: () => (canWait() ? [{ label: "Reply & wait for reporter", then: "wait" }] : []),
+            }
             : { label: "Conversation", sendLabel: "Send", placeholder: "Add information or ask the admins" },
           counterparty: agent
             ? {
               label: "With other side", sendLabel: "Ask other side",
               placeholder: "Ask the other player for their version. The reporter does not see this thread.",
               emptyText: "The other side has not been asked yet.",
+              visibleTo: "the other side and admins",
+              moreActions: () => (canWait() ? [{ label: "Ask and wait for other side", then: "wait" }] : []),
             }
             : {
               label: "With admins", sendLabel: "Send", placeholder: "Your answer to the admins",
               readOnlyText: "The case is no longer open for answers.",
             },
+          internal: {
+            label: "Internal", sendLabel: "Add note", placeholder: "Only admins see this",
+            emptyText: "No internal notes yet.", visibleTo: "admins only",
+          },
         },
         closedText: () => (state.view?.case?.status === "closed" ? "This case is closed." : ""),
         onLoaded: (list) => markCaseSeen(view.case.id, {
@@ -3049,7 +3456,7 @@
         }),
         // A comment changes the case version: reload it quietly so that the next edit is not refused.
         onPosted: (comment) => {
-          markCaseSeen(view.case.id, { commentId: comment?.id });
+          if (comment) markCaseSeen(view.case.id, { commentId: comment.id });
           load({ quiet: true });
           changed();
         },
@@ -3082,14 +3489,14 @@
         if (node) parent.appendChild(node);
       };
       add(side, renderStatusCard(item, permissions));
-      if (role === "reporter") add(side, renderReporterActions(item, permissions));
+      if (role === "reporter") [].concat(renderReporterActions(item, permissions) || []).forEach((node) => add(side, node));
       const about = renderAbout(item, role);
 
       if (permissions.can_manage) {
         add(column, renderDescription(item));
-        add(column, renderResolutionEditor(item));
+        add(column, renderResolutionEditor(item, permissions));
       } else {
-        add(column, renderResolution(item));
+        add(column, renderResolution(item, role));
         add(column, renderDescription(item));
       }
       column.appendChild(commentsCard);
@@ -3145,7 +3552,9 @@
     };
   }
 
-  window.GGCases = { mountCase, mountComments, statusBadge, icon, api, formatDate, seenCase, STATUS_LABELS };
+  window.GGCases = {
+    mountCase, mountComments, statusBadge, caseStatusLabel, resolutionNote, icon, api, formatDate, seenCase, STATUS_LABELS,
+  };
 })();
 </script>
 <!-- CASE VIEW END -->
@@ -3813,7 +4222,7 @@
     scheduling: "Scheduling the match time", not_played: "Match was not played", incomplete: "Match not finished",
     result_dispute: "Wrong match result", conduct: "Rule violation or opponent's behaviour",
     general: "Other question for admins", no_show: "No-show",
-    open: "Open", in_progress: "In progress", resolved: "Resolved", closed: "Closed",
+    open: "Open", in_progress: "In progress", waiting: "Waiting", resolved: "Resolved", closed: "Closed",
     urgent: "Urgent", high: "High", normal: "Normal", low: "Low",
   };
   const caseLabel = (value) => CASE_LABELS[value] || String(value || "").replace(/_/g, " ");
@@ -3828,7 +4237,12 @@
   }
 
   // Statuses as players see them (GGCases.STATUS_LABELS).
-  const PLAYER_CASE_STATUS = { open: "Received", in_progress: "In review", resolved: "Resolved", closed: "Closed" };
+  const PLAYER_CASE_STATUS = { open: "Received", in_progress: "In review", waiting: "Waiting", resolved: "Resolved", closed: "Closed" };
+  const isActiveCase = (item) => ["open", "in_progress", "waiting"].includes(item.status);
+  // The status as `role` sees it (GGCases.caseStatusLabel: Waiting for you, Waiting for opponent, Waiting: on hold…).
+  const caseStatusText = (item, role) => (window.GGCases?.caseStatusLabel
+    ? window.GGCases.caseStatusLabel(item, role)
+    : PLAYER_CASE_STATUS[item.status] || caseLabel(item.status));
 
   // ---------- Cases that wait for the viewer ----------
   // Until notifications exist (phase 2): a case needs the viewer when the other side wrote last and this
@@ -3841,13 +4255,15 @@
     // The viewer's own comment never waits for them (an admin may write in a case they sent).
     const unseenFrom = (roles) => Boolean(last && !last.by_me && roles.includes(last.author_role)
       && !(seen && Number(seen.commentId) >= Number(last.id)));
-    const active = item.status === "open" || item.status === "in_progress";
+    const active = isActiveCase(item);
     if (blockKey === "cases") {
       if (unseenFrom(["reporter", "counterparty"])) return "New reply";
       if (item.status === "open") return "Not taken";
       return "";
     }
     if (blockKey === "my_cases") {
+      // An admin asked the player and waits for their answer (Reply & wait).
+      if (item.status === "waiting" && item.waiting_on === "reporter") return "Waiting for you";
       if (unseenFrom(["agent"])) return "Admin replied";
       // A fresh resolution the player has not opened yet (they can still reopen it within 7 days).
       const resolvedAt = Date.parse(item.resolved_at || "");
@@ -3857,6 +4273,7 @@
       return "";
     }
     if (blockKey === "cases_about_me") {
+      if (item.status === "waiting" && item.waiting_on === "counterparty") return "Waiting for you";
       return active && unseenFrom(["agent"]) ? "Admin asked you" : "";
     }
     return "";
@@ -3890,10 +4307,23 @@
   const ADMIN_CASE_STATUS = {
     open: { label: "Not taken", tone: "attention" },
     in_progress: { label: "In progress", tone: "warn" },
+    waiting: { label: "Waiting", tone: "" },
     resolved: { label: "Resolved", tone: "ok" },
     closed: { label: "Closed", tone: "" },
   };
-  const MY_CASE_STATUS_TONE = { open: "warn", in_progress: "warn", resolved: "ok", closed: "" };
+  const MY_CASE_STATUS_TONE = { open: "warn", in_progress: "warn", waiting: "warn", resolved: "ok", closed: "" };
+
+  // The status badge of Open cases: whom a waiting case waits for and for how many days; a case the reporter
+  // marked as solved says so.
+  function adminCaseStatus(item) {
+    if (item.status === "waiting") {
+      const days = Number(item.days_waiting);
+      const label = caseStatusText(item, "agent");
+      return { label: Number.isFinite(days) && days > 0 ? `${label} · ${days}d` : label, tone: "" };
+    }
+    if (item.resolved_by === "reporter" && item.resolution_code === "answered") return { label: "Solved by reporter", tone: "ok" };
+    return ADMIN_CASE_STATUS[item.status] || { label: caseLabel(item.status), tone: "" };
+  }
 
   const statusPill = (label, tone) => el("span", `dash-status-badge${tone ? ` is-${tone}` : ""}`, label);
 
@@ -3953,7 +4383,7 @@
     const context = caseContextLine(item);
     if (context) info.appendChild(context);
     info.appendChild(el("div", "dash-case-title", caseTitle(item)));
-    return caseRow(item, index, items, info, ADMIN_CASE_STATUS[item.status] || { label: caseLabel(item.status), tone: "" });
+    return caseRow(item, index, items, info, adminCaseStatus(item));
   }
 
   // My cases: the case title, what the case is about.
@@ -3963,7 +4393,7 @@
     const context = caseContextLine(item);
     if (context) info.appendChild(context);
     return caseRow(item, index, items, info, {
-      label: PLAYER_CASE_STATUS[item.status] || caseLabel(item.status),
+      label: caseStatusText(item, "reporter"),
       tone: MY_CASE_STATUS_TONE[item.status] ?? "",
     });
   }
@@ -4017,7 +4447,7 @@
 
   // A case where the player is the other side: an admin asked for their version, or it has a resolution.
   function renderCaseAboutMe(item, index, items) {
-    const active = item.status === "open" || item.status === "in_progress";
+    const active = isActiveCase(item);
     return markRow(row({
       title: caseTitle(item),
       lines: [
@@ -4027,7 +4457,9 @@
       ],
       side: [
         attentionBadge(item),
-        badge({ label: PLAYER_CASE_STATUS[item.status] || caseLabel(item.status), tone: MY_CASE_STATUS_TONE[item.status] ?? "" }),
+        item.attention === "Waiting for you"
+          ? null
+          : badge({ label: caseStatusText(item, "counterparty"), tone: MY_CASE_STATUS_TONE[item.status] ?? "" }),
         openButton(items, index),
       ],
     }), item);

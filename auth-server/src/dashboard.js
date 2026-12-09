@@ -15,7 +15,9 @@
 import {
   CASE_COMMENT_ENTITY,
   OPEN_TOURNAMENT_CASE_STATUSES,
+  TOURNAMENT_CASE_STATUSES,
   buildCaseContextLink,
+  caseResolvedBy,
   buildCasePageLink,
 } from "./tournament-cases.js";
 
@@ -620,6 +622,7 @@ export async function loadManagedCases(db, {
     db,
     `
       SELECT c.id, c.case_type, c.category, c.status, c.priority, c.details, c.created_at, c.resolved_at,
+        c.waiting_on, c.waiting_since, c.resolution_code, c.resolved_by_user_id,
         c.tournament_id, c.match_id, c.duel_id, c.challenge_period_id,
         c.related_entity_type, c.related_entity_id, ${fantasy.columns},
         c.submitted_by_user_id, su.name AS submitted_user_name,
@@ -684,6 +687,7 @@ export async function loadManagedCases(db, {
         created_at: createdAt,
         resolved_at: toIso(row.resolved_at),
         days_open: daysBetween(createdAt, nowIso),
+        ...lifecycleOf(row, nowIso),
         ...commentStatsOf(stats, row.id),
         link: buildCaseLink(row),
         context_link: buildCaseContextLink(row, { manage: true }),
@@ -692,7 +696,20 @@ export async function loadManagedCases(db, {
   };
 }
 
-const ALL_CASE_STATUSES = ["open", "in_progress", "resolved", "closed"];
+const ALL_CASE_STATUSES = [...TOURNAMENT_CASE_STATUSES];
+
+// Whom a waiting case waits for and since how many days; how a resolved or closed case ended
+// (resolution_code, resolved_by: agent, reporter or system).
+function lifecycleOf(row, nowIso) {
+  const waiting = text(row.status) === "waiting";
+  const ended = ["resolved", "closed"].includes(text(row.status));
+  return {
+    waiting_on: waiting ? text(row.waiting_on) || null : null,
+    days_waiting: waiting && row.waiting_since ? daysBetween(toIso(row.waiting_since), nowIso) : null,
+    resolution_code: ended ? text(row.resolution_code) || null : null,
+    resolved_by: caseResolvedBy(row),
+  };
+}
 // My cases lists the cases resolved within these days in `recently_resolved` (id, resolved_at), whatever the
 // Closed filter: the Dashboard marks a resolution the player has not opened yet (CASE_RESOLVED_FRESH_DAYS).
 export const RECENTLY_RESOLVED_DAYS = 7;
@@ -710,6 +727,7 @@ export async function loadMyCases(db, {
     `
       SELECT c.id, c.case_type, c.category, c.status, c.priority, c.details, c.created_at,
         c.resolution, c.resolved_at, c.tournament_id, c.match_id, c.duel_id, c.challenge_period_id,
+        c.waiting_on, c.waiting_since, c.resolution_code, c.resolved_by_user_id, c.submitted_by_user_id,
         c.related_entity_type, c.related_entity_id, ${fantasy.columns},
         ru.name AS responsible_name,
         ${CASE_CONTEXT_COLUMNS}
@@ -748,6 +766,7 @@ export async function loadMyCases(db, {
         ...caseContextOf(row),
         created_at: createdAt,
         days_open: daysBetween(createdAt, nowIso),
+        ...lifecycleOf(row, nowIso),
         ...commentStatsOf(stats, row.id),
         link: buildCaseLink(row),
         context_link: buildCaseContextLink(row, { manage: false }),
@@ -766,6 +785,7 @@ export async function loadCasesAboutMe(db, { playerId, userId = null, nowIso }) 
     db,
     `
       SELECT c.id, c.case_type, c.category, c.status, c.created_at, c.resolution, c.resolved_at,
+        c.waiting_on, c.waiting_since, c.resolution_code, c.resolved_by_user_id, c.submitted_by_user_id,
         c.tournament_id, c.match_id, c.challenge_period_id, c.related_entity_type, c.related_entity_id,
         t.name AS tournament_name, t.short_title AS tournament_short_title,
         (
@@ -809,6 +829,7 @@ export async function loadCasesAboutMe(db, { playerId, userId = null, nowIso }) 
         status: ALL_CASE_STATUSES.includes(text(row.status)) ? text(row.status) : "open",
         resolution: !active ? text(row.resolution) || null : null,
         resolved_at: toIso(row.resolved_at),
+        ...lifecycleOf(row, nowIso),
         last_agent_request_at: toIso(row.last_agent_request_at),
         last_comment: commentStatsOf(stats, row.id).last_comment,
         tournament: text(row.tournament_id) ? tournamentOf(row) : null,

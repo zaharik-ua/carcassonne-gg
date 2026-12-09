@@ -50,6 +50,7 @@ async function createDatabase(t) {
       details TEXT, submitted_by_user_id INTEGER, submitted_by_player_id TEXT, resolution TEXT, resolved_at TEXT,
       responsible_user_id INTEGER, reported_player_id TEXT, match_id TEXT,
       duel_id TEXT, tournament_id TEXT, challenge_period_id TEXT, related_entity_type TEXT, related_entity_id TEXT,
+      waiting_on TEXT, waiting_since TEXT, resolution_code TEXT, resolved_by_user_id INTEGER,
       created_at TEXT, deleted_at TEXT);
     INSERT INTO cases (id, case_type, category, status, priority, details, submitted_by_player_id,
       responsible_user_id, duel_id, tournament_id, challenge_period_id, created_at, deleted_at) VALUES
@@ -627,4 +628,28 @@ test("GET /dashboard is registered behind requireAuthenticated", async (t) => {
   assert.equal(result.status, undefined);
   assert.equal(result.body.ok, true);
   assert.ok(result.body.blocks.my_duels);
+});
+
+test("case lists say whom a waiting case waits for, for how long, and who solved a case", async (t) => {
+  const db = await createDatabase(t);
+  await exec(db, `
+    UPDATE cases SET status = 'waiting', waiting_on = 'reporter', waiting_since = '2026-11-17 10:00:00' WHERE id = 1;
+    UPDATE cases SET submitted_by_user_id = 3, resolution_code = 'answered', resolved_by_user_id = 3 WHERE id = 4;
+  `);
+  // The waiting case stays among the open ones.
+  const admin = (await buildDashboard(db, USERS.globalAdmin, { now: NOW })).blocks.cases;
+  const waiting = admin.items.find((item) => item.id === 1);
+  assert.equal(waiting.status, "waiting");
+  assert.equal(waiting.waiting_on, "reporter");
+  assert.equal(waiting.days_waiting, 3);
+  assert.equal(waiting.resolved_by, null);
+  const closed = (await buildDashboard(db, USERS.globalAdmin, { now: NOW, query: { cases_state: "closed" } })).blocks.cases;
+  const solved = closed.items.find((item) => item.id === 4);
+  assert.equal(solved.resolved_by, "reporter");
+  assert.equal(solved.resolution_code, "answered");
+  assert.equal(solved.waiting_on, null);
+
+  const mine = (await buildDashboard(db, USERS.player, { now: NOW })).blocks.my_cases;
+  assert.deepEqual(mine.items.map((item) => [item.id, item.status, item.waiting_on]), [[1, "waiting", "reporter"]]);
+  assert.equal(mine.active_count, 1);
 });

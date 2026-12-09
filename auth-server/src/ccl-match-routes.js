@@ -21,6 +21,7 @@ import {
 import { calculateGgDuelRating, loadGgRatingContext } from "./gg-ratings.js";
 import { getCclResultEditAccess, isCclForfeit, isCclResultEditableStatus } from "./ccl-result-edit.js";
 import { getCclCaseScenario, restoreDuelResult, snapshotDuelResult } from "./ccl-cases.js";
+import { loadActiveCasesByDuel } from "./tournament-cases.js";
 import { canManageTournamentAccessUsers, hasTournamentAdminAccess } from "./tournament-admin-access.js";
 
 // A CCL match is one duels row; stage, round and proposal live in the generic duels columns.
@@ -343,6 +344,10 @@ export function registerCclMatchRoutes(app, {
       : rows.flatMap((row) => [row.player_1_id, row.player_2_id]);
     const context = await buildFormatContext(db, slots, playerIds);
     const gamesByDuel = await loadGamesByDuel(db, rows);
+    // The match badge: a player sees the active cases they sent, an admin every active case of the match.
+    const casesByDuel = await loadActiveCasesByDuel(db, rows.map((row) => row.id), {
+      playerId: actor.isAdmin ? null : actor.playerId,
+    });
     const formats = actor.isAdmin
       ? (await dbAll(db, "SELECT format FROM duel_formats ORDER BY format")).map((row) => text(row.format))
       : [];
@@ -363,10 +368,13 @@ export function registerCclMatchRoutes(app, {
           players: getCclEligiblePlayerIds(slots, stage).map((id) => formatPlayer(id, context)),
         }))
         : [],
-      matches: rows.sort(compareCclMatches).map((row) => formatMatch(row, context, actor.playerId, {
-        isAdmin: actor.isAdmin,
-        games: isCclResultEditableStatus(row.status) ? gamesByDuel.get(row.id) || [] : null,
-        now: now(),
+      matches: rows.sort(compareCclMatches).map((row) => ({
+        ...formatMatch(row, context, actor.playerId, {
+          isAdmin: actor.isAdmin,
+          games: isCclResultEditableStatus(row.status) ? gamesByDuel.get(row.id) || [] : null,
+          now: now(),
+        }),
+        cases: casesByDuel.get(String(row.id)) || [],
       })),
     });
   }));

@@ -63,6 +63,7 @@ import {
   createCaseCommentAdapter,
   CASE_COMMENT_ENTITY,
   ensureTournamentCasesSchema,
+  loadActiveCasesByDuel,
   registerTournamentCaseRoutes,
 } from "./tournament-cases.js";
 import { ensureCommentsSchema, registerCommentRoutes } from "./comments.js";
@@ -11702,6 +11703,15 @@ app.get("/challenge-periods/:id/requests", requireAuthenticated, async (req, res
         updated_by: matchRow?.duel_updated_by,
       });
     }));
+    // The match badge: a player sees the active cases they sent, an admin every active case of the match.
+    const casesByDuel = await loadActiveCasesByDuel(
+      db,
+      [...requests, ...matches].map((item) => item?.duel?.id).filter(Boolean),
+      { playerId: adminMode ? null : playerId }
+    );
+    [...requests, ...matches].forEach((item) => {
+      if (item) item.cases = item.duel?.id ? casesByDuel.get(String(item.duel.id)) || [] : [];
+    });
     if (adminMode) {
       return res.json({
         ok: true,

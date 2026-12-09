@@ -4,15 +4,41 @@
 // The API paths (/tournament-cases/...), audit events (tournament_case.*) and the comment entity type
 // (tournament_case) keep the old name, so that clients and the audit history stay valid.
 
-import { insertComment } from "./comments.js";
+import { ensureCommentsSchema, insertComment } from "./comments.js";
 
 export const TOURNAMENT_CASE_TYPES = new Set(["problem", "complaint", "request", "feedback", "other"]);
-export const TOURNAMENT_CASE_STATUSES = new Set(["open", "in_progress", "resolved", "closed"]);
+export const TOURNAMENT_CASE_STATUSES = new Set(["open", "in_progress", "waiting", "resolved", "closed"]);
 export const TOURNAMENT_CASE_PRIORITIES = new Set(["low", "normal", "high", "urgent"]);
-export const OPEN_TOURNAMENT_CASE_STATUSES = ["open", "in_progress"];
+// Active cases: an admin still has to act on them (waiting: the admin waits for someone's answer).
+export const OPEN_TOURNAMENT_CASE_STATUSES = ["open", "in_progress", "waiting"];
 export const CASE_DETAILS_MAX_LENGTH = 5000;
-// Between the texts of repeated submissions of one case; the dashboard shows them as separate parts.
+// Phase 1 joined the texts of repeated submissions of one case with this separator; phase 2 moves the
+// later parts to comments (migrateDetailsToComments) and adds a repeated submission as a comment.
 export const CASE_DETAILS_SEPARATOR = "\n--\n";
+
+// Who a waiting case waits for: the reporter, the other side, or something outside the case (on hold).
+export const CASE_WAITING_ON = ["reporter", "counterparty", "external"];
+
+// Why a case was resolved or closed. Admins choose CASE_RESOLVE_CODES when they resolve a case and
+// CASE_CLOSE_CODES when a global admin closes one without a resolution; answered also comes from the
+// reporter's Mark as solved, withdrawn from Withdraw, no_response is for the later timed transitions.
+export const CASE_RESOLUTION_CODES = [
+  "fixed", "answered", "no_action", "rejected", "duplicate", "withdrawn", "no_response", "out_of_scope",
+];
+export const CASE_RESOLVE_CODES = ["fixed", "answered", "no_action", "rejected", "out_of_scope"];
+export const CASE_CLOSE_CODES = ["duplicate", "no_action", "out_of_scope"];
+export const CASE_RESOLUTION_CODE_LABELS = {
+  fixed: "Resolved — action taken",
+  answered: "Answered",
+  no_action: "No action needed",
+  rejected: "Rejected",
+  duplicate: "Duplicate",
+  withdrawn: "Withdrawn by the reporter",
+  no_response: "Closed — no reply",
+  out_of_scope: "Not handled on carcassonne.gg",
+};
+// Cases of these types the reporter cannot mark as solved: the admins decide on a sanction.
+const NO_MARK_SOLVED_TYPES = ["complaint"];
 
 // Categories of each type. A type without categories stores category = NULL.
 // complaint/no_show is a no-show report (Rivals and CCL); reported_player_id holds the player who did not show up.
@@ -142,20 +168,31 @@ const TABLE_SQL = (name) => `
     related_entity_id TEXT,
     resolution TEXT,
     resolved_at TEXT,
+    waiting_on TEXT,
+    waiting_since TEXT,
+    resolution_code TEXT,
+    resolved_by_user_id INTEGER,
+    first_response_at TEXT,
+    closed_at TEXT,
+    reopened_count INTEGER NOT NULL DEFAULT 0,
     deleted_at TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (submitted_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (submitted_by_player_id) REFERENCES profiles(id) ON DELETE RESTRICT,
     FOREIGN KEY (responsible_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (resolved_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (reported_player_id) REFERENCES profiles(id) ON DELETE SET NULL,
     FOREIGN KEY (match_id) REFERENCES matches(id) ON DELETE SET NULL,
     FOREIGN KEY (duel_id) REFERENCES duels(id) ON DELETE SET NULL,
     FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE SET NULL,
     FOREIGN KEY (challenge_period_id) REFERENCES challenge_periods(id) ON DELETE SET NULL,
     CHECK (case_type IN ('problem', 'complaint', 'request', 'feedback', 'other')),
-    CHECK (status IN ('open', 'in_progress', 'resolved', 'closed')),
-    CHECK (priority IN ('low', 'normal', 'high', 'urgent'))
+    CHECK (status IN ('open', 'in_progress', 'waiting', 'resolved', 'closed')),
+    CHECK (priority IN ('low', 'normal', 'high', 'urgent')),
+    CHECK ((status = 'waiting' AND waiting_on IS NOT NULL AND waiting_on IN (${CASE_WAITING_ON.map((value) => `'${value}'`).join(", ")}))
+      OR (status <> 'waiting' AND waiting_on IS NULL)),
+    CHECK (resolution_code IS NULL OR resolution_code IN (${CASE_RESOLUTION_CODES.map((value) => `'${value}'`).join(", ")}))
   )
 `;
 
@@ -177,6 +214,8 @@ const KEPT_COLUMNS = [
   "match_id", "duel_id", "tournament_id", "challenge_period_id",
   "related_entity_type", "related_entity_id",
   "resolution", "resolved_at", "deleted_at", "created_at", "updated_at",
+  "waiting_on", "waiting_since", "resolution_code", "resolved_by_user_id", "first_response_at", "closed_at",
+  "reopened_count",
 ];
 
 // tournament_cases → cases, keeping the rows, their ids and the AUTOINCREMENT counter. The match id
@@ -202,19 +241,89 @@ async function renameLegacyTable(db) {
 }
 
 // The first version had subject and no 'feedback' type; an interim version also dropped
-// reported_player_id. SQLite cannot drop a column or change a CHECK in place, so the table is rebuilt:
-// subject is dropped without moving its data (details already holds the text), reported_player_id is
-// kept, or added back empty.
+// reported_player_id; phase 2 adds the waiting status and the columns of the case lifecycle. SQLite
+// cannot drop a column or change a CHECK in place, so the table is rebuilt: subject is dropped without
+// moving its data (details already holds the text), reported_player_id is kept, or added back empty.
 async function needsRebuild(db) {
   const table = await dbGet(db, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", [CASES_TABLE]);
   if (!table) return false;
   const columns = new Set((await dbAll(db, `PRAGMA table_info(${CASES_TABLE})`)).map((column) => column.name));
-  return columns.has("subject") || !columns.has("reported_player_id") || !String(table.sql || "").includes("'feedback'");
+  const sql = String(table.sql || "");
+  return columns.has("subject") || !columns.has("reported_player_id") || !sql.includes("'feedback'")
+    || !sql.includes("'waiting'") || !columns.has("resolution_code");
+}
+
+// Phase 2 columns of the cases that existed before them: withdrawn cases get their code, the first public
+// answer of an admin and the time a case was closed are taken from what is known. Runs once, in the
+// rebuild that adds the columns.
+async function backfillLifecycle(db) {
+  const comments = await tableExists(db, "comments");
+  const audit = await tableExists(db, "audit_trail");
+  const withdrawnBy = [];
+  if (comments) {
+    withdrawnBy.push(`EXISTS (
+      SELECT 1 FROM comments cm
+      WHERE cm.entity_type = '${CASE_COMMENT_ENTITY}' AND cm.entity_id = CAST(cases.id AS TEXT)
+        AND cm.author_role = 'system' AND cm.body LIKE 'Withdrawn by reporter.%'
+    )`);
+  }
+  if (audit) {
+    withdrawnBy.push(`EXISTS (
+      SELECT 1 FROM audit_trail a
+      WHERE a.event_type = 'tournament_case.withdrawn' AND a.record_id = CAST(cases.id AS TEXT)
+    )`);
+  }
+  if (withdrawnBy.length) {
+    await dbRun(db, `
+      UPDATE cases SET resolution_code = 'withdrawn'
+      WHERE status = 'closed' AND resolution_code IS NULL AND (${withdrawnBy.join(" OR ")})
+    `);
+  }
+  if (comments) {
+    await dbRun(db, `
+      UPDATE cases SET first_response_at = (
+        SELECT MIN(cm.created_at) FROM comments cm
+        WHERE cm.entity_type = '${CASE_COMMENT_ENTITY}' AND cm.entity_id = CAST(cases.id AS TEXT)
+          AND cm.visibility = 'public' AND cm.author_role = 'agent' AND cm.deleted_at IS NULL
+      )
+      WHERE first_response_at IS NULL
+    `);
+  }
+  await dbRun(db, "UPDATE cases SET closed_at = resolved_at WHERE status = 'closed' AND closed_at IS NULL");
+}
+
+// Phase 1 kept repeated submissions in details, joined with CASE_DETAILS_SEPARATOR. The first part stays
+// the description; each later part becomes a public comment of the reporter, at the time the case was
+// sent (when each part came is not known). Runs once, in the rebuild that adds the phase 2 columns.
+async function migrateDetailsToComments(db) {
+  const rows = await dbAll(
+    db,
+    "SELECT id, details, created_at, submitted_by_user_id, submitted_by_player_id FROM cases WHERE instr(details, ?) > 0",
+    [CASE_DETAILS_SEPARATOR]
+  );
+  for (const row of rows) {
+    const parts = String(row.details).split(CASE_DETAILS_SEPARATOR).map((part) => part.trim()).filter(Boolean);
+    if (parts.length < 2) continue;
+    await dbRun(db, "UPDATE cases SET details = ? WHERE id = ?", [parts[0], row.id]);
+    for (const part of parts.slice(1)) {
+      await dbRun(
+        db,
+        `
+          INSERT INTO comments (entity_type, entity_id, visibility, body, author_user_id, author_player_id,
+            author_role, created_at, updated_at)
+          VALUES (?, ?, 'public', ?, ?, ?, 'reporter', ?, ?)
+        `,
+        [CASE_COMMENT_ENTITY, String(row.id), part, row.submitted_by_user_id ?? null,
+          text(row.submitted_by_player_id) || null, row.created_at, row.created_at]
+      );
+    }
+  }
 }
 
 async function rebuildTable(db) {
   const columns = new Set((await dbAll(db, `PRAGMA table_info(${CASES_TABLE})`)).map((column) => column.name));
   const copied = KEPT_COLUMNS.filter((column) => columns.has(column)).join(", ");
+  const addsLifecycle = !columns.has("resolution_code");
   await dbExec(db, "BEGIN IMMEDIATE TRANSACTION");
   try {
     // The match id sync trigger updates this table; ensureMatchIdReferenceSync re-creates it after the schema.
@@ -226,6 +335,10 @@ async function rebuildTable(db) {
       DROP TABLE ${CASES_TABLE};
       ALTER TABLE cases__rebuilt RENAME TO ${CASES_TABLE};
     `);
+    if (addsLifecycle) {
+      await backfillLifecycle(db);
+      await migrateDetailsToComments(db);
+    }
     await dbExec(db, "COMMIT");
   } catch (error) {
     await dbExec(db, "ROLLBACK").catch(() => {});
@@ -233,7 +346,9 @@ async function rebuildTable(db) {
   }
 }
 
+// Cases write comments (a repeated submission, Withdraw, Mark as solved), so their table comes first.
 export async function ensureTournamentCasesSchema(db) {
+  await ensureCommentsSchema(db);
   await renameLegacyTable(db);
   if (await needsRebuild(db)) await rebuildTable(db);
   await dbExec(db, `${TABLE_SQL(CASES_TABLE)};\n${INDEXES_SQL}`);
@@ -271,9 +386,10 @@ export async function loadTournamentCase(db, id) {
   return dbGet(db, "SELECT * FROM cases WHERE id = ? LIMIT 1", [id]);
 }
 
-// Creates a case. For a case about a duel, the player's open case of the same category on that
-// duel takes the new details instead (one open case per duel, player and category).
-// Returns { case, appended, before }; call it inside the caller's transaction.
+// Creates a case. For a case about a duel, the player's active case of the same category on that
+// duel takes the new details instead (one active case per duel, player and category): they become a
+// public comment of the reporter, and a case that waited for the reporter goes back to in progress.
+// Returns { case, appended, before, comment }; call it inside the caller's transaction.
 export async function createOrAppendTournamentCase(db, fields) {
   const duelId = text(fields.duel_id) || null;
   const category = fields.category || null;
@@ -294,13 +410,26 @@ export async function createOrAppendTournamentCase(db, fields) {
       [duelId, playerId, category, ...OPEN_TOURNAMENT_CASE_STATUSES]
     );
     if (existing) {
-      const joined = [text(existing.details), fields.details].filter(Boolean).join(CASE_DETAILS_SEPARATOR);
+      const comment = await insertComment(db, {
+        entityType: CASE_COMMENT_ENTITY,
+        entityId: existing.id,
+        visibility: "public",
+        body: fields.details,
+        authorRole: "reporter",
+        authorUserId: fields.submitted_by_user_id ?? null,
+        authorPlayerId: playerId || null,
+      });
+      const answered = existing.status === "waiting" && existing.waiting_on === "reporter";
       await dbRun(
         db,
-        `UPDATE cases SET details = ?, updated_at = ${NOW_SQL} WHERE id = ?`,
-        [joined, existing.id]
+        `
+          UPDATE cases
+          SET ${answered ? "status = 'in_progress', waiting_on = NULL, waiting_since = NULL, " : ""}updated_at = ${NOW_SQL}
+          WHERE id = ?
+        `,
+        [existing.id]
       );
-      return { case: await loadTournamentCase(db, existing.id), appended: true, before: existing };
+      return { case: await loadTournamentCase(db, existing.id), appended: true, before: existing, comment };
     }
   }
   const result = await dbRun(
@@ -323,7 +452,7 @@ export async function createOrAppendTournamentCase(db, fields) {
       text(fields.related_entity_type) || null, text(fields.related_entity_id) || null,
     ]
   );
-  return { case: await loadTournamentCase(db, result.lastID), appended: false, before: null };
+  return { case: await loadTournamentCase(db, result.lastID), appended: false, before: null, comment: null };
 }
 
 // What the API returns about a case the player just sent.
@@ -347,6 +476,18 @@ export function formatSubmittedCase(row) {
   };
 }
 
+// A repeated submission: the comment it added and the fields of the case it changed (status, updated_at).
+function appendedChanges(caseResult) {
+  const changes = {};
+  ["status", "waiting_on", "waiting_since", "updated_at"].forEach((key) => {
+    const old = caseResult.before?.[key] ?? null;
+    const value = caseResult.case?.[key] ?? null;
+    if (old !== value) changes[key] = { old, new: value };
+  });
+  if (caseResult.comment) changes.comment = { old: null, new: caseResult.comment.body };
+  return changes;
+}
+
 export function caseAuditEntry(caseResult, metadata = {}) {
   return {
     event_type: caseResult.appended ? "tournament_case.updated" : "tournament_case.created",
@@ -354,9 +495,9 @@ export function caseAuditEntry(caseResult, metadata = {}) {
     action: caseResult.appended ? "update" : "create",
     record_id: String(caseResult.case?.id ?? ""),
     changes: caseResult.appended
-      ? { details: { old: caseResult.before?.details ?? null, new: caseResult.case?.details ?? null } }
+      ? appendedChanges(caseResult)
       : Object.fromEntries(Object.entries(caseResult.case || {}).map(([key, value]) => [key, { old: null, new: value }])),
-    metadata,
+    metadata: caseResult.comment ? { ...metadata, comment_id: caseResult.comment.id } : metadata,
   };
 }
 
@@ -454,11 +595,11 @@ export function reopenUntil(row) {
   return Number.isFinite(resolvedAt) ? new Date(resolvedAt + CASE_REOPEN_DAYS * DAY_MS).toISOString() : null;
 }
 
-// Comment visibilities a role reads and writes in a case. Internal notes come in phase 2.
+// Comment visibilities a role reads and writes in a case. Internal notes are for admins only.
 export function caseCommentAccess(role, row, { hasCounterparty = false } = {}) {
   if (role === "agent") {
-    const visibilities = hasCounterparty ? ["public", "counterparty"] : ["public"];
-    return { read: ["public", "counterparty"], write: visibilities };
+    const visibilities = hasCounterparty ? ["public", "counterparty", "internal"] : ["public", "internal"];
+    return { read: ["public", "counterparty", "internal"], write: visibilities };
   }
   if (role === "reporter") return { read: ["public"], write: row.status === "closed" ? [] : ["public"] };
   if (role === "counterparty") return { read: ["counterparty"], write: isActive(row) ? ["counterparty"] : [] };
@@ -484,6 +625,62 @@ export function buildCaseContextLink(row, { manage = false } = {}) {
 
 // The case page of the site.
 export const buildCasePageLink = (row) => `/player-hub/cases?id=${encodeURIComponent(String(row.id))}`;
+
+// The match badge ("Case #N · In review"): the active cases of these duels, or of the team match
+// `matchId` (its own cases and those of its duels). `playerId`: only the cases this player sent (a
+// player sees their own); without it every case (admins). Oldest first.
+export async function loadActiveMatchCases(db, { duelIds = [], matchId = null, playerId = null } = {}) {
+  const ids = [...new Set((duelIds || []).map(text).filter(Boolean))];
+  const match = text(matchId);
+  if ((!ids.length && !match) || !(await tableExists(db, CASES_TABLE))) return [];
+  const scopes = [];
+  const params = [];
+  if (ids.length) {
+    scopes.push(`c.duel_id IN (${ids.map(() => "?").join(", ")})`);
+    params.push(...ids);
+  }
+  if (match) {
+    scopes.push("c.match_id = ?", "d.match_id = ?");
+    params.push(match, match);
+  }
+  const player = text(playerId);
+  if (player) params.push(player);
+  const rows = await dbAll(
+    db,
+    `
+      SELECT c.id, c.status, c.case_type, c.category, c.duel_id, COALESCE(c.match_id, d.match_id) AS match_id,
+        c.tournament_id, c.related_entity_type, c.related_entity_id, c.created_at
+      FROM cases c
+      LEFT JOIN duels d ON d.id = c.duel_id
+      WHERE c.deleted_at IS NULL
+        AND c.status IN (${OPEN_TOURNAMENT_CASE_STATUSES.map((status) => `'${status}'`).join(", ")})
+        AND (${scopes.join(" OR ")})
+        ${player ? "AND c.submitted_by_player_id = ?" : ""}
+      ORDER BY c.id ASC
+    `,
+    params
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    status: row.status,
+    type_label: TOURNAMENT_CASE_TYPE_LABELS[row.case_type] || row.case_type,
+    category_label: row.category ? TOURNAMENT_CASE_CATEGORY_LABELS[row.category] || row.category : null,
+    duel_id: text(row.duel_id) || null,
+    match_id: text(row.match_id) || null,
+    tournament_id: text(row.tournament_id) || null,
+    link: buildCasePageLink(row),
+  }));
+}
+
+// loadActiveMatchCases grouped by duel id, for the match lists.
+export async function loadActiveCasesByDuel(db, duelIds, { playerId = null } = {}) {
+  const byDuel = new Map();
+  (await loadActiveMatchCases(db, { duelIds, playerId })).forEach((item) => {
+    if (!byDuel.has(item.duel_id)) byDuel.set(item.duel_id, []);
+    byDuel.get(item.duel_id).push(item);
+  });
+  return byDuel;
+}
 
 // The cases page list: every case the user may open, in all statuses, newest first. A global admin
 // gets all of them; anyone else the ones they sent, the ones of the tournaments and Fantasy leagues
@@ -551,6 +748,9 @@ export async function listViewerCases(db, user) {
       type_label: TOURNAMENT_CASE_TYPE_LABELS[row.case_type] || row.case_type,
       category_label: row.category ? TOURNAMENT_CASE_CATEGORY_LABELS[row.category] || row.category : null,
       status: row.status,
+      waiting_on: row.status === "waiting" ? row.waiting_on || null : null,
+      resolution_code: RESOLVED_STATUSES.includes(row.status) ? row.resolution_code || null : null,
+      resolved_by: caseResolvedBy(row),
       viewer_role: role,
       tournament: tournamentId
         ? { id: tournamentId, name: text(row.tournament_short_title) || text(row.tournament_name) || tournamentId }
@@ -572,6 +772,35 @@ const person = (id, nickname, name) => {
   const value = text(id);
   return value ? { id: value, name: text(nickname) || text(name) || value } : null;
 };
+
+// Who resolved the case: the reporter (Mark as solved), an admin, or the system (a code without a user,
+// such as no_response); null for an active case or one resolved before phase 2.
+export function caseResolvedBy(row) {
+  if (!RESOLVED_STATUSES.includes(row?.status)) return null;
+  const userId = Number(row.resolved_by_user_id);
+  if (Number.isInteger(userId) && userId > 0) {
+    return Number(row.submitted_by_user_id) === userId ? "reporter" : "agent";
+  }
+  return row.resolution_code === "no_response" ? "system" : null;
+}
+
+// The latest public comment an admin wrote in the case, or null: Mark as solved needs one and makes
+// its text the resolution.
+export async function lastAgentPublicReply(db, caseId) {
+  if (!(await tableExists(db, "comments"))) return null;
+  return dbGet(
+    db,
+    `
+      SELECT * FROM comments
+      WHERE entity_type = ? AND entity_id = ? AND visibility = 'public' AND author_role = 'agent' AND deleted_at IS NULL
+      ORDER BY julianday(created_at) DESC, id DESC
+      LIMIT 1
+    `,
+    [CASE_COMMENT_ENTITY, String(caseId)]
+  );
+}
+
+const codeOption = (code) => ({ code, label: CASE_RESOLUTION_CODE_LABELS[code] });
 
 // The case as the viewer may see it: the reporter's text and name and the player the case is about
 // are hidden from the other side; the reported player only admins see.
@@ -622,6 +851,11 @@ export async function loadCaseView(db, row, role, { now = new Date(), globalAdmi
     : null;
   const until = role === "reporter" ? reopenUntil(row) : null;
   const access = caseCommentAccess(role, row, { hasCounterparty: !!counterpartyId });
+  const resolved = RESOLVED_STATUSES.includes(row.status);
+  const codeVisible = resolved && (resolutionVisible || row.resolution_code === "no_response");
+  const canMarkSolved = role === "reporter" && ["in_progress", "waiting"].includes(row.status)
+    && !NO_MARK_SOLVED_TYPES.includes(row.case_type) && !!(await lastAgentPublicReply(db, row.id));
+  const canClose = agent && globalAdmin && row.status !== "closed";
   return {
     case: {
       id: row.id,
@@ -633,9 +867,17 @@ export async function loadCaseView(db, row, role, { now = new Date(), globalAdmi
       priority: row.priority,
       details: counterparty ? null : row.details,
       resolution: resolutionVisible ? row.resolution || null : null,
+      resolution_code: codeVisible ? row.resolution_code || null : null,
+      resolution_code_label: codeVisible && row.resolution_code ? CASE_RESOLUTION_CODE_LABELS[row.resolution_code] || null : null,
+      resolved_by: codeVisible ? caseResolvedBy(row) : null,
+      waiting_on: row.status === "waiting" ? row.waiting_on || null : null,
+      waiting_since: row.status === "waiting" ? toIso(row.waiting_since) : null,
+      reopened_count: Number(row.reopened_count || 0),
+      first_response_at: agent ? toIso(row.first_response_at) : null,
       responsible: text(context.responsible_name) || (row.responsible_user_id ? `Admin #${row.responsible_user_id}` : null),
       created_at: toIso(row.created_at),
       resolved_at: toIso(row.resolved_at),
+      closed_at: toIso(row.closed_at),
       // The version an edit (PATCH, withdraw, reopen) sends back as expected_updated_at.
       updated_at: row.updated_at,
       tournament: tournamentId
@@ -655,10 +897,18 @@ export async function loadCaseView(db, row, role, { now = new Date(), globalAdmi
     viewer_role: role,
     permissions: {
       can_manage: agent,
-      can_close: agent && globalAdmin && row.status !== "closed",
+      can_close: canClose,
+      // Closing needs a code, unless it closes a resolved case that has one.
+      close_needs_code: canClose && !(row.status === "resolved" && row.resolution_code),
       can_delete: agent && globalAdmin,
       can_comment: access.write.length > 0,
       comment_visibilities: access.write,
+      // Reply & wait (POST /comments { then: "wait" }).
+      can_wait: agent && isActive(row),
+      waiting_options: agent ? CASE_WAITING_ON.filter((value) => value !== "counterparty" || !!counterpartyId) : [],
+      resolve_codes: agent ? CASE_RESOLVE_CODES.map(codeOption) : [],
+      close_codes: canClose ? CASE_CLOSE_CODES.map(codeOption) : [],
+      can_mark_solved: canMarkSolved,
       can_withdraw: role === "reporter" && isActive(row),
       can_reopen: !!until && Date.parse(until) >= now.getTime(),
       reopen_until: until,
@@ -684,17 +934,57 @@ function caseChangeAuditEntry(before, after, action, eventType = null) {
   };
 }
 
-// Status changes an admin makes (PATCH): Take, Resolve, Close, Reopen.
+// Status changes an admin makes (PATCH): Take, Wait (On hold), Resolve, Close, Reopen.
 const AGENT_TRANSITIONS = {
-  open: ["in_progress", "resolved", "closed"],
-  in_progress: ["resolved", "closed"],
+  open: ["in_progress", "waiting", "resolved", "closed"],
+  in_progress: ["waiting", "resolved", "closed"],
+  waiting: ["in_progress", "resolved", "closed"],
   resolved: ["closed", "in_progress"],
   closed: ["in_progress"],
 };
 
+// The comment actions that also change the case (POST /comments { then }): an admin's Reply & wait.
+// A comment never resolves a case: resolving is its own PATCH { status: "resolved", resolution, resolution_code }.
+export const CASE_COMMENT_THEN = ["wait"];
+
+// The case fields a comment changes, or {} (see afterCreate of the adapter). `nowText` as CURRENT_TIMESTAMP.
+export function caseChangesAfterComment(row, comment, { then = null, userId = null, nowText } = {}) {
+  const fields = {};
+  const role = comment.author_role;
+  const visibility = comment.visibility;
+  if (role === "agent" && visibility === "public" && !row.first_response_at) fields.first_response_at = comment.created_at;
+  let status = row.status;
+  // The first answer of an admin takes the case.
+  if (role === "agent" && visibility !== "internal" && status === "open") status = "in_progress";
+  // The answer of the party the case waits for brings it back to the admins.
+  if (status === "waiting" && ((row.waiting_on === "reporter" && role === "reporter")
+    || (row.waiting_on === "counterparty" && role === "counterparty"))) {
+    status = "in_progress";
+  }
+  if (then === "wait" && role === "agent") {
+    const waitingOn = visibility === "counterparty" ? "counterparty" : "reporter";
+    if (row.status !== "waiting" || row.waiting_on !== waitingOn) {
+      fields.waiting_on = waitingOn;
+      fields.waiting_since = nowText;
+    }
+    status = "waiting";
+  }
+  if (status !== row.status) {
+    fields.status = status;
+    if (status !== "waiting") {
+      fields.waiting_on = null;
+      fields.waiting_since = null;
+    }
+  }
+  if (status !== row.status && role === "agent" && !row.responsible_user_id && userId) fields.responsible_user_id = userId;
+  return fields;
+}
+
 // The comments.js adapter of a case: the reporter and admins write public comments; admins and the
-// other side write in the counterparty thread, which the reporter does not see.
-export function createCaseCommentAdapter() {
+// other side write in the counterparty thread, which the reporter does not see; admins write internal
+// notes, which only admins see.
+export function createCaseCommentAdapter({ now = () => new Date() } = {}) {
+  const nowText = () => new Date(now()).toISOString().replace("T", " ").slice(0, 19);
   return {
     async load(db, entityId) {
       const id = Number(entityId);
@@ -712,8 +1002,36 @@ export function createCaseCommentAdapter() {
       const role = await caseViewerRole(db, user, row);
       return role || "user";
     },
-    // A comment changes the case: an admin editing it sees "The case has changed" and reloads.
-    async afterCreate(db, { entity }) {
+    // { error, status } when the comment may not carry `then`, else null.
+    async validateThen(db, user, entity, then, { visibility } = {}) {
+      if (!CASE_COMMENT_THEN.includes(then)) return { status: 400, error: "Unknown action" };
+      if ((await caseViewerRole(db, user, entity)) !== "agent") return { status: 403, error: "Only admins can wait for an answer" };
+      if (!isActive(entity)) return { status: 409, error: "Only an active case can wait for an answer" };
+      if (visibility === "internal") return { status: 400, error: "An internal note cannot wait for an answer" };
+      return null;
+    },
+    // A comment changes the case (caseChangesAfterComment); at least updated_at, so that an admin
+    // editing it sees "The case has changed" and reloads. Runs in the transaction of the comment.
+    // Returns the audit entries of the change.
+    async afterCreate(db, { user, entity, comment, then = null }) {
+      const before = await loadTournamentCase(db, entity.id);
+      if (!before) return [];
+      const fields = caseChangesAfterComment(before, comment, { then, userId: actorUserId(user), nowText: nowText() });
+      const keys = Object.keys(fields);
+      await dbRun(
+        db,
+        `UPDATE cases SET ${keys.map((key) => `${key} = ?, `).join("")}updated_at = ${NOW_SQL} WHERE id = ?`,
+        [...keys.map((key) => fields[key]), entity.id]
+      );
+      if (!keys.some((key) => key !== "first_response_at")) return [];
+      const after = await loadTournamentCase(db, entity.id);
+      const entry = caseChangeAuditEntry(before, after, "update");
+      delete entry.changes.updated_at;
+      entry.metadata.comment_id = comment.id;
+      return [entry];
+    },
+    // An edited or deleted comment changes the case too (the latest answer of an admin, for one).
+    async afterChange(db, { entity }) {
       await dbRun(db, `UPDATE cases SET updated_at = ${NOW_SQL} WHERE id = ?`, [entity.id]);
     },
     auditMetadata: (row) => ({
@@ -728,10 +1046,12 @@ export function createCaseCommentAdapter() {
 // POST /fantasy/:leagueId/cases — feedback about a Fantasy league, from the Fantasy page.
 // GET /tournament-cases — the cases page list (listViewerCases).
 // GET /tournament-cases/:caseId — the case page: the case as the viewer may see it and their permissions.
-// PATCH /tournament-cases/:caseId — an admin changes the status (Take, Resolve, Close, Reopen) and the resolution.
-// POST /tournament-cases/:caseId/withdraw — the reporter withdraws an active case.
+// PATCH /tournament-cases/:caseId — an admin changes the status (Take, On hold, Resolve, Close, Reopen),
+// the resolution and its code; `note` adds an internal note (required for On hold). Close is for global admins.
+// POST /tournament-cases/:caseId/withdraw — the reporter withdraws an active case (code withdrawn).
 // POST /tournament-cases/:caseId/reopen — the reporter reopens a resolved case within CASE_REOPEN_DAYS.
-// POST /tournament-cases/:caseId/close — an admin closes a case (status = closed).
+// POST /tournament-cases/:caseId/solve — the reporter marks a case in progress as solved (Mark as solved).
+// POST /tournament-cases/:caseId/close — a global admin closes a case, as PATCH { status: "closed" }.
 // DELETE /tournament-cases/:caseId — an admin soft-deletes a case (deleted_at is set); a Fantasy league
 // case only a global admin, its league admins cannot.
 export function registerTournamentCaseRoutes(app, {
@@ -883,7 +1203,7 @@ export function registerTournamentCaseRoutes(app, {
       db,
       `
         UPDATE cases
-        SET ${keys.map((key) => `${key} = ?`).join(", ")}, updated_at = ${NOW_SQL}
+        SET ${keys.map((key) => `${key} = ?, `).join("")}updated_at = ${NOW_SQL}
         WHERE id = ? AND updated_at = ? AND deleted_at IS NULL
       `,
       [...keys.map((key) => fields[key]), before.id, before.updated_at]
@@ -905,6 +1225,23 @@ export function registerTournamentCaseRoutes(app, {
     }
   });
 
+  // The admin match editor's badge: the active cases of a team match (and its duels) that the user manages.
+  app.get("/tournament-cases/match-cases", requireAuthenticated, async (req, res) => {
+    try {
+      res.set?.("Cache-Control", "no-store");
+      const matchId = text(req.query?.match_id);
+      if (!matchId) return res.status(400).json({ ok: false, message: "Invalid match id" });
+      const items = [];
+      for (const item of await loadActiveMatchCases(db, { matchId })) {
+        if (await canManageTournamentCase(db, req.user, item)) items.push(item);
+      }
+      return res.json({ ok: true, cases: items });
+    } catch (error) {
+      logger.error?.("Failed to load match cases", error);
+      return res.status(500).json({ ok: false, message: "Failed to load cases" });
+    }
+  });
+
   app.get("/tournament-cases/:caseId", requireAuthenticated, async (req, res) => {
     try {
       res.set?.("Cache-Control", "no-store");
@@ -917,48 +1254,141 @@ export function registerTournamentCaseRoutes(app, {
     }
   });
 
+  // Writes `fields` and the comment (when given) in one transaction; false when the case changed meanwhile.
+  async function updateCaseWithComment(before, fields, comment) {
+    if (!comment) return updateCase(before, fields);
+    await dbExec(db, "BEGIN IMMEDIATE TRANSACTION");
+    try {
+      if (!(await updateCase(before, fields))) {
+        await dbExec(db, "ROLLBACK");
+        return false;
+      }
+      await insertComment(db, { entityType: CASE_COMMENT_ENTITY, entityId: before.id, visibility: "public", ...comment });
+      await dbExec(db, "COMMIT");
+      return true;
+    } catch (error) {
+      await dbExec(db, "ROLLBACK").catch(() => {});
+      throw error;
+    }
+  }
+
+  const bad = (status, message, code = undefined) => ({ status, message, code });
+
+  // The fields an admin's change of the case writes, and the internal note it adds, or { error }.
+  // body: { status, resolution, resolution_code, waiting_on, note }.
+  async function agentChange(req, before, body) {
+    const status = body.status === undefined ? before.status : text(body.status).toLowerCase();
+    if (!TOURNAMENT_CASE_STATUSES.has(status)) return { error: bad(400, "Choose a valid status") };
+    if (status !== before.status && !(AGENT_TRANSITIONS[before.status] || []).includes(status)) {
+      return { error: bad(409, `A ${before.status.replace("_", " ")} case cannot become ${status.replace("_", " ")}`) };
+    }
+    const globalAdmin = Number(req.user?.admin) === 1;
+    if (status === "closed" && before.status !== "closed" && !globalAdmin) {
+      return { error: bad(403, "Only global admins can close a case") };
+    }
+    let resolution = before.resolution ?? null;
+    if (Object.prototype.hasOwnProperty.call(body, "resolution")) {
+      const normalized = normalizeOptionalText(body.resolution, "The resolution");
+      if (normalized.error) return { error: bad(400, normalized.error) };
+      resolution = normalized.value;
+    }
+    const note = normalizeOptionalText(body.note, "The note");
+    if (note.error) return { error: bad(400, note.error) };
+    const askedCode = text(body.resolution_code).toLowerCase() || null;
+    const userId = actorUserId(req.user);
+    const nowText = nowSqlText();
+    const fields = {};
+
+    if (status === "waiting") {
+      const waitingOn = text(body.waiting_on).toLowerCase() || (before.status === "waiting" ? before.waiting_on : "");
+      if (!CASE_WAITING_ON.includes(waitingOn)) return { error: bad(400, "Choose whom the case waits for") };
+      if (waitingOn === "counterparty" && !(await caseCounterpartyPlayerId(db, before))) {
+        return { error: bad(400, "This case has no other side") };
+      }
+      // On hold: the reason is for the admins.
+      if (waitingOn === "external" && before.waiting_on !== "external" && !note.value) {
+        return { error: bad(400, "Write an internal note: why the case is on hold") };
+      }
+      if (before.status !== "waiting" || before.waiting_on !== waitingOn) {
+        fields.waiting_on = waitingOn;
+        fields.waiting_since = nowText;
+      }
+    }
+
+    let code = before.resolution_code ?? null;
+    if (status === "resolved") {
+      if (askedCode || before.status !== "resolved") {
+        if (!CASE_RESOLVE_CODES.includes(askedCode || "")) return { error: bad(400, "Choose the resolution code") };
+        code = askedCode;
+      }
+      if (!resolution) return { error: bad(400, "Write the resolution for the player") };
+    } else if (status === "closed") {
+      if (askedCode) {
+        if (!CASE_CLOSE_CODES.includes(askedCode) && !(before.status === "closed" && askedCode === before.resolution_code)) {
+          return { error: bad(400, "Choose why the case is closed") };
+        }
+        code = askedCode;
+      } else if (!(before.status === "resolved" && before.resolution_code) && before.status !== "closed") {
+        return { error: bad(400, "Choose why the case is closed") };
+      }
+    } else if (askedCode) {
+      return { error: bad(400, "Only a resolved or closed case has a resolution code") };
+    }
+    if (code !== (before.resolution_code ?? null)) fields.resolution_code = code;
+
+    if (status !== before.status) {
+      fields.status = status;
+      if (before.status === "waiting") {
+        fields.waiting_on = null;
+        fields.waiting_since = null;
+      }
+      if (status === "resolved") {
+        fields.resolved_at = nowText;
+        fields.resolved_by_user_id = userId;
+        fields.closed_at = null;
+      } else if (status === "closed") {
+        fields.resolved_at = before.resolved_at || nowText;
+        fields.resolved_by_user_id = before.resolved_by_user_id ?? userId;
+        fields.closed_at = nowText;
+      } else {
+        // Active again: Take, On hold or Reopen.
+        Object.assign(fields, { resolved_at: null, closed_at: null, resolution_code: null, resolved_by_user_id: null });
+        if (RESOLVED_STATUSES.includes(before.status)) fields.reopened_count = Number(before.reopened_count || 0) + 1;
+      }
+      // The admin who takes, holds or resolves an unassigned case becomes responsible for it.
+      if (!before.responsible_user_id && status !== "closed") fields.responsible_user_id = userId;
+    }
+    if ((resolution ?? null) !== (before.resolution ?? null)) fields.resolution = resolution;
+    Object.keys(fields).forEach((key) => {
+      if ((fields[key] ?? null) === (before[key] ?? null)) delete fields[key];
+    });
+    const comment = note.value
+      ? { visibility: "internal", body: note.value, authorRole: "agent", authorUserId: userId, authorPlayerId: actorPlayerId(req.user) || null }
+      : null;
+    return { fields, comment };
+  }
+
+  const sendError = (res, error) => res.status(error.status).json({ ok: false, ...(error.code ? { code: error.code } : {}), message: error.message });
+
+  // An admin's change: PATCH, and POST /close as PATCH { status: "closed" }.
+  async function applyAgentChange(req, res, body) {
+    const before = await loadManagedCase(req, res);
+    if (!before) return undefined;
+    if (isStale(req, before)) return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
+    const change = await agentChange(req, before, body);
+    if (change.error) return sendError(res, change.error);
+    if (!Object.keys(change.fields).length && !change.comment) return sendView(req, res, before, "agent");
+    if (!(await updateCaseWithComment(before, change.fields, change.comment))) {
+      return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
+    }
+    const after = await loadTournamentCase(db, before.id);
+    logChange(req, before, after, "update");
+    return sendView(req, res, after, "agent");
+  }
+
   app.patch("/tournament-cases/:caseId", requireAuthenticated, requireTrustedJsonRequest, async (req, res) => {
     try {
-      const before = await loadManagedCase(req, res);
-      if (!before) return undefined;
-      if (isStale(req, before)) return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
-
-      const body = req.body || {};
-      const status = body.status === undefined ? before.status : text(body.status).toLowerCase();
-      if (!TOURNAMENT_CASE_STATUSES.has(status)) return res.status(400).json({ ok: false, message: "Choose a valid status" });
-      let resolution = before.resolution ?? null;
-      if (Object.prototype.hasOwnProperty.call(body, "resolution")) {
-        const normalized = normalizeOptionalText(body.resolution, "The resolution");
-        if (normalized.error) return res.status(400).json({ ok: false, message: normalized.error });
-        resolution = normalized.value;
-      }
-      if (status !== before.status && !(AGENT_TRANSITIONS[before.status] || []).includes(status)) {
-        return res.status(409).json({ ok: false, message: `A ${before.status.replace("_", " ")} case cannot become ${status.replace("_", " ")}` });
-      }
-      if (status === "resolved" && !resolution) {
-        return res.status(400).json({ ok: false, message: "Write the resolution for the player" });
-      }
-
-      const fields = {};
-      if (status !== before.status) {
-        fields.status = status;
-        if (status === "resolved") fields.resolved_at = nowSqlText();
-        else if (status === "closed") fields.resolved_at = before.resolved_at || nowSqlText();
-        else fields.resolved_at = null;
-        // The admin who takes or resolves an unassigned case becomes responsible for it.
-        if (!before.responsible_user_id && (status === "in_progress" || status === "resolved")) {
-          fields.responsible_user_id = actorUserId(req.user);
-        }
-      }
-      if ((resolution ?? null) !== (before.resolution ?? null)) fields.resolution = resolution;
-      if (!Object.keys(fields).length) return sendView(req, res, before, "agent");
-
-      if (!(await updateCase(before, fields))) {
-        return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
-      }
-      const after = await loadTournamentCase(db, before.id);
-      logChange(req, before, after, "update");
-      return sendView(req, res, after, "agent");
+      return await applyAgentChange(req, res, req.body || {});
     } catch (error) {
       logger.error?.("Failed to update tournament case", error);
       return res.status(500).json({ ok: false, message: "Failed to update the case" });
@@ -989,24 +1419,22 @@ export function registerTournamentCaseRoutes(app, {
       const reason = normalizeOptionalText(req.body?.reason, "The reason");
       if (reason.error) return res.status(400).json({ ok: false, message: reason.error });
 
-      await dbExec(db, "BEGIN IMMEDIATE TRANSACTION");
-      try {
-        if (!(await updateCase(before, { status: "closed", resolved_at: nowSqlText() }))) {
-          await dbExec(db, "ROLLBACK");
-          return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
-        }
-        await insertComment(db, {
-          entityType: CASE_COMMENT_ENTITY,
-          entityId: before.id,
-          visibility: "public",
-          body: reason.value ? `Withdrawn by reporter.\n\nReason: ${reason.value}` : "Withdrawn by reporter.",
-          authorRole: "system",
-        });
-        await dbExec(db, "COMMIT");
-      } catch (error) {
-        await dbExec(db, "ROLLBACK").catch(() => {});
-        throw error;
-      }
+      const nowText = nowSqlText();
+      const userId = actorUserId(req.user);
+      const withdrawn = await updateCaseWithComment(before, {
+        status: "closed",
+        resolution_code: "withdrawn",
+        resolved_at: nowText,
+        closed_at: nowText,
+        resolved_by_user_id: userId,
+        submitted_by_user_id: before.submitted_by_user_id ?? userId,
+        waiting_on: null,
+        waiting_since: null,
+      }, {
+        body: reason.value ? `Withdrawn by reporter.\n\nReason: ${reason.value}` : "Withdrawn by reporter.",
+        authorRole: "system",
+      });
+      if (!withdrawn) return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
       const after = await loadTournamentCase(db, before.id);
       logChange(req, before, after, "update", "tournament_case.withdrawn");
       return sendView(req, res, after, role);
@@ -1030,26 +1458,20 @@ export function registerTournamentCaseRoutes(app, {
       if (explanation.error) return res.status(400).json({ ok: false, message: explanation.error });
       if (!explanation.value) return res.status(400).json({ ok: false, message: "Explain why the case should be reopened" });
 
-      await dbExec(db, "BEGIN IMMEDIATE TRANSACTION");
-      try {
-        if (!(await updateCase(before, { status: "in_progress", resolved_at: null }))) {
-          await dbExec(db, "ROLLBACK");
-          return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
-        }
-        await insertComment(db, {
-          entityType: CASE_COMMENT_ENTITY,
-          entityId: before.id,
-          visibility: "public",
-          body: explanation.value,
-          authorRole: "reporter",
-          authorUserId: actorUserId(req.user),
-          authorPlayerId: actorPlayerId(req.user) || null,
-        });
-        await dbExec(db, "COMMIT");
-      } catch (error) {
-        await dbExec(db, "ROLLBACK").catch(() => {});
-        throw error;
-      }
+      const reopened = await updateCaseWithComment(before, {
+        status: "in_progress",
+        resolved_at: null,
+        closed_at: null,
+        resolution_code: null,
+        resolved_by_user_id: null,
+        reopened_count: Number(before.reopened_count || 0) + 1,
+      }, {
+        body: explanation.value,
+        authorRole: "reporter",
+        authorUserId: actorUserId(req.user),
+        authorPlayerId: actorPlayerId(req.user) || null,
+      });
+      if (!reopened) return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
       const after = await loadTournamentCase(db, before.id);
       logChange(req, before, after, "update", "tournament_case.reopened");
       return sendView(req, res, after, role);
@@ -1059,23 +1481,47 @@ export function registerTournamentCaseRoutes(app, {
     }
   });
 
+  // Mark as solved: the reporter accepts the latest public answer of an admin as the resolution.
+  app.post("/tournament-cases/:caseId/solve", requireAuthenticated, requireTrustedJsonRequest, async (req, res) => {
+    try {
+      const viewed = await loadReporterCase(req, res);
+      if (!viewed) return undefined;
+      const { row: before, role } = viewed;
+      if (NO_MARK_SOLVED_TYPES.includes(before.case_type)) {
+        return res.status(403).json({ ok: false, message: "An admin decides on a complaint" });
+      }
+      if (!["in_progress", "waiting"].includes(before.status)) {
+        return res.status(403).json({ ok: false, message: "Only a case in progress can be marked as solved" });
+      }
+      const reply = await lastAgentPublicReply(db, before.id);
+      if (!reply) return res.status(403).json({ ok: false, message: "The admins have not answered yet" });
+      const nowText = nowSqlText();
+      const userId = actorUserId(req.user);
+      const solved = await updateCaseWithComment(before, {
+        status: "resolved",
+        resolution: reply.body,
+        resolution_code: "answered",
+        resolved_at: nowText,
+        resolved_by_user_id: userId,
+        submitted_by_user_id: before.submitted_by_user_id ?? userId,
+        closed_at: null,
+        waiting_on: null,
+        waiting_since: null,
+      }, { body: "Marked as solved by the reporter.", authorRole: "system" });
+      if (!solved) return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
+      const after = await loadTournamentCase(db, before.id);
+      logChange(req, before, after, "update", "tournament_case.solved");
+      return sendView(req, res, after, role);
+    } catch (error) {
+      logger.error?.("Failed to mark tournament case as solved", error);
+      return res.status(500).json({ ok: false, message: "Failed to mark the case as solved" });
+    }
+  });
+
+  // POST /close { resolution_code, resolution?, expected_updated_at? } = PATCH { status: "closed", … }.
   app.post("/tournament-cases/:caseId/close", requireAuthenticated, requireTrustedJsonRequest, async (req, res) => {
     try {
-      const before = await loadManagedCase(req, res);
-      if (!before) return undefined;
-      if (before.status === "closed") return res.json({ ok: true, case: formatSubmittedCase(before) });
-      await dbRun(
-        db,
-        `
-          UPDATE cases
-          SET status = 'closed', resolved_at = COALESCE(resolved_at, CURRENT_TIMESTAMP), updated_at = ${NOW_SQL}
-          WHERE id = ? AND deleted_at IS NULL
-        `,
-        [before.id]
-      );
-      const after = await loadTournamentCase(db, before.id);
-      logChange(req, before, after, "update");
-      return res.json({ ok: true, case: formatSubmittedCase(after) });
+      return await applyAgentChange(req, res, { ...(req.body || {}), status: "closed" });
     } catch (error) {
       logger.error?.("Failed to close tournament case", error);
       return res.status(500).json({ ok: false, message: "Failed to close the case" });
