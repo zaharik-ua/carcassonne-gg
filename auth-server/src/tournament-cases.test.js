@@ -924,7 +924,7 @@ test("Reply & wait: the case waits for the reporter or the other side until they
   assert.equal((await view()).body.case.status, "in_progress");
 });
 
-test("On hold: waiting for nobody in the case needs an internal note", async (t) => {
+test("Waiting set in the status: for the reporter without a comment, On hold with an optional internal note", async (t) => {
   const db = await createCaseDatabase(t);
   const api = createApi(db, { now: () => NOW });
   const params = { caseId: "1" };
@@ -932,7 +932,16 @@ test("On hold: waiting for nobody in the case needs an internal note", async (t)
 
   assert.equal((await patch({ status: "waiting" })).status, 400);
   assert.equal((await patch({ status: "waiting", waiting_on: "nobody" })).status, 400);
-  assert.equal((await patch({ status: "waiting", waiting_on: "external" })).status, 400);
+  // After a plain Reply the admin sets the case waiting for the reporter; no comment is added.
+  const forReporter = await patch({ status: "waiting", waiting_on: "reporter" });
+  assert.equal(forReporter.status, 200, JSON.stringify(forReporter.body));
+  assert.equal(forReporter.body.case.waiting_on, "reporter");
+  assert.deepEqual(await all(db, "SELECT id FROM comments WHERE entity_id = '1'"), []);
+  // On hold without a note, then with one.
+  const bare = await patch({ status: "waiting", waiting_on: "external" });
+  assert.equal(bare.status, 200, JSON.stringify(bare.body));
+  assert.equal(bare.body.case.waiting_on, "external");
+  assert.equal((await patch({ status: "in_progress" })).status, 200);
   const held = await patch({ status: "waiting", waiting_on: "external", note: "Waiting for BGA support" });
   assert.equal(held.status, 200, JSON.stringify(held.body));
   assert.equal(held.body.case.status, "waiting");

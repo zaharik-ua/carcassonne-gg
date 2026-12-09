@@ -1305,10 +1305,6 @@ export function registerTournamentCaseRoutes(app, {
       if (waitingOn === "counterparty" && !(await caseCounterpartyPlayerId(db, before))) {
         return { error: bad(400, "This case has no other side") };
       }
-      // On hold: the reason is for the admins.
-      if (waitingOn === "external" && before.waiting_on !== "external" && !note.value) {
-        return { error: bad(400, "Write an internal note: why the case is on hold") };
-      }
       if (before.status !== "waiting" || before.waiting_on !== waitingOn) {
         fields.waiting_on = waitingOn;
         fields.waiting_since = nowText;
