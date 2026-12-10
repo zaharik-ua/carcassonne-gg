@@ -129,6 +129,7 @@ import { ensureCclFansChoiceSchema, registerCclFansChoiceRoutes } from "./ccl-fa
 import { ensureFantasySchema, registerFantasyRoutes } from "./fantasy.js";
 import { registerBgaReplayAdminRoutes } from "./bga-replay-admin.js";
 import { loadPublicGamesByDuelIds } from "./bga-replay-public.js";
+import { ensurePublicApiSchema, registerPublicDataApiRoutes } from "./public-data-api.js";
 import { ensureMatchIdReferenceSync } from "./match-id-sync.js";
 import { ensureCategoriesSchema, isSystemTournamentCategory, serializeCategory } from "./categories.js";
 import {
@@ -8156,6 +8157,9 @@ function scheduleApplicationSchemas() {
   ensureEventsSchema(db).catch((error) => {
     console.error("Failed to ensure events schema", error);
   });
+  ensurePublicApiSchema(db).catch((error) => {
+    console.error("Failed to ensure public API schema", error);
+  });
   const tournamentCasesSchemaReady = ensureTournamentCasesSchema(db).catch((error) => {
     console.error("Failed to ensure cases schema", error);
     throw error;
@@ -8679,6 +8683,17 @@ registerBgaPlayerAvatarRoutes(app, {
 registerMonobankJarRoutes(app, {
   token: process.env.MONOBANK_TOKEN,
   sendId: process.env.MONOBANK_JAR_SEND_ID,
+});
+
+const publicDataApi = registerPublicDataApiRoutes(app, {
+  db,
+  requireAdmin,
+  requireTrustedJsonRequest,
+  getAuditActor,
+  logAuditEvent,
+  snapshotDir: process.env.PUBLIC_API_SNAPSHOT_DIR
+    ? path.resolve(process.env.PUBLIC_API_SNAPSHOT_DIR)
+    : path.join(path.dirname(dbFullPath), "public-api-snapshots"),
 });
 
 function requireActorAuthenticated(req, res, next) {
@@ -26976,6 +26991,8 @@ inPersonSchemaReady
     app.listen(PORT, () => {
       console.log(`Auth server running on port ${PORT}`);
     });
+    // Public data API: flushes key usage counters and rebuilds the bulk snapshots on a timer.
+    publicDataApi.startBackgroundJobs();
     // The BGA updater writes CCL results straight into duels; move the brackets on every minute.
     startCclBracketSync(db, {
       logAuditEvent: (entry, done) => logAuditEvent({ actor_user_id: null, ...entry }, done),

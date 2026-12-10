@@ -1113,6 +1113,7 @@
   const PROFILE_GG_ELO_SCRIPT_URL = `${AUTH_BASE}/admin-scripts/profile-gg-elo`;
   const PROFILE_BGA_DATA_SCRIPT_URL = `${AUTH_BASE}/admin-scripts/profile-bga-data`;
   const BGA_REPLAY_BUDGET_URL = `${AUTH_BASE}/admin/bga-replay-budget`;
+  const API_KEYS_URL = `${AUTH_BASE}/admin/api-keys`;
   const STREAMER_SCOREBOARD_STYLE_OPTIONS = ["Default", "Nallerheim"];
 
   const SECTION_CONFIG = {
@@ -1257,6 +1258,16 @@
       createLabel: "New override",
       load: () => apiJson(BGA_REPLAY_BUDGET_URL, { method: "GET" }).then((data) => [data]),
     },
+    apiKeys: {
+      key: "apiKeys",
+      title: "Public API Keys",
+      buttonLabel: "Details",
+      createLabel: "Create key",
+      load: () => apiJson(API_KEYS_URL, { method: "GET" }).then((data) => {
+        state.apiKeysSnapshots = data.snapshots || null;
+        return data.keys || [];
+      }),
+    },
     systemSettings: {
       key: "systemSettings",
       title: "System Settings",
@@ -1340,6 +1351,8 @@
     duelFormats: [],
     maintenanceScripts: [],
     bgaReplayQueue: [],
+    apiKeys: [],
+    apiKeysSnapshots: null,
     systemSettings: [],
     matchesReference: [],
     profilesPublic: [],
@@ -7476,6 +7489,185 @@
     });
   }
 
+  function formatApiKeyDate(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "never";
+    const ms = Date.parse(raw.includes("T") ? raw : `${raw.replace(" ", "T")}Z`);
+    return Number.isFinite(ms) ? new Date(ms).toLocaleString() : raw;
+  }
+
+  function renderApiKeys() {
+    sectionTitle.textContent = "Public API Keys";
+    sectionCreateBtn.textContent = "Create key";
+    sectionCreateBtn.classList.remove("hidden");
+    sectionCreateBtn.onclick = () => openApiKeyCreateForm();
+
+    sectionList.innerHTML = "";
+    const snapshots = state.apiKeysSnapshots;
+    const files = Object.entries(snapshots?.files || {});
+    sectionList.appendChild(createListRow({
+      imageSrc: "",
+      imageAlt: "Snapshots",
+      imageRound: false,
+      title: "Bulk snapshots (gzip NDJSON)",
+      subtitle: snapshots?.generated_at
+        ? `Built ${formatApiKeyDate(snapshots.generated_at)} • ${files.map(([name, file]) => `${name}: ${file.rows} rows`).join(" • ")}`
+        : "Not built yet",
+      buttonLabel: "Rebuild",
+      onClick: async () => {
+        try {
+          await apiJson(`${API_KEYS_URL}/snapshots/rebuild`, { method: "POST", body: "{}" });
+          setStatus("Snapshot rebuild started. Reopen this section in a few minutes.", false);
+        } catch (error) {
+          setStatus(error?.message || "Failed to start the snapshot rebuild.", true);
+        }
+      },
+    }));
+
+    if (!state.apiKeys.length) {
+      const empty = document.createElement("div");
+      empty.className = "admin-empty";
+      empty.textContent = "No API keys yet.";
+      sectionList.appendChild(empty);
+      return;
+    }
+
+    state.apiKeys.forEach((item) => {
+      const revoked = !!item.revoked_at;
+      sectionList.appendChild(createListRow({
+        imageSrc: "",
+        imageAlt: item.name,
+        imageRound: false,
+        title: `${item.name || "-"}${revoked ? " (revoked)" : ""}`,
+        subtitle: `${item.key_prefix}… • ${item.rate_limit_per_minute}/min • ${item.request_count || 0} requests • last used ${formatApiKeyDate(item.last_used_at)}`,
+        buttonLabel: "Details",
+        onClick: (row) => openApiKeyDetails(item, row),
+      }));
+    });
+  }
+
+  function openApiKeyDetails(item, anchorRow) {
+    const form = document.createElement("form");
+    form.className = "cp-edit-form";
+    form.appendChild(createTextRow("contact", item.contact || "", { readOnly: true }).row);
+    form.appendChild(createTextRow("created", `${formatApiKeyDate(item.created_at)} by ${item.created_by || "-"}`, { readOnly: true }).row);
+    if (item.revoked_at) {
+      form.appendChild(createTextRow("revoked", `${formatApiKeyDate(item.revoked_at)} by ${item.revoked_by || "-"}`, { readOnly: true }).row);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "cp-edit-actions";
+    if (!item.revoked_at) {
+      const revokeBtn = document.createElement("button");
+      revokeBtn.type = "submit";
+      revokeBtn.className = "cp-btn cp-btn-primary";
+      revokeBtn.textContent = "Revoke key";
+      actions.appendChild(revokeBtn);
+    }
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "cp-btn cp-btn-secondary";
+    closeBtn.textContent = "Close";
+    closeBtn.addEventListener("click", () => {
+      closeInlineForm();
+      setStatus("", false);
+    });
+    actions.appendChild(closeBtn);
+    form.appendChild(actions);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (item.revoked_at) return;
+      if (!window.confirm(`Revoke the API key "${item.name}"? Requests with it will stop working at once.`)) return;
+      try {
+        await apiJson(`${API_KEYS_URL}/${encodeURIComponent(item.id)}/revoke`, { method: "POST", body: "{}" });
+        setStatus("API key revoked.", false);
+        closeInlineForm();
+        await loadSectionData("apiKeys");
+        renderSection();
+      } catch (error) {
+        setStatus(error?.message || "Failed to revoke the API key.", true);
+      }
+    });
+
+    mountDetailForm(form, anchorRow);
+  }
+
+  function openApiKeyCreateForm() {
+    const form = document.createElement("form");
+    form.className = "cp-edit-form";
+    const nameField = createTextRow("name (who uses the key)", "");
+    const contactField = createTextRow("contact (optional)", "");
+    const limitField = createNumberRow("requests per minute", 60);
+    form.appendChild(nameField.row);
+    form.appendChild(contactField.row);
+    form.appendChild(limitField.row);
+
+    const result = document.createElement("div");
+    result.className = "cp-edit-row hidden";
+    form.appendChild(result);
+
+    const actions = document.createElement("div");
+    actions.className = "cp-edit-actions";
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "submit";
+    saveBtn.className = "cp-btn cp-btn-primary";
+    saveBtn.textContent = "Create";
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "cp-btn cp-btn-secondary";
+    cancelBtn.textContent = "Close";
+    cancelBtn.addEventListener("click", async () => {
+      sectionForm.classList.add("hidden");
+      sectionForm.innerHTML = "";
+      setStatus("", false);
+      await loadSectionData("apiKeys").catch(() => {});
+      renderSection();
+    });
+    actions.appendChild(saveBtn);
+    actions.appendChild(cancelBtn);
+    form.appendChild(actions);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const payload = {
+        name: String(nameField.input.value || "").trim(),
+        contact: String(contactField.input.value || "").trim(),
+        rate_limit_per_minute: Number.parseInt(String(limitField.input.value || "").trim(), 10),
+      };
+      if (!payload.name) {
+        setStatus("Name is required.", true);
+        return;
+      }
+      if (!Number.isInteger(payload.rate_limit_per_minute) || payload.rate_limit_per_minute < 1 || payload.rate_limit_per_minute > 600) {
+        setStatus("Requests per minute must be from 1 to 600.", true);
+        return;
+      }
+      try {
+        const data = await apiJson(API_KEYS_URL, { method: "POST", body: JSON.stringify(payload) });
+        saveBtn.disabled = true;
+        result.innerHTML = "";
+        const label = document.createElement("label");
+        label.textContent = "API key: copy it now, it is not shown again";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.readOnly = true;
+        input.value = data.api_key || "";
+        input.addEventListener("focus", () => input.select());
+        result.appendChild(label);
+        result.appendChild(input);
+        result.classList.remove("hidden");
+        input.focus();
+        setStatus("API key created.", false);
+      } catch (error) {
+        setStatus(error?.message || "Failed to create the API key.", true);
+      }
+    });
+
+    closeInlineForm();
+    showCreateForm(form);
+  }
+
   function renderMaintenanceScripts() {
     sectionTitle.textContent = "Maintenance Scripts";
     sectionCreateBtn.classList.add("hidden");
@@ -8459,6 +8651,7 @@
     if (state.activeSection === "duelFormats") renderDuelFormats();
     if (state.activeSection === "maintenanceScripts") renderMaintenanceScripts();
     if (state.activeSection === "bgaReplayQueue") renderBgaReplayQueue();
+    if (state.activeSection === "apiKeys") renderApiKeys();
     if (state.activeSection === "systemSettings") renderSystemSettings();
     if (state.activeSection === "users") renderUsers();
     if (state.activeSection === "auditTrail") renderAuditTrail();
