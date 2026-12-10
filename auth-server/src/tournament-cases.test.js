@@ -533,7 +533,7 @@ test("GET /tournament-cases/:caseId shows the case to its reporter and admins on
   assert.deepEqual(reporter.body.permissions, {
     can_manage: false, can_close: false, close_needs_code: false, can_delete: false, can_comment: true,
     comment_visibilities: ["public"], can_wait: false, waiting_options: [], resolve_codes: [], close_codes: [],
-    can_mark_solved: false, can_withdraw: true, can_reopen: false, reopen_until: null,
+    can_mark_solved: false, can_accept_resolution: false, can_withdraw: true, can_reopen: false, reopen_until: null,
   });
   assert.equal(reporter.body.case.reopened_count, 0);
   assert.equal(reporter.body.case.waiting_on, null);
@@ -664,6 +664,7 @@ test("the reporter withdraws an active case and reopens a resolved one within 7 
   const view = await api.call("GET /tournament-cases/:caseId", { user: REPORTER, params });
   assert.equal(view.body.case.reopened_count, 1);
   assert.equal(view.body.permissions.can_reopen, true);
+  assert.equal(view.body.permissions.can_accept_resolution, true);
   assert.equal(view.body.permissions.reopen_until, "2026-12-15T12:00:00.000Z");
 
   assert.equal((await action("reopen", { explanation: " " })).status, 400);
@@ -970,7 +971,43 @@ test("Waiting set in the status: for the reporter without a comment, On hold wit
   assert.equal(withdrawn.body.case.waiting_on, null);
 });
 
-test("Mark as solved: the reporter accepts the admin's latest answer as the resolution", async (t) => {
+test("Issue solved: the reporter accepts the resolution of a resolved case and it is closed", async (t) => {
+  const db = await createCaseDatabase(t);
+  const api = createApi(db, { now: () => NOW });
+  const params = { caseId: "1" };
+  const accept = async (user = REPORTER) => api.call("POST /tournament-cases/:caseId/accept", {
+    user, params, body: { expected_updated_at: await versionOf(db) },
+  });
+
+  // Only a resolved case, only by its reporter.
+  assert.equal((await accept()).status, 409);
+  await api.call("PATCH /tournament-cases/:caseId", { user: ADMIN, params, body: { status: "in_progress" } });
+  await api.call("PATCH /tournament-cases/:caseId", {
+    user: ADMIN, params, body: { status: "resolved", resolution: "Replay on Friday", resolution_code: "fixed" },
+  });
+  assert.equal((await accept(ADMIN)).status, 403);
+  assert.equal((await accept(STRANGER)).status, 404);
+  const stale = await api.call("POST /tournament-cases/:caseId/accept", { user: REPORTER, params, body: { expected_updated_at: "2026-01-01 00:00:00" } });
+  assert.equal(stale.status, 409);
+
+  const accepted = await accept();
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.equal(accepted.body.case.status, "closed");
+  assert.equal(accepted.body.case.resolution, "Replay on Friday");
+  assert.equal(accepted.body.case.resolution_code, "fixed");
+  assert.equal(accepted.body.case.resolved_by, "agent");
+  assert.equal(accepted.body.case.resolved_at, "2026-12-08T12:00:00.000Z");
+  assert.equal(accepted.body.case.closed_at, "2026-12-08T12:00:00.000Z");
+  assert.equal(accepted.body.permissions.can_accept_resolution, false);
+  assert.equal(accepted.body.permissions.can_reopen, false);
+  assert.equal(accepted.body.permissions.can_comment, false);
+  assert.equal(api.audit.at(-1).event_type, "tournament_case.accepted");
+  const [last] = (await all(db, "SELECT author_role, body FROM comments WHERE entity_id = '1' ORDER BY id DESC LIMIT 1"));
+  assert.deepEqual(last, { author_role: "system", body: "The reporter confirmed that the issue is solved." });
+  assert.equal((await accept()).status, 409);
+});
+
+test("Mark as solved: the reporter accepts the admin's latest answer as the resolution and the case is closed", async (t) => {
   const db = await createCaseDatabase(t);
   await exec(db, `
     INSERT INTO cases (id, case_type, category, status, details, submitted_by_user_id, submitted_by_player_id, tournament_id)
@@ -1002,13 +1039,15 @@ test("Mark as solved: the reporter accepts the admin's latest answer as the reso
 
   const solved = await solve();
   assert.equal(solved.status, 200, JSON.stringify(solved.body));
-  assert.equal(solved.body.case.status, "resolved");
+  assert.equal(solved.body.case.status, "closed");
+  assert.equal(solved.body.case.closed_at, "2026-12-08T12:00:00.000Z");
   assert.equal(solved.body.case.resolution, "Clear the browser cache and reload the table");
   assert.equal(solved.body.case.resolution_code, "answered");
   assert.equal(solved.body.case.resolved_by, "reporter");
   assert.equal(solved.body.case.resolved_at, "2026-12-08T12:00:00.000Z");
   assert.equal(solved.body.permissions.can_mark_solved, false);
-  assert.equal(solved.body.permissions.can_reopen, true);
+  assert.equal(solved.body.permissions.can_accept_resolution, false);
+  assert.equal(solved.body.permissions.can_reopen, false);
   assert.equal(api.audit.at(-1).event_type, "tournament_case.solved");
   const [last] = (await all(db, "SELECT author_role, body FROM comments WHERE entity_id = '1' ORDER BY id DESC LIMIT 1"));
   assert.deepEqual(last, { author_role: "system", body: "Marked as solved by the reporter." });

@@ -15,6 +15,7 @@
     mountComments(container, { entityType, entityId, threads, onPosted }) — comments of any record
                                                   (auth-server/src/comments.js), not only cases;
     statusBadge, icon, api, formatDate, STATUS_LABELS — for the case list of cases.html;
+    confirmDialog(text, { title, okLabel, kind }) — the confirmation popup (Issue solved in a Dashboard row);
     seenCase(caseId)                             — when this browser last opened the case and the latest comment
                                                   it showed ({ at, commentId }), for the Dashboard's
                                                   "new reply" marks until real notifications exist.
@@ -1872,7 +1873,7 @@
 
     // ----- Reporter: mark as solved or withdraw while active, reopen for a while after the resolution -----
 
-    // The reporter's cards, in order: Mark as solved, Withdraw; or Reopen.
+    // The reporter's cards, in order: Mark as solved, Withdraw; or, for a resolved case, Issue solved and Reopen.
     function renderReporterActions(item, permissions) {
       const formCard = (title, iconName, field, submit, submitKind, submitIcon, { required = false } = {}) => {
         const { node } = card(title, iconName);
@@ -1899,8 +1900,8 @@
       if (permissions.can_mark_solved) {
         const { node } = card("Did the admin's answer solve your problem?", "circleCheck");
         const actions = el("div", "gc-actions");
-        actions.appendChild(button("Yes, mark as solved", "primary", () => act(`${casePath()}/solve`, "POST", {}, {
-          confirmText: "The case will be marked as solved. You can reopen it within 7 days.",
+        actions.appendChild(button("Yes, issue solved", "primary", () => act(`${casePath()}/solve`, "POST", {}, {
+          confirmText: "The case will be closed with the admin's answer as the resolution.",
         }), "check"));
         node.appendChild(actions);
         cards.push(node);
@@ -1928,6 +1929,26 @@
         node.appendChild(actions);
         cards.push(node);
         return cards;
+      }
+      // A resolved case: Issue solved closes it (POST /accept); Reopen opens the form below.
+      if (permissions.can_accept_resolution && state.open !== "reopen") {
+        const { node } = card("Did the decision solve your issue?", "circleCheck");
+        const reopenHint = !permissions.can_reopen ? ""
+          : permissions.reopen_until ? ` Not happy with it? You can reopen the case until ${formatDate(permissions.reopen_until)}.`
+            : " Not happy with it? You can reopen the case.";
+        node.appendChild(el("div", "gc-hint", `Issue solved closes the case.${reopenHint}`));
+        const actions = el("div", "gc-actions");
+        actions.appendChild(button("Issue solved", "primary", () => act(`${casePath()}/accept`, "POST", {}, {
+          confirmText: "The case will be closed. You will find it under Closed on your Dashboard.",
+        }), "check"));
+        if (permissions.can_reopen) {
+          actions.appendChild(button("Reopen case", "", () => {
+            state.open = "reopen";
+            render();
+          }, "rotate"));
+        }
+        node.appendChild(actions);
+        return node;
       }
       if (permissions.can_reopen) {
         const until = permissions.reopen_until ? `You can reopen it until ${formatDate(permissions.reopen_until)}.` : "";
@@ -2125,6 +2146,7 @@
 
   window.GGCases = {
     mountCase, mountComments, statusBadge, caseStatusLabel, resolutionNote, icon, api, formatDate, seenCase, STATUS_LABELS,
+    confirmDialog,
   };
 })();
 </script>

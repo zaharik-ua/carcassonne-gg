@@ -9,12 +9,15 @@
 //   and their open Challenge requests, sent and received.
 // - The other side of a case (cases_about_me): cases about the player that an admin asked them about
 //   or that have a resolution; paged with the Closed filter, like My cases.
+// My cases and Cases about me keep a resolved case in the open list, with its resolution, until the reporter
+// confirms it (Issue solved) and it is closed; Open cases of the admins list it under Closed.
 // The rows of My cases and Cases about me carry the duel's players with their flags (`duel`).
 // Blocks list records with a link; a case opens on its case page (/player-hub/cases?id=N), where global
 // admins can also close or delete it (tournament-cases.js).
 
 import {
   CASE_COMMENT_ENTITY,
+  CASE_RESOLUTION_CODE_LABELS,
   OPEN_TOURNAMENT_CASE_STATUSES,
   TOURNAMENT_CASE_STATUSES,
   buildCaseContextLink,
@@ -520,8 +523,9 @@ async function loadCaseCommentStats(db, caseIds, { visibilities, agentVisibiliti
 const commentStatsOf = (stats, id) => stats.get(String(id))
   || { comments_count: 0, last_agent_reply_at: null, last_comment: null };
 
-// The case lists of the Dashboard show the open cases (open, in progress), or with the Closed filter
-// the resolved and closed ones; both lists are paged.
+// The case lists of the Dashboard show the open cases (open, in progress, waiting), or with the Closed filter
+// the resolved and closed ones; both lists are paged. The lists of a player (My cases, Cases about me) pass
+// `resolvedOpen`: a resolved case stays in their open list until the reporter confirms it and it is closed.
 export const CASE_LIST_STATES = ["open", "closed"];
 const CLOSED_CASE_STATUSES = ["resolved", "closed"];
 
@@ -545,9 +549,10 @@ function sortCaseRows(rows, state) {
 }
 
 // The rows of one state, paged, with the counts of both states.
-function pageCaseRows(rows, { state, page, pageSize }) {
-  const open = rows.filter(isOpenCase);
-  const closed = rows.filter(isClosedCase);
+function pageCaseRows(rows, { state, page, pageSize, resolvedOpen = false }) {
+  const inOpenList = (row) => isOpenCase(row) || (resolvedOpen && text(row.status) === "resolved");
+  const open = rows.filter(inOpenList);
+  const closed = rows.filter((row) => isClosedCase(row) && !inOpenList(row));
   const listed = sortCaseRows(state === "closed" ? closed : open, state);
   const paged = paginate(listed, page, pageSize);
   return {
@@ -725,7 +730,7 @@ export async function loadManagedCases(db, {
 const ALL_CASE_STATUSES = [...TOURNAMENT_CASE_STATUSES];
 
 // Whom a waiting case waits for and since how many days; how a resolved or closed case ended
-// (resolution_code, resolved_by: agent, reporter or system).
+// (resolution_code and its label, resolved_by: agent, reporter or system).
 function lifecycleOf(row, nowIso) {
   const waiting = text(row.status) === "waiting";
   const ended = ["resolved", "closed"].includes(text(row.status));
@@ -733,6 +738,7 @@ function lifecycleOf(row, nowIso) {
     waiting_on: waiting ? text(row.waiting_on) || null : null,
     days_waiting: waiting && row.waiting_since ? daysBetween(toIso(row.waiting_since), nowIso) : null,
     resolution_code: ended ? text(row.resolution_code) || null : null,
+    resolution_code_label: ended ? CASE_RESOLUTION_CODE_LABELS[text(row.resolution_code)] || null : null,
     resolved_by: caseResolvedBy(row),
   };
 }
@@ -740,8 +746,8 @@ function lifecycleOf(row, nowIso) {
 // Closed filter: the Dashboard marks a resolution the player has not opened yet (CASE_RESOLVED_FRESH_DAYS).
 export const RECENTLY_RESOLVED_DAYS = 7;
 
-// Cases the player submitted, in every tournament: the open ones (most urgent, oldest first), or with
-// `state` = "closed" the resolved and closed ones (newest first). `active_count`: the open ones.
+// Cases the player submitted, in every tournament: the open and resolved ones (most urgent, oldest first), or
+// with `state` = "closed" the closed ones (newest first). `active_count`: the open and resolved ones.
 // `recently_resolved`: see RECENTLY_RESOLVED_DAYS.
 export async function loadMyCases(db, {
   playerId, userId = null, nowIso, state = "open", page = 1, pageSize = PAGE_SIZES[0],
@@ -769,7 +775,7 @@ export async function loadMyCases(db, {
     `,
     [playerId || "", userId, userId]
   );
-  const { rows: shown, meta } = pageCaseRows(rows, { state, page, pageSize });
+  const { rows: shown, meta } = pageCaseRows(rows, { state, page, pageSize, resolvedOpen: true });
   // The reporter reads public comments only; the thread with the other side is hidden from them.
   const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), { visibilities: ["public"], viewerUserId: userId });
   const duelOf = await caseDuelResolver(db, shown);
@@ -809,8 +815,8 @@ export async function loadMyCases(db, {
 // Cases where the player is the other side (tournament-cases.js caseCounterpartyPlayerId: the reported
 // player, else the duel player who did not submit the case) and that they may open
 // (caseViewerRole: an admin wrote to them in the counterparty thread, or the case has a resolution).
-// Paged like My cases: the open ones (most urgent, oldest first), or with `state` = "closed" the resolved
-// and closed ones (newest first). `active_count`: the open ones; `total_count`: both states.
+// Paged like My cases: the open and resolved ones (most urgent, oldest first), or with `state` = "closed" the
+// closed ones (newest first). `active_count`: the open and resolved ones; `total_count`: both states.
 export async function loadCasesAboutMe(db, {
   playerId, userId = null, nowIso, state = "open", page = 1, pageSize = PAGE_SIZES[0],
 }) {
@@ -848,7 +854,7 @@ export async function loadCasesAboutMe(db, {
   );
   const involved = rows.filter((row) => row.last_agent_request_at
     || (CLOSED_CASE_STATUSES.includes(text(row.status)) && text(row.resolution)));
-  const { rows: shown, meta } = pageCaseRows(involved, { state, page, pageSize });
+  const { rows: shown, meta } = pageCaseRows(involved, { state, page, pageSize, resolvedOpen: true });
   // The other side reads only their thread with the admins.
   const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), { visibilities: ["counterparty"], viewerUserId: userId });
   const duelOf = await caseDuelResolver(db, shown);

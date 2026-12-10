@@ -12,7 +12,7 @@ test("cases.html and dashboard.html carry the same case view, once each", () => 
   assert.equal(cases.length, 1);
   assert.equal(dashboard.length, 1);
   assert.equal(dashboard[0], cases[0], "copy the CASE VIEW block of cases.html into dashboard.html");
-  assert.match(cases[0], /window\.GGCases = \{ mountCase, mountComments/);
+  assert.match(cases[0], /window\.GGCases = \{\s*mountCase, mountComments/);
 });
 
 test("the case view comes before the page code that uses it", () => {

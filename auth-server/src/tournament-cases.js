@@ -22,6 +22,8 @@ export const CASE_WAITING_ON = ["reporter", "counterparty", "external"];
 // Why a case was resolved or closed. Admins choose CASE_RESOLVE_CODES when they resolve a case and
 // CASE_CLOSE_CODES when a global admin closes one without a resolution; answered also comes from the
 // reporter's Mark as solved, withdrawn from Withdraw, no_response is for the later timed transitions.
+// The reporter ends a case: Mark as solved closes an active one, Issue solved (accept) a resolved one; a
+// resolved case keeps its code when it is closed.
 export const CASE_RESOLUTION_CODES = [
   "fixed", "answered", "no_action", "rejected", "duplicate", "withdrawn", "no_response", "out_of_scope",
 ];
@@ -909,6 +911,8 @@ export async function loadCaseView(db, row, role, { now = new Date(), globalAdmi
       resolve_codes: agent ? CASE_RESOLVE_CODES.map(codeOption) : [],
       close_codes: canClose ? CASE_CLOSE_CODES.map(codeOption) : [],
       can_mark_solved: canMarkSolved,
+      // Issue solved: the reporter accepts the resolution and the case is closed (POST /accept).
+      can_accept_resolution: role === "reporter" && row.status === "resolved",
       can_withdraw: role === "reporter" && isActive(row),
       can_reopen: !!until && Date.parse(until) >= now.getTime(),
       reopen_until: until,
@@ -1050,7 +1054,10 @@ export function createCaseCommentAdapter({ now = () => new Date() } = {}) {
 // the resolution and its code; `note` adds an internal note (required for On hold). Close is for global admins.
 // POST /tournament-cases/:caseId/withdraw — the reporter withdraws an active case (code withdrawn).
 // POST /tournament-cases/:caseId/reopen — the reporter reopens a resolved case within CASE_REOPEN_DAYS.
-// POST /tournament-cases/:caseId/solve — the reporter marks a case in progress as solved (Mark as solved).
+// POST /tournament-cases/:caseId/solve — the reporter marks a case in progress as solved (Mark as solved):
+// the case is closed with the admin's latest public answer as the resolution (code answered).
+// POST /tournament-cases/:caseId/accept — the reporter accepts the resolution of a resolved case (Issue solved):
+// the case is closed and keeps its resolution and code.
 // POST /tournament-cases/:caseId/close — a global admin closes a case, as PATCH { status: "closed" }.
 // DELETE /tournament-cases/:caseId — an admin soft-deletes a case (deleted_at is set); a Fantasy league
 // case only a global admin, its league admins cannot.
@@ -1477,7 +1484,8 @@ export function registerTournamentCaseRoutes(app, {
     }
   });
 
-  // Mark as solved: the reporter accepts the latest public answer of an admin as the resolution.
+  // Mark as solved: the reporter accepts the latest public answer of an admin as the resolution, and the
+  // case is closed: the reporter has confirmed it, so there is nothing left to confirm or reopen.
   app.post("/tournament-cases/:caseId/solve", requireAuthenticated, requireTrustedJsonRequest, async (req, res) => {
     try {
       const viewed = await loadReporterCase(req, res);
@@ -1494,13 +1502,13 @@ export function registerTournamentCaseRoutes(app, {
       const nowText = nowSqlText();
       const userId = actorUserId(req.user);
       const solved = await updateCaseWithComment(before, {
-        status: "resolved",
+        status: "closed",
         resolution: reply.body,
         resolution_code: "answered",
         resolved_at: nowText,
         resolved_by_user_id: userId,
         submitted_by_user_id: before.submitted_by_user_id ?? userId,
-        closed_at: null,
+        closed_at: nowText,
         waiting_on: null,
         waiting_since: null,
       }, { body: "Marked as solved by the reporter.", authorRole: "system" });
@@ -1511,6 +1519,30 @@ export function registerTournamentCaseRoutes(app, {
     } catch (error) {
       logger.error?.("Failed to mark tournament case as solved", error);
       return res.status(500).json({ ok: false, message: "Failed to mark the case as solved" });
+    }
+  });
+
+  // Issue solved: the reporter accepts the resolution of a resolved case; the case is closed with the same
+  // resolution, code and resolved_by, and leaves the open lists of the Dashboard.
+  app.post("/tournament-cases/:caseId/accept", requireAuthenticated, requireTrustedJsonRequest, async (req, res) => {
+    try {
+      const viewed = await loadReporterCase(req, res);
+      if (!viewed) return undefined;
+      const { row: before, role } = viewed;
+      if (before.status !== "resolved") {
+        return res.status(409).json({ ok: false, message: "Only a resolved case can be marked as solved" });
+      }
+      const accepted = await updateCaseWithComment(before, {
+        status: "closed",
+        closed_at: nowSqlText(),
+      }, { body: "The reporter confirmed that the issue is solved.", authorRole: "system" });
+      if (!accepted) return res.status(409).json({ ok: false, code: "case_changed", message: changedMessage });
+      const after = await loadTournamentCase(db, before.id);
+      logChange(req, before, after, "update", "tournament_case.accepted");
+      return sendView(req, res, after, role);
+    } catch (error) {
+      logger.error?.("Failed to accept the resolution of a tournament case", error);
+      return res.status(500).json({ ok: false, message: "Failed to close the case" });
     }
   });
 

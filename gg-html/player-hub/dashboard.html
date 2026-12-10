@@ -500,23 +500,6 @@
     color: var(--dash-ok);
   }
 
-  .dash-section-note {
-    padding: 10px 16px 0;
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--dash-muted);
-  }
-
-  /* Under the title of a list section (Cases about me). */
-  .dash-om > .dash-section-note {
-    margin-top: -4px;
-    padding: 0 8px 10px;
-  }
-
-  .dash-section.is-empty .dash-section-note {
-    padding-bottom: 12px;
-  }
-
   .dash-rows {
     display: grid;
     padding: 4px 0;
@@ -640,6 +623,61 @@
     font-size: 17px;
     font-weight: 700;
     color: #222;
+  }
+
+  /* The title of a list with a (?) that shows what the list holds (Cases about me). */
+  .dash-om-title-main {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dash-help-btn {
+    all: unset;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border: 1px solid #c8ced8;
+    border-radius: 50%;
+    background: #fff;
+    color: var(--dash-muted);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .dash-help-btn:hover,
+  .dash-help-btn[aria-expanded="true"] {
+    border-color: var(--dash-primary);
+    color: var(--dash-primary);
+  }
+
+  .dash-help-btn:focus-visible {
+    outline: 2px solid var(--dash-primary);
+    outline-offset: 2px;
+  }
+
+  .dash-help-pop {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    z-index: 30;
+    width: max-content;
+    max-width: min(320px, calc(100vw - 32px));
+    padding: 8px 10px;
+    border: 1px solid #d5dbe4;
+    border-radius: 4px;
+    background: #fff;
+    box-shadow: 0 4px 12px rgba(15, 28, 48, 0.12);
+    color: #344054;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.45;
   }
 
   .dash-om-count {
@@ -1028,6 +1066,51 @@
   .dash-case-title.is-main {
     margin-top: 0;
     font-size: 15px;
+  }
+
+  /* The resolution of a resolved or closed case in My cases and Cases about me. */
+  .dash-case-resolution {
+    margin-top: 5px;
+    padding: 5px 8px;
+    border-left: 3px solid #067647;
+    border-radius: 0 4px 4px 0;
+    background: #e7f8ef;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #1f2937;
+  }
+
+  .dash-case-resolution-head {
+    font-weight: 700;
+    color: #067647;
+  }
+
+  .dash-case-resolution-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .dash-case-error {
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #b42318;
+  }
+
+  /* Issue solved: the reporter closes a resolved case from its row. */
+  .dash-link.is-ok {
+    border-color: #067647;
+    background: #067647;
+    color: #fff;
+  }
+
+  .dash-link.is-ok:hover {
+    border-color: #05603a;
+    background: #05603a;
   }
 
   /* The Closed filter of a case list: a button in the style of the Per page dropdown, blue while on. */
@@ -1559,6 +1642,7 @@
     mountComments(container, { entityType, entityId, threads, onPosted }) — comments of any record
                                                   (auth-server/src/comments.js), not only cases;
     statusBadge, icon, api, formatDate, STATUS_LABELS — for the case list of cases.html;
+    confirmDialog(text, { title, okLabel, kind }) — the confirmation popup (Issue solved in a Dashboard row);
     seenCase(caseId)                             — when this browser last opened the case and the latest comment
                                                   it showed ({ at, commentId }), for the Dashboard's
                                                   "new reply" marks until real notifications exist.
@@ -3416,7 +3500,7 @@
 
     // ----- Reporter: mark as solved or withdraw while active, reopen for a while after the resolution -----
 
-    // The reporter's cards, in order: Mark as solved, Withdraw; or Reopen.
+    // The reporter's cards, in order: Mark as solved, Withdraw; or, for a resolved case, Issue solved and Reopen.
     function renderReporterActions(item, permissions) {
       const formCard = (title, iconName, field, submit, submitKind, submitIcon, { required = false } = {}) => {
         const { node } = card(title, iconName);
@@ -3443,8 +3527,8 @@
       if (permissions.can_mark_solved) {
         const { node } = card("Did the admin's answer solve your problem?", "circleCheck");
         const actions = el("div", "gc-actions");
-        actions.appendChild(button("Yes, mark as solved", "primary", () => act(`${casePath()}/solve`, "POST", {}, {
-          confirmText: "The case will be marked as solved. You can reopen it within 7 days.",
+        actions.appendChild(button("Yes, issue solved", "primary", () => act(`${casePath()}/solve`, "POST", {}, {
+          confirmText: "The case will be closed with the admin's answer as the resolution.",
         }), "check"));
         node.appendChild(actions);
         cards.push(node);
@@ -3472,6 +3556,26 @@
         node.appendChild(actions);
         cards.push(node);
         return cards;
+      }
+      // A resolved case: Issue solved closes it (POST /accept); Reopen opens the form below.
+      if (permissions.can_accept_resolution && state.open !== "reopen") {
+        const { node } = card("Did the decision solve your issue?", "circleCheck");
+        const reopenHint = !permissions.can_reopen ? ""
+          : permissions.reopen_until ? ` Not happy with it? You can reopen the case until ${formatDate(permissions.reopen_until)}.`
+            : " Not happy with it? You can reopen the case.";
+        node.appendChild(el("div", "gc-hint", `Issue solved closes the case.${reopenHint}`));
+        const actions = el("div", "gc-actions");
+        actions.appendChild(button("Issue solved", "primary", () => act(`${casePath()}/accept`, "POST", {}, {
+          confirmText: "The case will be closed. You will find it under Closed on your Dashboard.",
+        }), "check"));
+        if (permissions.can_reopen) {
+          actions.appendChild(button("Reopen case", "", () => {
+            state.open = "reopen";
+            render();
+          }, "rotate"));
+        }
+        node.appendChild(actions);
+        return node;
       }
       if (permissions.can_reopen) {
         const until = permissions.reopen_until ? `You can reopen it until ${formatDate(permissions.reopen_until)}.` : "";
@@ -3669,6 +3773,7 @@
 
   window.GGCases = {
     mountCase, mountComments, statusBadge, caseStatusLabel, resolutionNote, icon, api, formatDate, seenCase, STATUS_LABELS,
+    confirmDialog,
   };
 })();
 </script>
@@ -4411,7 +4516,6 @@
   }
 
   const CASE_BLOCKS = ["cases", "my_cases", "cases_about_me"];
-  const attentionCount = (block) => (block?.items || []).filter((item) => item.attention).length;
   const markRow = (node, item) => {
     if (item.attention) node.classList.add("needs-me");
     return node;
@@ -4496,22 +4600,68 @@
     return line;
   }
 
-  // My cases and Cases about me: the case title, what the case is about, its match.
-  function caseInfo(item) {
+  // The resolution of a resolved or closed case, as `role` sees it: how it ended (Answered, You marked this
+  // case as solved…) and the text for the player, cut to three lines (the full text on hover).
+  function caseResolutionBox(item, role) {
+    if (!["resolved", "closed"].includes(item.status)) return null;
+    const note = window.GGCases?.resolutionNote ? window.GGCases.resolutionNote(item, role) : item.resolution_code_label || "";
+    if (!item.resolution && !note) return null;
+    const box = el("div", "dash-case-resolution");
+    box.appendChild(el("div", "dash-case-resolution-head", note ? `Resolution · ${note}` : "Resolution"));
+    if (item.resolution) {
+      const textEl = el("div", "dash-case-resolution-text", item.resolution);
+      textEl.title = item.resolution;
+      box.appendChild(textEl);
+    }
+    return box;
+  }
+
+  // My cases and Cases about me: the case title, what the case is about, its match and its resolution.
+  function caseInfo(item, role) {
     const info = el("div", "dash-om-players");
     info.appendChild(el("div", "dash-case-title is-main", caseTitle(item)));
-    [caseContextLine(item), caseMatchLine(item)].forEach((line) => {
+    [caseContextLine(item), caseMatchLine(item), caseResolutionBox(item, role)].forEach((line) => {
       if (line) info.appendChild(line);
     });
     return info;
   }
 
-  // A row of the case lists: the case | its badges and Open.
-  function caseRow(item, index, items, info, status) {
+  // Issue solved in a My cases row of a resolved case: the reporter accepts the resolution, the case is
+  // closed (POST /accept) and moves under Closed.
+  function issueSolvedButton(item) {
+    const btn = el("button", "dash-link is-ok", "Issue solved");
+    btn.type = "button";
+    btn.title = "The decision solved your issue: close the case";
+    btn.addEventListener("click", async () => {
+      const cases = window.GGCases;
+      if (!cases?.api) return;
+      const confirmed = cases.confirmDialog
+        ? await cases.confirmDialog("The case will be closed. You will find it under Closed.", {
+          title: `Close the case #${item.id}?`, okLabel: "Issue solved",
+        })
+        : true;
+      if (!confirmed) return;
+      const info = btn.closest(".dash-om-row")?.querySelector(".dash-om-players");
+      info?.querySelector(".dash-case-error")?.remove();
+      btn.disabled = true;
+      const result = await cases.api(`/tournament-cases/${encodeURIComponent(item.id)}/accept`, { method: "POST", body: {} });
+      if (!result.ok) {
+        btn.disabled = false;
+        info?.appendChild(el("div", "dash-case-error", result.data?.message || "Failed to close the case"));
+        return;
+      }
+      onFilterChange("my_cases", { keepPage: true });
+    });
+    return btn;
+  }
+
+  // A row of the case lists: the case | its badges, `actions` and Open.
+  function caseRow(item, index, items, info, status, actions = []) {
     const rowEl = el("div", "dash-om-row dash-case-row");
     rowEl.appendChild(info);
     const right = el("div", "dash-om-right");
     caseBadges(status, item).forEach((node) => right.appendChild(node));
+    actions.forEach((node) => right.appendChild(node));
     right.appendChild(openButton(items, index));
     rowEl.appendChild(right);
     return markRow(rowEl, item);
@@ -4539,15 +4689,16 @@
     return caseRow(item, index, items, info, adminCaseStatus(item));
   }
 
-  // My cases: the case title, what the case is about, its match.
+  // My cases: the case title, what the case is about, its match, its resolution; Issue solved for a resolved case.
   function renderMyCase(item, index, items) {
-    return caseRow(item, index, items, caseInfo(item), {
+    return caseRow(item, index, items, caseInfo(item, "reporter"), {
       label: caseStatusText(item, "reporter"),
       tone: MY_CASE_STATUS_TONE[item.status] ?? "",
-    });
+    }, item.status === "resolved" ? [issueSolvedButton(item)] : []);
   }
 
   // The Closed filter of a case list, next to Per page: open cases by default, closed ones while it is on.
+  // In My cases and Cases about me a resolved case is in the open list until the reporter confirms it (Issue solved).
   function closedToggle(block, closed, onToggle) {
     const btn = el("button", `dash-toggle${closed ? " is-active" : ""}`);
     btn.type = "button";
@@ -4594,21 +4745,51 @@
     });
   }
 
-  // Like My cases, with a note on what the list holds under the title.
+  // A (?) after a list title; a click shows `text` under it, a click elsewhere or Escape hides it.
+  function addTitleHelp(section, text) {
+    const titleText = section.querySelector(".dash-om-title > span");
+    if (!titleText) return;
+    const main = el("span", "dash-om-title-main");
+    titleText.replaceWith(main);
+    main.appendChild(titleText);
+    const btn = el("button", "dash-help-btn", "?");
+    btn.type = "button";
+    btn.setAttribute("aria-label", "What is this list?");
+    btn.setAttribute("aria-expanded", "false");
+    const pop = el("div", "dash-help-pop", text);
+    pop.hidden = true;
+    pop.setAttribute("role", "note");
+    const close = () => {
+      pop.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+    };
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const opening = pop.hidden;
+      dropdowns.forEach((dropdown) => dropdown.close());
+      if (!opening) return;
+      pop.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+    });
+    pop.addEventListener("click", (event) => event.stopPropagation());
+    dropdowns.push({ close });
+    main.append(btn, pop);
+  }
+
+  // Like My cases; the (?) by the title says what the list holds.
   function renderCasesAboutMeSection(config, block) {
     const section = renderCaseListSection(config, block, { page: "aboutMePage", size: "aboutMePageSize", closed: "aboutMeClosed" }, {
       title: (closed) => (closed ? "Closed cases about me" : config.title),
       emptyText: (closed) => (closed ? "No closed cases about you." : "No open cases about you."),
     });
-    const note = el("div", "dash-section-note", "Cases other players sent about your matches, where an admin asked for your version or made a decision.");
-    section.insertBefore(note, section.querySelector(".dash-om-card"));
+    addTitleHelp(section, "Cases other players sent about your matches, where an admin asked for your version or made a decision.");
     return section;
   }
 
   // Cases about me, like My cases: a case where the player is the other side (an admin asked for their
   // version, or it has a resolution).
   function renderCaseAboutMe(item, index, items) {
-    return caseRow(item, index, items, caseInfo(item), {
+    return caseRow(item, index, items, caseInfo(item, "counterparty"), {
       label: caseStatusText(item, "counterparty"),
       tone: MY_CASE_STATUS_TONE[item.status] ?? "",
     });
@@ -4974,23 +5155,25 @@
     ].map((tile) => createTile({ ...tile, count: Number(tile.count || 0) }));
   }
 
-  // Cases that wait for the viewer, for the case tiles. With the Closed filter on, the open cases count as
-  // they did on the last open list; My cases adds fresh resolutions the player has not opened yet.
+  // Cases that wait for the viewer, for the case tiles: ids, so that a case counts once. With the Closed filter
+  // on, the open cases count as they did on the last open list; My cases adds fresh resolutions the player has
+  // not opened yet, also those on another page of the list.
   const openCaseAttention = {};
 
   function caseTileAttention(key, block) {
-    let waiting;
+    const ids = new Set();
     if (block?.state === "closed") {
-      waiting = openCaseAttention[key] || 0;
+      (openCaseAttention[key] || []).forEach((id) => ids.add(id));
     } else {
-      waiting = attentionCount(block);
-      openCaseAttention[key] = waiting;
+      openCaseAttention[key] = (block?.items || []).filter((item) => item.attention).map((item) => String(item.id));
+      openCaseAttention[key].forEach((id) => ids.add(id));
     }
     if (key === "my_cases") {
-      waiting += (block?.recently_resolved || [])
-        .filter((item) => caseAttention("my_cases", { ...item, status: "resolved", last_comment: null }) === "Resolved").length;
+      (block?.recently_resolved || [])
+        .filter((item) => caseAttention("my_cases", { ...item, status: "resolved", last_comment: null }) === "Resolved")
+        .forEach((item) => ids.add(String(item.id)));
     }
-    return waiting;
+    return ids.size;
   }
 
   function renderTiles(data, visibleBlocks) {

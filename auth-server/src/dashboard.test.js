@@ -456,28 +456,36 @@ test("player sees the cases they submitted in every tournament, active first", a
   const db = await createDatabase(t);
   const dashboard = await buildDashboard(db, USERS.player, { now: NOW });
   const myCases = dashboard.blocks.my_cases;
-  // Case 3 was filed by p3, case 5 is deleted; the open ones by default.
-  assert.deepEqual(myCases.items.map((item) => [item.id, item.status]), [[1, "open"]]);
+  // Case 3 was filed by p3, case 5 is deleted; the open and resolved ones by default (by priority: case 4 is high).
+  assert.deepEqual(myCases.items.map((item) => [item.id, item.status]), [[4, "resolved"], [1, "open"]]);
   assert.equal(myCases.state, "open");
-  assert.equal(myCases.count, 1);
-  assert.equal(myCases.active_count, 1);
-  assert.equal(myCases.closed_count, 1);
+  assert.equal(myCases.count, 2);
+  assert.equal(myCases.active_count, 2);
+  assert.equal(myCases.closed_count, 0);
+  // A resolved case shows its resolution in the open list.
+  assert.equal(myCases.items[0].resolution, "Fixed");
+  assert.equal(myCases.items[0].resolved_at, "2026-11-03T10:00:00.000Z");
   assert.equal(myCases.page, 1);
   assert.equal(myCases.total_pages, 1);
-  assert.equal(myCases.items[0].details, "Player two did not show up");
-  assert.equal(myCases.items[0].link, "/player-hub/cases?id=1");
-  assert.equal(myCases.items[0].context_link, "/player-hub/tournaments?id=WTCOC");
-  assert.equal(myCases.items[0].tournament.name, "WTCOC 2026");
+  const [, one] = myCases.items;
+  assert.equal(one.details, "Player two did not show up");
+  assert.equal(one.link, "/player-hub/cases?id=1");
+  assert.equal(one.context_link, "/player-hub/tournaments?id=WTCOC");
+  assert.equal(one.tournament.name, "WTCOC 2026");
   // Case 4 was resolved more than 7 days ago.
   assert.deepEqual(myCases.recently_resolved, []);
 
-  // The Closed filter: resolved and closed ones.
+  // The Closed filter: closed ones only; a resolved case moves there once the reporter confirms it.
+  const noClosed = (await buildDashboard(db, USERS.player, { now: NOW, query: { my_cases_state: "closed" } })).blocks.my_cases;
+  assert.deepEqual(noClosed.items, []);
+  await exec(db, "UPDATE cases SET status = 'closed', resolution_code = 'fixed' WHERE id = 4");
   const closed = (await buildDashboard(db, USERS.player, { now: NOW, query: { my_cases_state: "closed" } })).blocks.my_cases;
-  assert.deepEqual(closed.items.map((item) => [item.id, item.status]), [[4, "resolved"]]);
+  assert.deepEqual(closed.items.map((item) => [item.id, item.status]), [[4, "closed"]]);
   assert.equal(closed.count, 1);
   assert.equal(closed.active_count, 1);
   assert.equal(closed.items[0].resolution, "Fixed");
-  assert.equal(closed.items[0].resolved_at, "2026-11-03T10:00:00.000Z");
+  assert.equal(closed.items[0].resolution_code_label, "Resolved — action taken");
+  await exec(db, "UPDATE cases SET status = 'resolved' WHERE id = 4");
   await exec(db, "UPDATE cases SET resolved_at = '2026-11-18 10:00:00' WHERE id = 4");
   const fresh = (await buildDashboard(db, USERS.player, { now: NOW })).blocks.my_cases;
   assert.deepEqual(fresh.recently_resolved, [{ id: 4, resolved_at: "2026-11-18T10:00:00.000Z" }]);
@@ -571,15 +579,16 @@ test("case comments on the Dashboard, and the cases about the other side", async
     UPDATE comments SET deleted_at = '2026-11-17' WHERE body = 'Deleted';
   `);
   const reporter = await buildDashboard(db, USERS.player, { now: NOW });
-  const [mine] = reporter.blocks.my_cases.items;
+  const mine = reporter.blocks.my_cases.items.find((item) => item.id === 1);
   // The reporter counts only public comments: the thread with the other side is not theirs.
   assert.equal(mine.comments_count, 2);
   assert.equal(mine.last_agent_reply_at, "2026-11-15T10:00:00.000Z");
   // The latest comment the viewer reads: the reporter wrote last, so nothing waits for them.
   assert.deepEqual(mine.last_comment, { id: 2, author_role: "reporter", created_at: "2026-11-15T11:00:00.000Z", by_me: false });
-  const closedMine = await buildDashboard(db, USERS.player, { now: NOW, query: { my_cases_state: "closed" } });
-  assert.equal(closedMine.blocks.my_cases.items[0].comments_count, 0);
-  assert.equal(closedMine.blocks.my_cases.items[0].last_comment, null);
+  // Case 4 is resolved, so it is in the open list; its only comment was deleted.
+  const resolvedMine = reporter.blocks.my_cases.items.find((item) => item.id === 4);
+  assert.equal(resolvedMine.comments_count, 0);
+  assert.equal(resolvedMine.last_comment, null);
   assert.equal(reporter.blocks.cases_about_me, undefined);
 
   const admin = await buildDashboard(db, USERS.globalAdmin, { now: NOW });
@@ -665,6 +674,8 @@ test("case lists say whom a waiting case waits for, for how long, and who solved
   assert.equal(solved.waiting_on, null);
 
   const mine = (await buildDashboard(db, USERS.player, { now: NOW })).blocks.my_cases;
-  assert.deepEqual(mine.items.map((item) => [item.id, item.status, item.waiting_on]), [[1, "waiting", "reporter"]]);
-  assert.equal(mine.active_count, 1);
+  // The resolved case stays in the reporter's open list until they confirm it.
+  assert.deepEqual(mine.items.map((item) => [item.id, item.status, item.waiting_on]), [[4, "resolved", null], [1, "waiting", "reporter"]]);
+  assert.equal(mine.active_count, 2);
+  assert.equal(mine.items[0].resolution_code_label, "Answered");
 });
