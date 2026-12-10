@@ -8,7 +8,8 @@
 // - Players with a linked profile: their own active duels, the cases they submitted (all tournaments)
 //   and their open Challenge requests, sent and received.
 // - The other side of a case (cases_about_me): cases about the player that an admin asked them about
-//   or that have a resolution.
+//   or that have a resolution; paged with the Closed filter, like My cases.
+// The rows of My cases and Cases about me carry the duel's players with their flags (`duel`).
 // Blocks list records with a link; a case opens on its case page (/player-hub/cases?id=N), where global
 // admins can also close or delete it (tournament-cases.js).
 
@@ -568,6 +569,31 @@ const CASE_CONTEXT_COLUMNS = `t.name AS tournament_name, t.short_title AS tourna
 const CASE_CONTEXT_JOINS = `LEFT JOIN tournaments t ON upper(trim(t.id)) = upper(trim(c.tournament_id))
       LEFT JOIN challenge_periods cp ON cp.id = c.challenge_period_id`;
 
+// The match of a case about a duel, for its row: "[flag] player 1 – player 2 [flag]". Both players are
+// known to the reporter and to the other side alike.
+const CASE_DUEL_COLUMNS = `d.player_1_id AS duel_player_1_id, dp1.bga_nickname AS duel_player_1_nickname,
+        dp1.name AS duel_player_1_name, dp1.association AS duel_player_1_association,
+        d.player_2_id AS duel_player_2_id, dp2.bga_nickname AS duel_player_2_nickname,
+        dp2.name AS duel_player_2_name, dp2.association AS duel_player_2_association`;
+const CASE_DUEL_PLAYER_JOINS = `LEFT JOIN profiles dp1 ON dp1.id = d.player_1_id
+      LEFT JOIN profiles dp2 ON dp2.id = d.player_2_id`;
+
+// row → { id, player_1, player_2 } (a player: id, name, association_flag) or null without a duel.
+async function caseDuelResolver(db, rows) {
+  const associated = rows.some((row) => text(row.duel_player_1_association) || text(row.duel_player_2_association));
+  const flags = associated ? await loadAssociationFlags(db) : new Map();
+  const player = (row, n) => {
+    const id = text(row[`duel_player_${n}_id`]);
+    if (!id) return null;
+    return {
+      id,
+      name: text(row[`duel_player_${n}_nickname`]) || text(row[`duel_player_${n}_name`]) || id,
+      association_flag: flags.get(text(row[`duel_player_${n}_association`]).toUpperCase()) || null,
+    };
+  };
+  return (row) => (text(row.duel_id) ? { id: text(row.duel_id), player_1: player(row, 1), player_2: player(row, 2) } : null);
+}
+
 function caseContextOf(row) {
   return {
     tournament: text(row.tournament_id) ? tournamentOf(row) : null,
@@ -730,9 +756,12 @@ export async function loadMyCases(db, {
         c.waiting_on, c.waiting_since, c.resolution_code, c.resolved_by_user_id, c.submitted_by_user_id,
         c.related_entity_type, c.related_entity_id, ${fantasy.columns},
         ru.name AS responsible_name,
-        ${CASE_CONTEXT_COLUMNS}
+        ${CASE_CONTEXT_COLUMNS},
+        ${CASE_DUEL_COLUMNS}
       FROM cases c
       LEFT JOIN users ru ON ru.id = c.responsible_user_id
+      LEFT JOIN duels d ON d.id = c.duel_id
+      ${CASE_DUEL_PLAYER_JOINS}
       ${CASE_CONTEXT_JOINS}
       ${fantasy.join}
       WHERE c.deleted_at IS NULL
@@ -743,6 +772,7 @@ export async function loadMyCases(db, {
   const { rows: shown, meta } = pageCaseRows(rows, { state, page, pageSize });
   // The reporter reads public comments only; the thread with the other side is hidden from them.
   const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), { visibilities: ["public"], viewerUserId: userId });
+  const duelOf = await caseDuelResolver(db, shown);
   const resolvedSince = Date.parse(nowIso) - RECENTLY_RESOLVED_DAYS * DAY_MS;
   const recentlyResolved = rows
     .filter((row) => text(row.status) === "resolved" && caseTs(row.resolved_at) >= resolvedSince)
@@ -764,6 +794,7 @@ export async function loadMyCases(db, {
         resolution: text(row.resolution) || null,
         resolved_at: toIso(row.resolved_at),
         ...caseContextOf(row),
+        duel: duelOf(row),
         created_at: createdAt,
         days_open: daysBetween(createdAt, nowIso),
         ...lifecycleOf(row, nowIso),
@@ -778,16 +809,24 @@ export async function loadMyCases(db, {
 // Cases where the player is the other side (tournament-cases.js caseCounterpartyPlayerId: the reported
 // player, else the duel player who did not submit the case) and that they may open
 // (caseViewerRole: an admin wrote to them in the counterparty thread, or the case has a resolution).
-// Active ones first, then by the latest admin request or resolution, newest first.
-export async function loadCasesAboutMe(db, { playerId, userId = null, nowIso }) {
-  if (!playerId || !(await tableExists(db, "comments"))) return { count: 0, active_count: 0, items: [] };
+// Paged like My cases: the open ones (most urgent, oldest first), or with `state` = "closed" the resolved
+// and closed ones (newest first). `active_count`: the open ones; `total_count`: both states.
+export async function loadCasesAboutMe(db, {
+  playerId, userId = null, nowIso, state = "open", page = 1, pageSize = PAGE_SIZES[0],
+}) {
+  if (!playerId || !(await tableExists(db, "comments"))) {
+    return { ...emptyCaseList(state, pageSize), active_count: 0, total_count: 0 };
+  }
+  const fantasy = await fantasyLeagueSql(db);
   const rows = await dbAll(
     db,
     `
-      SELECT c.id, c.case_type, c.category, c.status, c.created_at, c.resolution, c.resolved_at,
+      SELECT c.id, c.case_type, c.category, c.status, c.priority, c.created_at, c.resolution, c.resolved_at,
         c.waiting_on, c.waiting_since, c.resolution_code, c.resolved_by_user_id, c.submitted_by_user_id,
-        c.tournament_id, c.match_id, c.challenge_period_id, c.related_entity_type, c.related_entity_id,
-        t.name AS tournament_name, t.short_title AS tournament_short_title,
+        c.tournament_id, c.match_id, c.duel_id, c.challenge_period_id, c.related_entity_type, c.related_entity_id,
+        ${fantasy.columns},
+        ${CASE_CONTEXT_COLUMNS},
+        ${CASE_DUEL_COLUMNS},
         (
           SELECT MAX(cm.created_at) FROM comments cm
           WHERE cm.entity_type = ? AND cm.entity_id = CAST(c.id AS TEXT) AND cm.visibility = 'counterparty'
@@ -795,7 +834,9 @@ export async function loadCasesAboutMe(db, { playerId, userId = null, nowIso }) 
         ) AS last_agent_request_at
       FROM cases c
       LEFT JOIN duels d ON d.id = c.duel_id
-      LEFT JOIN tournaments t ON upper(trim(t.id)) = upper(trim(c.tournament_id))
+      ${CASE_DUEL_PLAYER_JOINS}
+      ${CASE_CONTEXT_JOINS}
+      ${fantasy.join}
       WHERE c.deleted_at IS NULL
         AND c.submitted_by_player_id <> ?
         AND (
@@ -805,23 +846,19 @@ export async function loadCasesAboutMe(db, { playerId, userId = null, nowIso }) 
     `,
     [CASE_COMMENT_ENTITY, playerId, playerId, playerId]
   );
-  const involved = rows
-    .filter((row) => row.last_agent_request_at
-      || (["resolved", "closed"].includes(text(row.status)) && text(row.resolution)))
-    .map((row) => ({ row, active: OPEN_CASE_STATUSES.includes(text(row.status)) }))
-    .sort((a, b) => {
-      if (a.active !== b.active) return a.active ? -1 : 1;
-      const at = (entry) => Date.parse(toIso(entry.row.last_agent_request_at || entry.row.resolved_at || entry.row.created_at) || "") || 0;
-      return at(b) - at(a) || b.row.id - a.row.id;
-    });
-  const shown = involved.slice(0, DASHBOARD_BLOCK_LIMIT);
+  const involved = rows.filter((row) => row.last_agent_request_at
+    || (CLOSED_CASE_STATUSES.includes(text(row.status)) && text(row.resolution)));
+  const { rows: shown, meta } = pageCaseRows(involved, { state, page, pageSize });
   // The other side reads only their thread with the admins.
-  const stats = await loadCaseCommentStats(db, shown.map(({ row }) => row.id), { visibilities: ["counterparty"], viewerUserId: userId });
+  const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), { visibilities: ["counterparty"], viewerUserId: userId });
+  const duelOf = await caseDuelResolver(db, shown);
   return {
-    count: involved.length,
-    active_count: involved.filter((entry) => entry.active).length,
-    items: shown.map(({ row, active }) => {
+    ...meta,
+    active_count: meta.open_count,
+    total_count: involved.length,
+    items: shown.map((row) => {
       const createdAt = toIso(row.created_at);
+      const active = isOpenCase(row);
       return {
         id: row.id,
         type: text(row.case_type) || null,
@@ -832,7 +869,8 @@ export async function loadCasesAboutMe(db, { playerId, userId = null, nowIso }) 
         ...lifecycleOf(row, nowIso),
         last_agent_request_at: toIso(row.last_agent_request_at),
         last_comment: commentStatsOf(stats, row.id).last_comment,
-        tournament: text(row.tournament_id) ? tournamentOf(row) : null,
+        ...caseContextOf(row),
+        duel: duelOf(row),
         created_at: createdAt,
         days_open: daysBetween(createdAt, nowIso),
         link: buildCaseLink(row),
@@ -990,6 +1028,7 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
   const casesState = parseCaseListState(query.cases_state);
   const casesPaging = { state: casesState, page: parsePage(query.cases_page), pageSize: parsePageSize(query.cases_page_size) };
   const myCasesState = parseCaseListState(query.my_cases_state);
+  const aboutMeState = parseCaseListState(query.about_me_state);
 
   const adminTournaments = await loadAdminTournaments(db, userId);
   // Global admins see the cases of every league anyway.
@@ -1028,9 +1067,12 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
       playerId, userId, nowIso, state: myCasesState,
       page: parsePage(query.my_cases_page), pageSize: parsePageSize(query.my_cases_page_size),
     });
-    const casesAboutMe = await loadCasesAboutMe(db, { playerId, userId, nowIso });
+    const casesAboutMe = await loadCasesAboutMe(db, {
+      playerId, userId, nowIso, state: aboutMeState,
+      page: parsePage(query.about_me_page), pageSize: parsePageSize(query.about_me_page_size),
+    });
     // Shown only to the players some case is about.
-    if (casesAboutMe.count) blocks.cases_about_me = casesAboutMe;
+    if (casesAboutMe.total_count) blocks.cases_about_me = casesAboutMe;
     blocks.my_challenge_requests = await loadMyChallengeRequests(db, { playerId });
   }
 
@@ -1050,6 +1092,7 @@ export async function buildDashboard(db, user, { query = {}, now = new Date() } 
       proposed_time: proposedTime,
       cases_state: casesState,
       my_cases_state: myCasesState,
+      about_me_state: aboutMeState,
     },
     tournaments: adminTournaments,
     blocks,

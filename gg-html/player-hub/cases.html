@@ -287,9 +287,11 @@
     background: #f7fafd;
   }
 
+  /* A label: the site theme makes labels bold; the textarea, its placeholder and the hint stay regular. */
   .gc-field {
     display: grid;
     gap: 6px;
+    font-weight: 400;
   }
 
   .gc-label {
@@ -341,6 +343,40 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+  }
+
+  /* ---------- Confirmation popup (in place of window.confirm), above the Dashboard modal ---------- */
+
+  .gc-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(24, 31, 41, 0.42);
+  }
+
+  .gc-confirm {
+    display: grid;
+    gap: 12px;
+    width: min(100%, 420px);
+    padding: 16px;
+    border: 1px solid #d8dee8;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 16px 36px rgba(15, 28, 48, 0.22);
+  }
+
+  .gc-confirm-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #222;
+  }
+
+  .gc-confirm .gc-actions {
+    justify-content: flex-end;
   }
 
   /* ---------- Buttons: the cp-btn buttons of the Player Hub ---------- */
@@ -907,6 +943,40 @@
     return node;
   }
 
+  // A confirmation popup in the Player Hub look, in place of window.confirm: resolves true on the OK button,
+  // false on Cancel, Escape or a click outside. Escape does not reach the Dashboard modal underneath.
+  function confirmDialog(textValue, { title = "", okLabel = "Confirm", kind = "primary" } = {}) {
+    return new Promise((resolve) => {
+      const overlay = el("div", "gc gc-confirm-overlay");
+      const box = el("div", "gc-confirm");
+      box.setAttribute("role", "alertdialog");
+      box.setAttribute("aria-modal", "true");
+      if (title) box.appendChild(el("div", "gc-confirm-title", title));
+      box.appendChild(el("div", "", textValue));
+      const onKey = (event) => {
+        if (event.key !== "Escape") return;
+        event.stopImmediatePropagation();
+        finish(false);
+      };
+      const finish = (value) => {
+        document.removeEventListener("keydown", onKey, true);
+        overlay.remove();
+        resolve(value);
+      };
+      const okButton = button(okLabel, kind, () => finish(true));
+      const actions = el("div", "gc-actions");
+      actions.append(button("Cancel", "", () => finish(false)), okButton);
+      box.appendChild(actions);
+      overlay.appendChild(box);
+      overlay.addEventListener("click", (event) => {
+        if (event.target === overlay) finish(false);
+      });
+      document.addEventListener("keydown", onKey, true);
+      document.body.appendChild(overlay);
+      okButton.focus();
+    });
+  }
+
   // The status badge; with `item` and `role`, the label the viewer sees (caseStatusLabel).
   function statusBadge(status, item = null, role = "") {
     const label = item ? caseStatusLabel(item, role) : STATUS_LABELS[status] || status || "";
@@ -1174,7 +1244,8 @@
     }
 
     async function deleteComment(comment) {
-      if (state.sending || !window.confirm("Delete this comment? Nobody will see it any more.")) return;
+      if (state.sending) return;
+      if (!(await confirmDialog("Nobody will see it any more.", { title: "Delete this comment?", okLabel: "Delete", kind: "danger" }))) return;
       state.sending = true;
       state.error = "";
       const result = await api(`/comments/${encodeURIComponent(comment.id)}`, { method: "DELETE", body: {} });
@@ -1497,7 +1568,7 @@
     // Sends an action; a changed case shows Reload and keeps the typed text.
     async function act(path, method, body, { confirmText = "", clearDrafts = [] } = {}) {
       if (state.busy) return;
-      if (confirmText && !window.confirm(confirmText)) return;
+      if (confirmText && !(await confirmDialog(confirmText))) return;
       state.busy = true;
       state.notice = null;
       render();
@@ -1564,7 +1635,12 @@
     async function deleteCase(item) {
       if (state.busy) return;
       const name = [item.type_label, item.category_label].filter(Boolean).join(": ");
-      if (!window.confirm(`Delete the case #${item.id}${name ? ` "${name}"` : ""}? Nobody will see it any more.`)) return;
+      const confirmed = await confirmDialog(`${name ? `"${name}". ` : ""}Nobody will see it any more.`, {
+        title: `Delete the case #${item.id}?`,
+        okLabel: "Delete",
+        kind: "danger",
+      });
+      if (!confirmed) return;
       state.busy = true;
       state.notice = null;
       render();
@@ -1651,7 +1727,10 @@
             : status === "waiting" ? "choose what for"
               : status === "closed" && permissions.close_needs_code ? "needs a reason" : "",
       }));
-      node.appendChild(dropdown(item.status, options, (status) => changeStatus(item, status), { label: "Case status" }));
+      // While the Resolve or Close form is open, its fields and buttons stand in for the dropdown.
+      if (state.open !== "resolve" && state.open !== "close") {
+        node.appendChild(dropdown(item.status, options, (status) => changeStatus(item, status), { label: "Case status" }));
+      }
       if (state.open === "wait") {
         const waitingOn = state.drafts.waitingOn || "";
         node.appendChild(statusPanel("Wait for", {

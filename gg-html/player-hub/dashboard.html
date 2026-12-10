@@ -507,6 +507,12 @@
     color: var(--dash-muted);
   }
 
+  /* Under the title of a list section (Cases about me). */
+  .dash-om > .dash-section-note {
+    margin-top: -4px;
+    padding: 0 8px 10px;
+  }
+
   .dash-section.is-empty .dash-section-note {
     padding-bottom: 12px;
   }
@@ -552,12 +558,6 @@
     line-height: 1.45;
     color: var(--dash-muted);
     overflow-wrap: anywhere;
-  }
-
-  /* The admin's decision in Cases about me. */
-  .dash-row-line.dash-case-resolution {
-    white-space: pre-wrap;
-    color: var(--dash-ok);
   }
 
   .dash-row-side {
@@ -964,6 +964,12 @@
     padding-bottom: 6px;
   }
 
+  /* Case lists and New users: the row starts a little in from the card's edge. */
+  .dash-case-row,
+  .dash-user-row {
+    padding-left: 14px;
+  }
+
   /* A case that waits for the viewer (the mark of .dash-row.needs-me). */
   .dash-om-row.needs-me {
     box-shadow: inset 3px 0 0 var(--dash-attention);
@@ -995,6 +1001,19 @@
     height: 16px;
     object-fit: contain;
     flex: 0 0 auto;
+  }
+
+  /* The match of a case: "[flag] player 1 – player 2 [flag]". */
+  .dash-case-flag {
+    display: block;
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+    flex: 0 0 auto;
+  }
+
+  .dash-case-match span {
+    flex: 0 1 auto;
   }
 
   .dash-case-title {
@@ -1812,9 +1831,11 @@
     background: #f7fafd;
   }
 
+  /* A label: the site theme makes labels bold; the textarea, its placeholder and the hint stay regular. */
   .gc-field {
     display: grid;
     gap: 6px;
+    font-weight: 400;
   }
 
   .gc-label {
@@ -1866,6 +1887,40 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+  }
+
+  /* ---------- Confirmation popup (in place of window.confirm), above the Dashboard modal ---------- */
+
+  .gc-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(24, 31, 41, 0.42);
+  }
+
+  .gc-confirm {
+    display: grid;
+    gap: 12px;
+    width: min(100%, 420px);
+    padding: 16px;
+    border: 1px solid #d8dee8;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 16px 36px rgba(15, 28, 48, 0.22);
+  }
+
+  .gc-confirm-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #222;
+  }
+
+  .gc-confirm .gc-actions {
+    justify-content: flex-end;
   }
 
   /* ---------- Buttons: the cp-btn buttons of the Player Hub ---------- */
@@ -2432,6 +2487,40 @@
     return node;
   }
 
+  // A confirmation popup in the Player Hub look, in place of window.confirm: resolves true on the OK button,
+  // false on Cancel, Escape or a click outside. Escape does not reach the Dashboard modal underneath.
+  function confirmDialog(textValue, { title = "", okLabel = "Confirm", kind = "primary" } = {}) {
+    return new Promise((resolve) => {
+      const overlay = el("div", "gc gc-confirm-overlay");
+      const box = el("div", "gc-confirm");
+      box.setAttribute("role", "alertdialog");
+      box.setAttribute("aria-modal", "true");
+      if (title) box.appendChild(el("div", "gc-confirm-title", title));
+      box.appendChild(el("div", "", textValue));
+      const onKey = (event) => {
+        if (event.key !== "Escape") return;
+        event.stopImmediatePropagation();
+        finish(false);
+      };
+      const finish = (value) => {
+        document.removeEventListener("keydown", onKey, true);
+        overlay.remove();
+        resolve(value);
+      };
+      const okButton = button(okLabel, kind, () => finish(true));
+      const actions = el("div", "gc-actions");
+      actions.append(button("Cancel", "", () => finish(false)), okButton);
+      box.appendChild(actions);
+      overlay.appendChild(box);
+      overlay.addEventListener("click", (event) => {
+        if (event.target === overlay) finish(false);
+      });
+      document.addEventListener("keydown", onKey, true);
+      document.body.appendChild(overlay);
+      okButton.focus();
+    });
+  }
+
   // The status badge; with `item` and `role`, the label the viewer sees (caseStatusLabel).
   function statusBadge(status, item = null, role = "") {
     const label = item ? caseStatusLabel(item, role) : STATUS_LABELS[status] || status || "";
@@ -2699,7 +2788,8 @@
     }
 
     async function deleteComment(comment) {
-      if (state.sending || !window.confirm("Delete this comment? Nobody will see it any more.")) return;
+      if (state.sending) return;
+      if (!(await confirmDialog("Nobody will see it any more.", { title: "Delete this comment?", okLabel: "Delete", kind: "danger" }))) return;
       state.sending = true;
       state.error = "";
       const result = await api(`/comments/${encodeURIComponent(comment.id)}`, { method: "DELETE", body: {} });
@@ -3022,7 +3112,7 @@
     // Sends an action; a changed case shows Reload and keeps the typed text.
     async function act(path, method, body, { confirmText = "", clearDrafts = [] } = {}) {
       if (state.busy) return;
-      if (confirmText && !window.confirm(confirmText)) return;
+      if (confirmText && !(await confirmDialog(confirmText))) return;
       state.busy = true;
       state.notice = null;
       render();
@@ -3089,7 +3179,12 @@
     async function deleteCase(item) {
       if (state.busy) return;
       const name = [item.type_label, item.category_label].filter(Boolean).join(": ");
-      if (!window.confirm(`Delete the case #${item.id}${name ? ` "${name}"` : ""}? Nobody will see it any more.`)) return;
+      const confirmed = await confirmDialog(`${name ? `"${name}". ` : ""}Nobody will see it any more.`, {
+        title: `Delete the case #${item.id}?`,
+        okLabel: "Delete",
+        kind: "danger",
+      });
+      if (!confirmed) return;
       state.busy = true;
       state.notice = null;
       render();
@@ -3176,7 +3271,10 @@
             : status === "waiting" ? "choose what for"
               : status === "closed" && permissions.close_needs_code ? "needs a reason" : "",
       }));
-      node.appendChild(dropdown(item.status, options, (status) => changeStatus(item, status), { label: "Case status" }));
+      // While the Resolve or Close form is open, its fields and buttons stand in for the dropdown.
+      if (state.open !== "resolve" && state.open !== "close") {
+        node.appendChild(dropdown(item.status, options, (status) => changeStatus(item, status), { label: "Case status" }));
+      }
       if (state.open === "wait") {
         const waitingOn = state.drafts.waitingOn || "";
         node.appendChild(statusPanel("Wait for", {
@@ -3598,13 +3696,15 @@
   const PAGE_SIZE_OPTIONS = [10, 20, 50];
   const DEFAULT_PAGE_SIZE = PAGE_SIZE_OPTIONS[0];
   // `page` and `pageSize`: paging of Unplanned matches; `usersPage` and `usersPageSize`: of New users
-  // (PAGE_SIZES on the server); `cases…` and `myCases…`: paging and the Closed filter of Open cases and My cases.
+  // (PAGE_SIZES on the server); `cases…`, `myCases…` and `aboutMe…`: paging and the Closed filter of Open cases,
+  // My cases and Cases about me.
   const filterState = {
     tournamentId: "", days: DEFAULT_DAYS, status: "", proposed: "",
     page: 1, pageSize: DEFAULT_PAGE_SIZE, usersPage: 1, usersPageSize: DEFAULT_PAGE_SIZE,
     errorsPage: 1, errorsPageSize: DEFAULT_PAGE_SIZE,
     casesPage: 1, casesPageSize: DEFAULT_PAGE_SIZE, casesClosed: false,
     myCasesPage: 1, myCasesPageSize: DEFAULT_PAGE_SIZE, myCasesClosed: false,
+    aboutMePage: 1, aboutMePageSize: DEFAULT_PAGE_SIZE, aboutMeClosed: false,
   };
   const dropdowns = [];
   let loadSeq = 0;
@@ -3768,6 +3868,9 @@
       myCasesPage: String(params.get("my_cases_page") || "").trim(),
       myCasesPageSize: String(params.get("my_cases_per_page") || "").trim(),
       myCasesClosed: params.get("my_cases_closed") === "1",
+      aboutMePage: String(params.get("about_me_page") || "").trim(),
+      aboutMePageSize: String(params.get("about_me_per_page") || "").trim(),
+      aboutMeClosed: params.get("about_me_closed") === "1",
     };
   }
 
@@ -3793,6 +3896,9 @@
     setParam("my_cases_page", Number(state.myCasesPage) > 1 ? String(state.myCasesPage) : "");
     setParam("my_cases_per_page", Number(state.myCasesPageSize) !== DEFAULT_PAGE_SIZE ? String(state.myCasesPageSize) : "");
     setParam("my_cases_closed", state.myCasesClosed ? "1" : "");
+    setParam("about_me_page", Number(state.aboutMePage) > 1 ? String(state.aboutMePage) : "");
+    setParam("about_me_per_page", Number(state.aboutMePageSize) !== DEFAULT_PAGE_SIZE ? String(state.aboutMePageSize) : "");
+    setParam("about_me_closed", state.aboutMeClosed ? "1" : "");
     window.history.replaceState(null, "", url.toString());
   }
 
@@ -4134,7 +4240,7 @@
 
   // Flag and nickname with a link to the player's profile, then when the user registered.
   function renderNewUser(item) {
-    const rowEl = el("div", "dash-om-row");
+    const rowEl = el("div", "dash-om-row dash-user-row");
     const info = el("div", "dash-om-players");
     const line = el("div", "dash-om-player");
     if (item.association_flag) {
@@ -4306,7 +4412,6 @@
 
   const CASE_BLOCKS = ["cases", "my_cases", "cases_about_me"];
   const attentionCount = (block) => (block?.items || []).filter((item) => item.attention).length;
-  const attentionBadge = (item) => (item.attention ? badge({ label: item.attention, tone: "attention" }) : null);
   const markRow = (node, item) => {
     if (item.attention) node.classList.add("needs-me");
     return node;
@@ -4370,6 +4475,37 @@
     return line;
   }
 
+  // The match of a case about a duel: "[flag] player 1 – player 2 [flag]".
+  function caseMatchLine(item) {
+    const players = [item.duel?.player_1, item.duel?.player_2];
+    if (!players.some((player) => player?.name)) return null;
+    const line = el("div", "dash-case-context dash-case-match");
+    const flag = (player) => {
+      if (!player?.association_flag) return;
+      const img = el("img", "dash-case-flag");
+      img.src = player.association_flag;
+      img.alt = "";
+      line.appendChild(img);
+    };
+    flag(players[0]);
+    line.appendChild(el("span", "", players[0]?.name || "TBD"));
+    line.appendChild(el("span", "", "–"));
+    line.appendChild(el("span", "", players[1]?.name || "TBD"));
+    flag(players[1]);
+    line.title = `${players[0]?.name || "TBD"} – ${players[1]?.name || "TBD"}`;
+    return line;
+  }
+
+  // My cases and Cases about me: the case title, what the case is about, its match.
+  function caseInfo(item) {
+    const info = el("div", "dash-om-players");
+    info.appendChild(el("div", "dash-case-title is-main", caseTitle(item)));
+    [caseContextLine(item), caseMatchLine(item)].forEach((line) => {
+      if (line) info.appendChild(line);
+    });
+    return info;
+  }
+
   // A row of the case lists: the case | its badges and Open.
   function caseRow(item, index, items, info, status) {
     const rowEl = el("div", "dash-om-row dash-case-row");
@@ -4403,13 +4539,9 @@
     return caseRow(item, index, items, info, adminCaseStatus(item));
   }
 
-  // My cases: the case title, what the case is about.
+  // My cases: the case title, what the case is about, its match.
   function renderMyCase(item, index, items) {
-    const info = el("div", "dash-om-players");
-    info.appendChild(el("div", "dash-case-title is-main", caseTitle(item)));
-    const context = caseContextLine(item);
-    if (context) info.appendChild(context);
-    return caseRow(item, index, items, info, {
+    return caseRow(item, index, items, caseInfo(item), {
       label: caseStatusText(item, "reporter"),
       tone: MY_CASE_STATUS_TONE[item.status] ?? "",
     });
@@ -4427,7 +4559,7 @@
     return btn;
   }
 
-  // Open cases and My cases: the paging row with the Closed filter, then the case rows.
+  // Open cases, My cases and Cases about me: the paging row with the Closed filter, then the case rows.
   // `keys`: the filterState fields of the list's page, page size and Closed filter.
   function renderCaseListSection(config, block, keys, { title, emptyText }) {
     const closed = Boolean(filterState[keys.closed]);
@@ -4462,25 +4594,26 @@
     });
   }
 
-  // A case where the player is the other side: an admin asked for their version, or it has a resolution.
-  function renderCaseAboutMe(item, index, items) {
-    const active = isActiveCase(item);
-    return markRow(row({
-      title: caseTitle(item),
-      lines: [
-        caseContext(item),
-        active && item.last_agent_request_at ? `Admin asked for your version ${formatDate(item.last_agent_request_at)}` : "",
-        !active && item.resolution ? { text: `Resolution: ${item.resolution}`, className: "dash-case-resolution" } : "",
-      ],
-      side: [
-        attentionBadge(item),
-        item.attention === "Waiting for you"
-          ? null
-          : badge({ label: caseStatusText(item, "counterparty"), tone: MY_CASE_STATUS_TONE[item.status] ?? "" }),
-        openButton(items, index),
-      ],
-    }), item);
+  // Like My cases, with a note on what the list holds under the title.
+  function renderCasesAboutMeSection(config, block) {
+    const section = renderCaseListSection(config, block, { page: "aboutMePage", size: "aboutMePageSize", closed: "aboutMeClosed" }, {
+      title: (closed) => (closed ? "Closed cases about me" : config.title),
+      emptyText: (closed) => (closed ? "No closed cases about you." : "No open cases about you."),
+    });
+    const note = el("div", "dash-section-note", "Cases other players sent about your matches, where an admin asked for your version or made a decision.");
+    section.insertBefore(note, section.querySelector(".dash-om-card"));
+    return section;
   }
+
+  // Cases about me, like My cases: a case where the player is the other side (an admin asked for their
+  // version, or it has a resolution).
+  function renderCaseAboutMe(item, index, items) {
+    return caseRow(item, index, items, caseInfo(item), {
+      label: caseStatusText(item, "counterparty"),
+      tone: MY_CASE_STATUS_TONE[item.status] ?? "",
+    });
+  }
+
 
   // ---------- Case modal ----------
 
@@ -4734,7 +4867,6 @@
 
   function blockMeta(block, config) {
     if (config.key === "my_duels") return `${block.action_count} need action · ${block.count} active`;
-    if (config.key === "cases_about_me") return `${block.active_count} open · ${block.count} total`;
     return `${block.count}`;
   }
 
@@ -4757,9 +4889,6 @@
     head.appendChild(meta);
     section.appendChild(head);
 
-    if (config.key === "cases_about_me") {
-      section.appendChild(el("div", "dash-section-note", "Cases other players sent about your matches, where an admin asked for your version or made a decision."));
-    }
     if (!count) return section;
 
     const rows = el("div", "dash-rows");
@@ -4945,6 +5074,9 @@
     filterState.myCasesPage = Number(data.blocks?.my_cases?.page) || 1;
     filterState.myCasesPageSize = pageSizeOf(data.blocks?.my_cases);
     filterState.myCasesClosed = data.blocks?.my_cases?.state === "closed";
+    filterState.aboutMePage = Number(data.blocks?.cases_about_me?.page) || 1;
+    filterState.aboutMePageSize = pageSizeOf(data.blocks?.cases_about_me);
+    filterState.aboutMeClosed = data.blocks?.cases_about_me?.state === "closed";
     renderFilters(data);
     const visibleBlocks = BLOCKS.filter((config) => data.blocks?.[config.key]);
     if (!visibleBlocks.length) {
@@ -4966,6 +5098,7 @@
       const special = {
         unplanned_duels: renderUnplannedSection, error_duels: renderErrorSection, new_users: renderNewUsersSection,
         my_challenge_requests: renderChallengeRequestsSection, cases: renderCasesSection, my_cases: renderMyCasesSection,
+        cases_about_me: renderCasesAboutMeSection,
       }[config.key];
       wrap.appendChild(special ? special(config, block) : renderSection(config, block));
     });
@@ -4992,6 +5125,9 @@
     if (state.myCasesPage) url.searchParams.set("my_cases_page", state.myCasesPage);
     if (state.myCasesPageSize) url.searchParams.set("my_cases_page_size", state.myCasesPageSize);
     if (state.myCasesClosed) url.searchParams.set("my_cases_state", "closed");
+    if (state.aboutMePage) url.searchParams.set("about_me_page", state.aboutMePage);
+    if (state.aboutMePageSize) url.searchParams.set("about_me_page_size", state.aboutMePageSize);
+    if (state.aboutMeClosed) url.searchParams.set("about_me_state", "closed");
     try {
       const response = await fetch(url.toString(), { method: "GET", credentials: "include" });
       if (seq !== loadSeq) return;

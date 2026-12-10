@@ -599,6 +599,21 @@ test("case comments on the Dashboard, and the cases about the other side", async
   assert.equal(aboutMe.items[0].last_comment.author_role, "agent");
   assert.equal(aboutMe.items[0].link, "/player-hub/cases?id=1");
   assert.equal(aboutMe.items[0].details, undefined);
+  // The row shows the match: both players with their flags (Poland has none).
+  assert.deepEqual(aboutMe.items[0].duel, {
+    id: "error",
+    player_1: { id: "p3", name: "three", association_flag: "de.png" },
+    player_2: { id: "p2", name: "two", association_flag: null },
+  });
+  assert.deepEqual(mine.duel, aboutMe.items[0].duel);
+  // Paged like My cases: the case is open, so the Closed filter lists nothing.
+  assert.equal(aboutMe.total_count, 1);
+  assert.equal(aboutMe.closed_count, 0);
+  const aboutMeClosed = (await buildDashboard(db, { id: 9, admin: 0, player_id: "p2" }, {
+    now: NOW, query: { about_me_state: "closed" },
+  })).blocks.cases_about_me;
+  assert.equal(aboutMeClosed.state, "closed");
+  assert.deepEqual(aboutMeClosed.items, []);
   // p3 plays the duel, but the case names p2 as the player it is about.
   const duelPlayer = await buildDashboard(db, { id: 10, admin: 0, player_id: "p3" }, { now: NOW });
   assert.equal(duelPlayer.blocks.cases_about_me, undefined);
