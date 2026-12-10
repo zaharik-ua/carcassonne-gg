@@ -844,9 +844,9 @@ export async function loadCaseView(db, row, role, { now = new Date(), globalAdmi
       id: row.duel_id,
       status: text(context.duel_status) || null,
       time_utc: toIso(context.duel_time_utc),
-      // The other side sees the match, not who reported it.
-      player_1: counterparty ? null : person(context.player_1_id, context.player_1_nickname, context.player_1_name),
-      player_2: counterparty ? null : person(context.player_2_id, context.player_2_nickname, context.player_2_name),
+      // The other side sees the match too: they are one of its players.
+      player_1: person(context.player_1_id, context.player_1_nickname, context.player_1_name),
+      player_2: person(context.player_2_id, context.player_2_nickname, context.player_2_name),
     }
     : null;
   const until = role === "reporter" ? reopenUntil(row) : null;

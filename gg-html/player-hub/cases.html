@@ -150,6 +150,7 @@
   .gc-badge.waiting { background: #6b4c9a; color: #fff; }
   /* Waiting for the viewer: their answer is needed. */
   .gc-badge.waiting.mine { background: #b4232f; color: #fff; }
+  .gc-title-row .gc-badge[title] { cursor: help; }
 
   /* ---------- Layout ----------
      Narrow: status and actions, then the texts and the conversation, then About.
@@ -1437,7 +1438,13 @@
       if (context) head.appendChild(el("div", "gc-kicker", context));
       const titleRow = el("div", "gc-title-row");
       titleRow.appendChild(el("h2", "gc-title", `#${item.id} · ${[item.type_label, item.category_label].filter(Boolean).join(": ")}`));
-      titleRow.appendChild(statusBadge(item.status, item, state.view?.viewer_role));
+      const badge = statusBadge(item.status, item, state.view?.viewer_role);
+      // The reporter and the other side have no Status card: the badge explains the status on hover.
+      if (state.view?.viewer_role !== "agent") {
+        const note = statusNote(item, state.view?.viewer_role);
+        if (note) badge.title = note;
+      }
+      titleRow.appendChild(badge);
       head.appendChild(titleRow);
       const meta = el("div", "gc-meta");
       if (item.created_at) meta.appendChild(metaItem("calendar", `Opened ${formatDate(item.created_at)}`));
@@ -1629,93 +1636,88 @@
       return box;
     }
 
+    // Admins only: players see the status in the badge next to the title.
     function renderStatusCard(item, permissions) {
-      const { node } = card("Status", "shield", permissions.can_manage ? "gc-panel" : "");
+      if (!permissions.can_manage) return null;
+      const { node } = card("Status", "shield", "gc-panel");
       const role = state.view.viewer_role;
-      if (permissions.can_manage) {
-        const allowed = (AGENT_TRANSITIONS[item.status] || []).filter((status) => status !== "closed" || permissions.can_close);
-        const options = [item.status, ...allowed].map((status) => ({
-          value: status,
-          label: status === item.status ? caseStatusLabel(item, role) : STATUS_LABELS[status] || status,
-          dot: status,
-          note: status === item.status ? ""
-            : status === "resolved" ? "needs resolution"
-              : status === "waiting" ? "choose what for"
-                : status === "closed" && permissions.close_needs_code ? "needs a reason" : "",
+      const allowed = (AGENT_TRANSITIONS[item.status] || []).filter((status) => status !== "closed" || permissions.can_close);
+      const options = [item.status, ...allowed].map((status) => ({
+        value: status,
+        label: status === item.status ? caseStatusLabel(item, role) : STATUS_LABELS[status] || status,
+        dot: status,
+        note: status === item.status ? ""
+          : status === "resolved" ? "needs resolution"
+            : status === "waiting" ? "choose what for"
+              : status === "closed" && permissions.close_needs_code ? "needs a reason" : "",
+      }));
+      node.appendChild(dropdown(item.status, options, (status) => changeStatus(item, status), { label: "Case status" }));
+      if (state.open === "wait") {
+        const waitingOn = state.drafts.waitingOn || "";
+        node.appendChild(statusPanel("Wait for", {
+          codes: (permissions.waiting_options || []).map((on) => ({ code: on, label: WAITING_ON_LABELS[on] || on })),
+          codeKey: "waitingOn",
+          codeLabel: "What does the case wait for?",
+          // On hold: the admins may note why; nobody else sees it.
+          withText: () => waitingOn === "external",
+          textKey: "holdNote",
+          textLabel: "Internal note (optional)",
+          textHint: "Why the case is on hold. Only admins see this.",
+          submitLabel: "Set waiting",
+          onSubmit: (note) => act(casePath(), "PATCH", {
+            status: "waiting",
+            waiting_on: waitingOn,
+            ...(waitingOn === "external" && note ? { note } : {}),
+          }, { clearDrafts: ["waitingOn", "holdNote"] }),
         }));
-        node.appendChild(dropdown(item.status, options, (status) => changeStatus(item, status), { label: "Case status" }));
-        if (state.open === "wait") {
-          const waitingOn = state.drafts.waitingOn || "";
-          node.appendChild(statusPanel("Wait for", {
-            codes: (permissions.waiting_options || []).map((on) => ({ code: on, label: WAITING_ON_LABELS[on] || on })),
-            codeKey: "waitingOn",
-            codeLabel: "What does the case wait for?",
-            // On hold: the admins may note why; nobody else sees it.
-            withText: () => waitingOn === "external",
-            textKey: "holdNote",
-            textLabel: "Internal note (optional)",
-            textHint: "Why the case is on hold. Only admins see this.",
-            submitLabel: "Set waiting",
-            onSubmit: (note) => act(casePath(), "PATCH", {
-              status: "waiting",
-              waiting_on: waitingOn,
-              ...(waitingOn === "external" && note ? { note } : {}),
-            }, { clearDrafts: ["waitingOn", "holdNote"] }),
-          }));
-        } else if (state.open === "resolve") {
-          node.appendChild(statusPanel("Resolve the case", {
-            codes: permissions.resolve_codes || [],
-            codeKey: "resolutionCode",
-            codeLabel: "Resolution code",
-            textKey: "resolution",
-            textLabel: "For the player",
-            textInitial: item.resolution || "",
-            textHint: "The player sees this text on the case page and on their Dashboard.",
-            textPlaceholder: "What was decided and why; link the rule if it is a ruling.",
-            rows: 4,
-            required: true,
-            submitLabel: "Resolve",
-            onSubmit: (resolution) => act(casePath(), "PATCH", {
-              status: "resolved",
-              resolution,
-              resolution_code: state.drafts.resolutionCode,
-            }, { clearDrafts: ["resolution", "resolutionCode"] }),
-          }));
-        } else if (state.open === "close") {
-          node.appendChild(statusPanel("Close the case", {
-            codes: permissions.close_codes || [],
-            codeKey: "closeCode",
-            codeLabel: "Why is it closed?",
-            textKey: "closeText",
-            textLabel: "For the player (optional)",
-            submitLabel: "Close case",
-            submitKind: "danger",
-            onSubmit: (text) => act(casePath(), "PATCH", {
-              status: "closed",
-              resolution_code: state.drafts.closeCode,
-              ...(text ? { resolution: text } : {}),
-            }, { clearDrafts: ["closeCode", "closeText"] }),
-          }));
-        } else if (item.status === "open") {
-          const actions = el("div", "gc-actions");
-          actions.appendChild(button("Take the case", "primary", () => changeStatus(item, "in_progress"), "userCheck"));
-          node.appendChild(actions);
-        }
-        // Resolve an active case; global admins also close it without a resolution, or delete it
-        // (spam, duplicates). Hidden while a panel is open.
-        const canResolve = allowed.includes("resolved") && isActiveStatus(item.status);
-        if (!STATUS_PANELS.includes(state.open) && (canResolve || permissions.can_close || permissions.can_delete)) {
-          const actions = el("div", "gc-actions");
-          if (canResolve) actions.appendChild(button("Resolve", item.status === "open" ? "" : "primary", () => changeStatus(item, "resolved"), "check"));
-          if (permissions.can_close) actions.appendChild(button("Close", "", () => changeStatus(item, "closed"), "archive"));
-          if (permissions.can_delete) actions.appendChild(button("Delete", "danger", () => deleteCase(item), "trash"));
-          node.appendChild(actions);
-        }
-      } else {
-        const row = el("div", "gc-actions");
-        row.appendChild(statusBadge(item.status, item, role));
-        node.appendChild(row);
-        node.appendChild(el("div", "gc-hint", statusNote(item, role)));
+      } else if (state.open === "resolve") {
+        node.appendChild(statusPanel("Resolve the case", {
+          codes: permissions.resolve_codes || [],
+          codeKey: "resolutionCode",
+          codeLabel: "Resolution code",
+          textKey: "resolution",
+          textLabel: "For the player",
+          textInitial: item.resolution || "",
+          textHint: "The player sees this text on the case page and on their Dashboard.",
+          textPlaceholder: "What was decided and why; link the rule if it is a ruling.",
+          rows: 4,
+          required: true,
+          submitLabel: "Resolve",
+          onSubmit: (resolution) => act(casePath(), "PATCH", {
+            status: "resolved",
+            resolution,
+            resolution_code: state.drafts.resolutionCode,
+          }, { clearDrafts: ["resolution", "resolutionCode"] }),
+        }));
+      } else if (state.open === "close") {
+        node.appendChild(statusPanel("Close the case", {
+          codes: permissions.close_codes || [],
+          codeKey: "closeCode",
+          codeLabel: "Why is it closed?",
+          textKey: "closeText",
+          textLabel: "For the player (optional)",
+          submitLabel: "Close case",
+          submitKind: "danger",
+          onSubmit: (text) => act(casePath(), "PATCH", {
+            status: "closed",
+            resolution_code: state.drafts.closeCode,
+            ...(text ? { resolution: text } : {}),
+          }, { clearDrafts: ["closeCode", "closeText"] }),
+        }));
+      } else if (item.status === "open") {
+        const actions = el("div", "gc-actions");
+        actions.appendChild(button("Take the case", "primary", () => changeStatus(item, "in_progress"), "userCheck"));
+        node.appendChild(actions);
+      }
+      // Resolve an active case; global admins also close it without a resolution, or delete it
+      // (spam, duplicates). Hidden while a panel is open.
+      const canResolve = allowed.includes("resolved") && isActiveStatus(item.status);
+      if (!STATUS_PANELS.includes(state.open) && (canResolve || permissions.can_close || permissions.can_delete)) {
+        const actions = el("div", "gc-actions");
+        if (canResolve) actions.appendChild(button("Resolve", item.status === "open" ? "" : "primary", () => changeStatus(item, "resolved"), "check"));
+        if (permissions.can_close) actions.appendChild(button("Close", "", () => changeStatus(item, "closed"), "archive"));
+        if (permissions.can_delete) actions.appendChild(button("Delete", "danger", () => deleteCase(item), "trash"));
+        node.appendChild(actions);
       }
       return node;
     }
@@ -1989,7 +1991,8 @@
         add(column, renderDescription(item));
       }
       column.appendChild(commentsCard);
-      layout.append(side, column);
+      if (side.childNodes.length) layout.appendChild(side);
+      layout.appendChild(column);
       if (about) {
         about.classList.add("gc-about");
         layout.appendChild(about);

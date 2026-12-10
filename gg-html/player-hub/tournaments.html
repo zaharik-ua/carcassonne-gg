@@ -2232,6 +2232,16 @@
     font-weight: 600;
   }
 
+  .cp-ccl-case-note {
+    font-size: 12px;
+    color: #8c96a4;
+  }
+
+  .cp-ccl-case-note a {
+    color: #1a73b7;
+    font-weight: 600;
+  }
+
   .cp-duel-edit-grid.cp-ccl-games-grid {
     grid-template-columns: minmax(55px, 1fr) repeat(2, minmax(55px, 1fr));
   }
@@ -10608,6 +10618,20 @@
     if (result?.case) showCclCaseSent(result);
   }
 
+  const CCL_RULES_URL = "https://carcassonne.gg/ccl-2027-rules/";
+
+  // Under a match case form: other questions go through Contact admins on the Rules page.
+  function createCclOtherQuestionsNote() {
+    const note = document.createElement("div");
+    note.className = "cp-ccl-case-note";
+    const link = document.createElement("a");
+    link.href = CCL_RULES_URL;
+    link.target = "_top";
+    link.textContent = "Rules";
+    note.append("Other questions can be sent to the admins in the ", link, " section.");
+    return note;
+  }
+
   // Report a problem: the scenario sets the type and category, the player writes the details.
   function openCclReportProblemModal(match, scenario) {
     const ui = createCclModal("Report a problem");
@@ -10616,6 +10640,7 @@
     ui.addField("Category", createCclReadonlyInput(CCL_CASE_CATEGORY_LABELS[scenario] || scenario));
     const details = createCclCaseTextarea();
     ui.addField("Details", details);
+    ui.fields.appendChild(createCclOtherQuestionsNote());
     ui.addButton("Cancel", "cp-btn-secondary", ui.close);
     ui.addButton("Send", "cp-btn-primary", () => submitCclCase(ui, () => {
       if (!details.value.trim()) throw new Error("Describe the problem in Details.");

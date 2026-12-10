@@ -727,7 +727,9 @@ test("case comments: the reporter and admins write public ones, the other side o
   assert.equal(opponentView.status, 200);
   assert.equal(opponentView.body.viewer_role, "counterparty");
   assert.equal(opponentView.body.case.details, null);
-  assert.equal(opponentView.body.case.duel.player_1, null);
+  // The match is shown to the other side: they play in it.
+  assert.deepEqual(opponentView.body.case.duel.player_1, { id: "reporter", name: "Reporter" });
+  assert.deepEqual(opponentView.body.case.duel.player_2, { id: "other", name: "Other" });
   assert.deepEqual(opponentView.body.permissions.comment_visibilities, ["counterparty"]);
   const reply = await post(OPPONENT, "Yes, we played on BGA", "counterparty");
   assert.equal(reply.status, 201);
@@ -956,6 +958,16 @@ test("Waiting set in the status: for the reporter without a comment, On hold wit
   assert.equal(back.body.case.status, "in_progress");
   assert.equal(back.body.case.waiting_on, null);
   assert.equal(back.body.case.waiting_since, null);
+
+  // The reporter withdraws a case that waits for them.
+  assert.equal((await patch({ status: "waiting", waiting_on: "reporter" })).status, 200);
+  const withdrawn = await api.call("POST /tournament-cases/:caseId/withdraw", {
+    user: REPORTER, params, body: { reason: "We played", expected_updated_at: await versionOf(db) },
+  });
+  assert.equal(withdrawn.status, 200, JSON.stringify(withdrawn.body));
+  assert.equal(withdrawn.body.case.status, "closed");
+  assert.equal(withdrawn.body.case.resolution_code, "withdrawn");
+  assert.equal(withdrawn.body.case.waiting_on, null);
 });
 
 test("Mark as solved: the reporter accepts the admin's latest answer as the resolution", async (t) => {
