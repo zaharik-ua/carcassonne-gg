@@ -220,6 +220,35 @@ sudo systemctl status update-player-elo-daily.timer
 sudo systemctl status update-player-elo-missing.timer
 ```
 
+### Піковий BGA Elo 2026
+
+Таблиця `profiles` при старті отримує поля:
+
+- `bga_peak_elo_2026 INTEGER` — найкращий BGA Elo гравця за 2026 рік (`elo_after - 1300`, округлений);
+- `bga_peak_elo_2026_updated_at TEXT` — час останнього успішного оновлення.
+
+Значення рахує `run_update_profile_bga_peak_elo.py` через той самий сервіс `/get-elo-max`,
+що й `google-sheets-scritps/getMaxElo.gs`. Великі періоди цей сервіс обробляє погано, тому рік
+ділиться на три запити: січень–квітень, травень–серпень, вересень–грудень (межі — північ за
+Києвом). У поле пишеться максимум із трьох. Якщо хоч один період завершився помилкою, значення
+гравця не змінюється; якщо ігор у 2026 немає — поле стає `NULL`.
+
+Потрібні змінні в `.env`: `BGA_STATS_API_BASE_URL` (те саме, що `URL_BASE` у Google Sheets) і
+`BGA_STATS_API_TOKEN` (`TOKEN`). Необовʼязкові: `BGA_PEAK_ELO_HTTP_TIMEOUT_SECONDS` (180),
+`BGA_PEAK_ELO_MIN_INTERVAL_MS` (1000), `BGA_PEAK_ELO_FETCH_ATTEMPTS` (3).
+
+Ручний запуск на сайті: `Admin` → `Maintenance Scripts` → `Update Peak BGA Elo 2026`.
+Гравців можна вибрати за позиціями в рейтингу GG Elo (наприклад, 1–50) або списком id через кому.
+`Preview Players` показує, кого буде оновлено; за один запуск — не більше 500 гравців.
+
+Запуск з консолі:
+
+```bash
+cd auth-server
+python3 run_update_profile_bga_peak_elo.py --gg-rank-from 1 --gg-rank-to 50
+python3 run_update_profile_bga_peak_elo.py --player-ids 85016225,84375106 --dry-run
+```
+
 ## 9) Перерахунок GG Elo з локальних дуелей
 
 При старті `auth-server` таблиця `profiles` автоматично отримує поля:

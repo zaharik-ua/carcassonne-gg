@@ -95,6 +95,13 @@ import {
   normalizeProfileBgaDataOptions,
   parseProfileBgaDataProgressLine,
 } from "./profile-bga-data-admin.js";
+import {
+  PROFILE_BGA_PEAK_ELO_MAX_PLAYERS,
+  buildProfileBgaPeakEloCandidatesQuery,
+  createProfileBgaPeakEloJobRunner,
+  normalizeProfileBgaPeakEloOptions,
+  resolveProfileBgaPeakEloCandidates,
+} from "./profile-bga-peak-elo-admin.js";
 import { createAdminScriptRunStore } from "./admin-script-run-store.js";
 import {
   didRankedDuelTransitionToDone,
@@ -206,6 +213,16 @@ const uploadsRootDir = path.isAbsolute(UPLOADS_DIR)
 const db = new sqlite3.Database(dbFullPath);
 db.configure("busyTimeout", 5000);
 const adminScriptRunStore = createAdminScriptRunStore(db);
+const profileBgaPeakEloJobs = createProfileBgaPeakEloJobRunner({
+  store: adminScriptRunStore,
+  spawnProcess: spawn,
+  runnerScriptPath: path.resolve(__dirname, "..", "scripts", "run_update_profile_bga_peak_elo.sh"),
+  cwd: path.resolve(__dirname, ".."),
+  env: { ...process.env, PYTHON_BIN: String(process.env.PYTHON_BIN || "python3").trim() || "python3" },
+  dbPath: dbFullPath,
+  createId: randomUUID,
+  log: (text) => logUpdaterOutput("admin-script:profile-bga-peak-elo", text),
+});
 
 let resolveInPersonSchemaReady;
 let rejectInPersonSchemaReady;
@@ -5356,6 +5373,8 @@ function ensureProfilesSchema() {
       addColumnIfMissing(currentColumns, "profiles", "bga_data_updated_at", "TEXT");
       addColumnIfMissing(currentColumns, "profiles", "bga_elo", "INTEGER");
       addColumnIfMissing(currentColumns, "profiles", "bga_elo_updated_at", "TEXT");
+      addColumnIfMissing(currentColumns, "profiles", "bga_peak_elo_2026", "INTEGER");
+      addColumnIfMissing(currentColumns, "profiles", "bga_peak_elo_2026_updated_at", "TEXT");
       addColumnIfMissing(currentColumns, "profiles", "gg_elo", "REAL");
       addColumnIfMissing(currentColumns, "profiles", "gg_base_elo", "REAL");
       addColumnIfMissing(currentColumns, "profiles", "gg_elo_period_delta", "REAL");
@@ -8126,6 +8145,9 @@ function scheduleApplicationSchemas() {
   ensureProfileBgaDataStoreReady().catch((error) => {
     console.error("Failed to ensure admin script run schema", error);
   });
+  profileBgaPeakEloJobs.ensureReady().catch((error) => {
+    console.error("Failed to prepare peak BGA Elo admin script runs", error);
+  });
   ensureProfilesSchema();
   ensureAssociationsSchema();
   ensureMatchesSchema();
@@ -8244,6 +8266,8 @@ db.serialize(() => {
               bga_data_updated_at TEXT,
               bga_elo INTEGER,
               bga_elo_updated_at TEXT,
+              bga_peak_elo_2026 INTEGER,
+              bga_peak_elo_2026_updated_at TEXT,
               gg_elo REAL,
               gg_base_elo REAL,
               gg_elo_period_delta REAL,
@@ -9066,6 +9090,8 @@ app.get("/profiles/public", (_req, res, next) => {
         p.bga_data_updated_at,
         p.bga_elo,
         p.bga_elo_updated_at,
+        p.bga_peak_elo_2026,
+        p.bga_peak_elo_2026_updated_at,
         p.gg_elo,
         p.gg_base_elo,
         p.gg_elo_period_delta,
@@ -14139,6 +14165,90 @@ app.post("/admin-scripts/profile-bga-data/run", requireAdmin, async (req, res) =
     });
   } finally {
     profileBgaDataJobStarting = false;
+  }
+});
+
+async function loadProfileBgaPeakEloCandidates(options) {
+  const { sql, params } = buildProfileBgaPeakEloCandidatesQuery(options);
+  const rows = await dbAllAsync(sql, params);
+  return resolveProfileBgaPeakEloCandidates(options, rows);
+}
+
+app.post("/admin-scripts/profile-bga-peak-elo/preview", requireAdmin, async (req, res) => {
+  let options;
+  try {
+    options = normalizeProfileBgaPeakEloOptions(req.body || {});
+  } catch (error) {
+    return res.status(400).json({ ok: false, message: error?.message || "Invalid peak BGA Elo settings" });
+  }
+
+  try {
+    const { candidates, missing_ids: missingIds } = await loadProfileBgaPeakEloCandidates(options);
+    const job = await profileBgaPeakEloJobs.loadLatest();
+    return res.json({
+      ok: true,
+      preview: {
+        candidate_count: candidates.length,
+        estimated_batches: candidates.length ? Math.ceil(candidates.length / options.batch_size) : 0,
+        max_players: PROFILE_BGA_PEAK_ELO_MAX_PLAYERS,
+        candidates,
+        missing_ids: missingIds,
+        options,
+      },
+      job,
+    });
+  } catch (error) {
+    console.error("Failed to preview peak BGA Elo candidates", error);
+    return res.status(500).json({ ok: false, message: "Failed to load players for the peak BGA Elo update" });
+  }
+});
+
+app.get("/admin-scripts/profile-bga-peak-elo/status", requireAdmin, async (_req, res) => {
+  try {
+    const job = await profileBgaPeakEloJobs.loadLatest();
+    return res.json({ ok: true, job });
+  } catch (error) {
+    console.error("Failed to load peak BGA Elo admin script status", error);
+    return res.status(500).json({ ok: false, message: "Failed to load peak BGA Elo job status" });
+  }
+});
+
+app.post("/admin-scripts/profile-bga-peak-elo/run", requireAdmin, async (req, res) => {
+  let options;
+  try {
+    options = normalizeProfileBgaPeakEloOptions(req.body || {});
+  } catch (error) {
+    return res.status(400).json({ ok: false, message: error?.message || "Invalid peak BGA Elo settings" });
+  }
+
+  try {
+    const result = await profileBgaPeakEloJobs.start({
+      options,
+      resolveCandidates: () => loadProfileBgaPeakEloCandidates(options),
+      requestedByUserId: req.user?.id,
+    });
+    if (result.conflict) {
+      return res.status(409).json({
+        ok: false,
+        message: "The peak BGA Elo script is already running",
+        job: result.job,
+      });
+    }
+    const count = result.candidates.length;
+    return res.status(count > 0 ? 202 : 200).json({
+      ok: true,
+      message: count > 0
+        ? `Peak BGA Elo update started for ${count} player(s).`
+        : "No matching players found.",
+      missing_ids: result.missing_ids,
+      job: result.job,
+    });
+  } catch (error) {
+    console.error("Failed to start peak BGA Elo admin script", error);
+    return res.status(500).json({
+      ok: false,
+      message: error?.message || "Failed to start the peak BGA Elo script",
+    });
   }
 });
 

@@ -790,6 +790,35 @@
     font-weight: 700;
   }
 
+  .cp-edit-row textarea {
+    width: 100%;
+    min-height: 72px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    padding: 6px 8px;
+    font: inherit;
+    font-size: 14px;
+    box-sizing: border-box;
+    resize: vertical;
+  }
+
+  .admin-script-players {
+    display: grid;
+    gap: 3px;
+    margin-top: 5px;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-script-players .error {
+    color: var(--danger);
+  }
+
+  .admin-script-players-details summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
   .admin-script-batch-errors {
     display: grid;
     gap: 3px;
@@ -1112,6 +1141,7 @@
   const SYSTEM_SETTINGS_URL = `${AUTH_BASE}/system-settings`;
   const PROFILE_GG_ELO_SCRIPT_URL = `${AUTH_BASE}/admin-scripts/profile-gg-elo`;
   const PROFILE_BGA_DATA_SCRIPT_URL = `${AUTH_BASE}/admin-scripts/profile-bga-data`;
+  const PROFILE_BGA_PEAK_ELO_SCRIPT_URL = `${AUTH_BASE}/admin-scripts/profile-bga-peak-elo`;
   const BGA_REPLAY_BUDGET_URL = `${AUTH_BASE}/admin/bga-replay-budget`;
   const API_KEYS_URL = `${AUTH_BASE}/admin/api-keys`;
   const STREAMER_SCOREBOARD_STYLE_OPTIONS = ["Default", "Nallerheim"];
@@ -1248,6 +1278,11 @@
           id: "profile-bga-data",
           title: "Refresh BGA Profile Data",
           description: "Update BGA nickname, avatar and Removed status for eligible player profiles in batches.",
+        },
+        {
+          id: "profile-bga-peak-elo",
+          title: "Update Peak BGA Elo 2026",
+          description: "Find each selected player's best BGA Elo of 2026 (Jan-Apr, May-Aug, Sep-Dec) and save the highest.",
         },
       ]),
     },
@@ -6778,6 +6813,406 @@
       });
   }
 
+  function openProfileBgaPeakEloScriptForm(_item, anchorRow) {
+    const form = document.createElement("form");
+    form.className = "cp-edit-form";
+    if (!mountDetailForm(form, anchorRow, { toggleSameRow: true })) return;
+
+    const modeField = createSelectOptionsRow("Select players by", "gg_rank", [
+      { value: "gg_rank", label: "GG Elo rating positions" },
+      { value: "player_ids", label: "Player IDs" },
+    ]);
+    const rankFromField = createNumberRow("GG rating position from", 1, { min: 1, max: 100000, step: 1 });
+    const rankToField = createNumberRow("GG rating position to", 50, { min: 1, max: 100000, step: 1 });
+
+    const idsRow = document.createElement("div");
+    idsRow.className = "cp-edit-row cp-edit-row-full hidden";
+    const idsLabel = document.createElement("label");
+    idsLabel.textContent = "Player IDs (comma-separated)";
+    const idsInput = document.createElement("textarea");
+    idsInput.placeholder = "85016225, 84375106";
+    idsRow.appendChild(idsLabel);
+    idsRow.appendChild(idsInput);
+
+    const batchSizeField = createNumberRow("Batch size", 10, { min: 1, max: 50, step: 1 });
+    const failureLimitField = createNumberRow("Stop after consecutive failures", 5, { min: 1, max: 100, step: 1 });
+
+    form.appendChild(modeField.row);
+    form.appendChild(document.createElement("div"));
+    form.appendChild(rankFromField.row);
+    form.appendChild(rankToField.row);
+    form.appendChild(idsRow);
+    form.appendChild(batchSizeField.row);
+    form.appendChild(failureLimitField.row);
+
+    const note = document.createElement("p");
+    note.className = "admin-script-note";
+    note.textContent = "Each player takes 3 BGA history requests (Jan-Apr, May-Aug, Sep-Dec 2026). The highest Elo is saved to the player's Peak BGA Elo 2026; players without 2026 games get an empty value. If any period fails, the player's value is left unchanged. Up to 500 players per run.";
+    form.appendChild(note);
+
+    const resultMount = document.createElement("div");
+    resultMount.className = "admin-script-result";
+    form.appendChild(resultMount);
+
+    const actions = document.createElement("div");
+    actions.className = "cp-edit-actions";
+    const previewBtn = document.createElement("button");
+    previewBtn.type = "submit";
+    previewBtn.className = "cp-btn cp-btn-secondary";
+    previewBtn.textContent = "Preview Players";
+    const runBtn = document.createElement("button");
+    runBtn.type = "button";
+    runBtn.className = "cp-btn cp-btn-primary hidden";
+    runBtn.textContent = "Update Peak Elo";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "cp-btn cp-btn-secondary";
+    closeBtn.textContent = "Close";
+    actions.appendChild(previewBtn);
+    actions.appendChild(runBtn);
+    actions.appendChild(closeBtn);
+    form.appendChild(actions);
+
+    let checkedPreview = null;
+    let previewRunning = false;
+    let pollTimer = null;
+    let lastJob = null;
+    let pollingFailureCount = 0;
+
+    const syncModeFields = () => {
+      const byIds = modeField.select.value === "player_ids";
+      rankFromField.row.classList.toggle("hidden", byIds);
+      rankToField.row.classList.toggle("hidden", byIds);
+      idsRow.classList.toggle("hidden", !byIds);
+    };
+
+    const getOptions = () => {
+      const byIds = modeField.select.value === "player_ids";
+      return {
+        selection_mode: byIds ? "player_ids" : "gg_rank",
+        player_ids: byIds ? idsInput.value : null,
+        gg_rank_from: byIds ? null : Number(rankFromField.input.value),
+        gg_rank_to: byIds ? null : Number(rankToField.input.value),
+        batch_size: Number(batchSizeField.input.value),
+        stop_after_consecutive_failures: Number(failureLimitField.input.value),
+      };
+    };
+    const getOptionsSignature = () => JSON.stringify(getOptions());
+
+    const applyJobOptions = (job) => {
+      const options = job?.options;
+      if (!options) return;
+      modeField.select.value = options.selection_mode === "player_ids" ? "player_ids" : "gg_rank";
+      if (options.selection_mode === "player_ids") {
+        idsInput.value = (Array.isArray(options.player_ids) ? options.player_ids : []).join(", ");
+      } else {
+        rankFromField.input.value = String(Number(options.gg_rank_from) || 1);
+        rankToField.input.value = String(Number(options.gg_rank_to) || 50);
+      }
+      batchSizeField.input.value = String(Number(options.batch_size) || 10);
+      failureLimitField.input.value = String(Number(options.stop_after_consecutive_failures) || 5);
+      syncModeFields();
+    };
+
+    const showMessage = (message, type) => {
+      const messageEl = document.createElement("p");
+      messageEl.className = `admin-script-message${type ? ` ${type}` : ""}`;
+      messageEl.textContent = message;
+      resultMount.appendChild(messageEl);
+    };
+
+    const showPollingWarning = (message) => {
+      let warning = resultMount.querySelector(".admin-script-poll-warning");
+      if (!warning) {
+        warning = document.createElement("p");
+        warning.className = "admin-script-message error admin-script-poll-warning";
+        resultMount.appendChild(warning);
+      }
+      warning.textContent = message;
+    };
+
+    const setControlsForJob = (job) => {
+      const locked = job?.status === "running" || previewRunning;
+      [modeField.select, rankFromField.input, rankToField.input, idsInput, batchSizeField.input, failureLimitField.input]
+        .forEach((control) => { control.disabled = locked; });
+      previewBtn.disabled = locked;
+      runBtn.disabled = locked;
+      previewBtn.textContent = previewRunning ? "Loading..." : "Preview Players";
+      runBtn.textContent = job?.status === "running" ? "Updating..." : "Update Peak Elo";
+      closeBtn.disabled = previewRunning;
+    };
+
+    const formatPlayerName = (nickname, id) => (nickname ? `${nickname} (${id})` : String(id || "Unknown player"));
+    const formatElo = (value) => (value === null || value === undefined ? "—" : String(value));
+
+    const renderPreview = (preview) => {
+      resultMount.innerHTML = "";
+      const candidates = Array.isArray(preview?.candidates) ? preview.candidates : [];
+      const missingIds = Array.isArray(preview?.missing_ids) ? preview.missing_ids : [];
+      const estimatedBatches = Math.max(0, Number(preview?.estimated_batches) || 0);
+      showMessage(
+        `${candidates.length} player${candidates.length === 1 ? "" : "s"} found in ${estimatedBatches} expected batch${estimatedBatches === 1 ? "" : "es"}.`,
+        candidates.length > 0 ? "success" : ""
+      );
+      if (missingIds.length) {
+        showMessage(`Not found or deleted: ${missingIds.join(", ")}`, "error");
+      }
+      if (!candidates.length) return;
+
+      const details = document.createElement("details");
+      details.className = "admin-script-players-details";
+      details.open = candidates.length <= 20;
+      const summaryEl = document.createElement("summary");
+      summaryEl.textContent = "Players";
+      details.appendChild(summaryEl);
+      const list = document.createElement("div");
+      list.className = "admin-script-players admin-script-note";
+      candidates.forEach((candidate) => {
+        const line = document.createElement("div");
+        const rank = candidate?.gg_rating_position ? `#${candidate.gg_rating_position} ` : "";
+        line.textContent = `${rank}${formatPlayerName(candidate?.bga_nickname, candidate?.id)} — current peak: ${formatElo(candidate?.bga_peak_elo_2026)}`;
+        list.appendChild(line);
+      });
+      details.appendChild(list);
+      resultMount.appendChild(details);
+    };
+
+    const renderPlayerResult = (result) => {
+      const line = document.createElement("div");
+      const name = formatPlayerName(result?.nickname, result?.player_id);
+      if (result?.ok !== true) {
+        line.className = "error";
+        line.textContent = `${name}: ${String(result?.message || "Unknown error")}`;
+        return line;
+      }
+      const periods = (Array.isArray(result?.periods) ? result.periods : [])
+        .map((period) => `${period?.label || "?"} ${formatElo(period?.value)}`)
+        .join(" • ");
+      const value = result?.status === "no_games" ? "no 2026 games" : formatElo(result?.value);
+      const previous = result?.previous !== null && result?.previous !== undefined && result.previous !== result.value
+        ? ` (was ${result.previous})`
+        : "";
+      line.textContent = `${name}: ${value}${previous}${periods ? ` — ${periods}` : ""}`;
+      return line;
+    };
+
+    const renderJob = (job) => {
+      resultMount.innerHTML = "";
+      if (!job) return;
+      lastJob = job;
+
+      const candidateCount = Math.max(0, Number(job?.candidate_count) || 0);
+      const processed = Math.max(0, Number(job?.processed) || 0);
+      const batches = Array.isArray(job?.batches) ? job.batches : [];
+      const status = String(job?.status || "");
+
+      if (status === "running") {
+        showMessage(`Peak BGA Elo update is running: ${processed} of ${candidateCount} players processed.`, "");
+      } else if (status === "completed") {
+        showMessage(`Peak BGA Elo update completed: ${processed} of ${candidateCount} players processed.`, "success");
+      } else if (status === "completed_with_errors") {
+        showMessage(job?.error || `Peak BGA Elo update completed with errors: ${processed} of ${candidateCount} players processed.`, "error");
+      } else {
+        showMessage(job?.error || "Peak BGA Elo update failed.", "error");
+      }
+
+      const runMeta = document.createElement("p");
+      runMeta.className = "admin-script-note";
+      const runMetaParts = [];
+      if (job?.started_at) runMetaParts.push(`Started ${formatDate(job.started_at)}`);
+      if (job?.finished_at) runMetaParts.push(`Finished ${formatDate(job.finished_at)}`);
+      if (job?.id) runMetaParts.push(`Run ${String(job.id).slice(0, 8)}`);
+      runMeta.textContent = runMetaParts.join(" • ");
+      if (runMeta.textContent) resultMount.appendChild(runMeta);
+
+      const progressWrap = document.createElement("div");
+      progressWrap.className = "admin-script-progress";
+      const progress = document.createElement("progress");
+      progress.max = Math.max(1, candidateCount);
+      progress.value = Math.min(processed, progress.max);
+      progressWrap.appendChild(progress);
+
+      const totals = batches.reduce((acc, batch) => ({
+        updated: acc.updated + (Number(batch?.updated) || 0),
+        unchanged: acc.unchanged + (Number(batch?.unchanged) || 0),
+        noGames: acc.noGames + (Number(batch?.no_games) || 0),
+        failed: acc.failed + (Number(batch?.failed) || 0),
+      }), { updated: 0, unchanged: 0, noGames: 0, failed: 0 });
+      const totalsEl = document.createElement("div");
+      totalsEl.className = "admin-script-note";
+      totalsEl.textContent = `Updated ${totals.updated} • Unchanged ${totals.unchanged} • No 2026 games ${totals.noGames} • Failed ${totals.failed}`;
+      progressWrap.appendChild(totalsEl);
+
+      const batchList = document.createElement("div");
+      batchList.className = "admin-script-batches";
+      batches.forEach((batch) => {
+        const processedInBatch = Math.max(0, Number(batch?.processed) || 0);
+        const failedInBatch = Math.max(0, Number(batch?.failed) || 0);
+        const batchEl = document.createElement("div");
+        batchEl.className = `admin-script-batch${failedInBatch > 0 ? " error" : ""}`;
+        const title = document.createElement("div");
+        title.className = "admin-script-batch-title";
+        title.textContent = `Batch ${Number(batch?.batch) || batchList.children.length + 1}: ${processedInBatch - failedInBatch} of ${processedInBatch} completed successfully.`;
+        batchEl.appendChild(title);
+        const players = document.createElement("div");
+        players.className = "admin-script-players";
+        (Array.isArray(batch?.results) ? batch.results : []).forEach((result) => {
+          players.appendChild(renderPlayerResult(result));
+        });
+        batchEl.appendChild(players);
+        batchList.appendChild(batchEl);
+      });
+      if (!batches.length && status === "running") {
+        const waiting = document.createElement("div");
+        waiting.className = "admin-script-note";
+        waiting.textContent = "Waiting for the first batch (each player needs 3 history requests)...";
+        batchList.appendChild(waiting);
+      }
+      progressWrap.appendChild(batchList);
+      resultMount.appendChild(progressWrap);
+    };
+
+    const stopPolling = () => {
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
+      pollTimer = null;
+    };
+
+    const pollJob = async () => {
+      stopPolling();
+      if (!form.isConnected) return;
+      try {
+        const response = await apiJson(`${PROFILE_BGA_PEAK_ELO_SCRIPT_URL}/status`, { method: "GET" });
+        const job = response?.job || null;
+        pollingFailureCount = 0;
+        applyJobOptions(job);
+        renderJob(job);
+        setControlsForJob(job);
+        if (job?.status === "running") {
+          setStatus(`Peak BGA Elo: ${Number(job.processed) || 0} of ${Number(job.candidate_count) || 0} processed.`, false);
+          pollTimer = window.setTimeout(pollJob, 2000);
+        } else if (job?.status === "completed") {
+          checkedPreview = null;
+          runBtn.classList.add("hidden");
+          setStatus("Peak BGA Elo update completed.", false);
+        } else if (job) {
+          checkedPreview = null;
+          runBtn.classList.add("hidden");
+          setStatus(job?.error || "Peak BGA Elo update completed with errors.", true);
+        }
+      } catch (error) {
+        if (!form.isConnected) return;
+        pollingFailureCount += 1;
+        showPollingWarning(`${error?.message || "Failed to load peak BGA Elo job status."} Retrying automatically…`);
+        setControlsForJob(lastJob);
+        setStatus("Connection to the peak BGA Elo job was interrupted. Retrying…", true);
+        pollTimer = window.setTimeout(pollJob, Math.min(10000, 1000 * (2 ** Math.min(pollingFailureCount, 3))));
+      }
+    };
+
+    const invalidatePreview = () => {
+      if (previewRunning) return;
+      checkedPreview = null;
+      runBtn.classList.add("hidden");
+      resultMount.innerHTML = "";
+    };
+    modeField.select.addEventListener("change", () => {
+      syncModeFields();
+      invalidatePreview();
+    });
+    [rankFromField.input, rankToField.input, idsInput, batchSizeField.input, failureLimitField.input]
+      .forEach((control) => control.addEventListener("input", invalidatePreview));
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      previewRunning = true;
+      let activeJob = null;
+      setControlsForJob(null);
+      checkedPreview = null;
+      runBtn.classList.add("hidden");
+      resultMount.innerHTML = "";
+      try {
+        const response = await apiJson(`${PROFILE_BGA_PEAK_ELO_SCRIPT_URL}/preview`, {
+          method: "POST",
+          body: JSON.stringify(getOptions()),
+        });
+        if (response?.job?.status === "running") {
+          activeJob = response.job;
+          applyJobOptions(response.job);
+          renderJob(response.job);
+          pollTimer = window.setTimeout(pollJob, 1000);
+          return;
+        }
+        checkedPreview = { ...response.preview, signature: getOptionsSignature() };
+        renderPreview(checkedPreview);
+        runBtn.classList.toggle("hidden", Number(checkedPreview.candidate_count) <= 0);
+        setStatus("Peak BGA Elo preview completed.", false);
+      } catch (error) {
+        showMessage(error?.message || "Failed to preview players.", "error");
+        setStatus("Failed to preview players for the peak BGA Elo update.", true);
+      } finally {
+        previewRunning = false;
+        setControlsForJob(activeJob);
+      }
+    });
+
+    runBtn.addEventListener("click", async () => {
+      if (!checkedPreview || checkedPreview.signature !== getOptionsSignature()) return;
+      const candidateCount = Math.max(0, Number(checkedPreview.candidate_count) || 0);
+      if (!window.confirm(`Update peak BGA Elo 2026 for ${candidateCount} player${candidateCount === 1 ? "" : "s"}? This makes ${candidateCount * 3} BGA history requests.`)) return;
+
+      runBtn.disabled = true;
+      previewBtn.disabled = true;
+      try {
+        const response = await apiJson(`${PROFILE_BGA_PEAK_ELO_SCRIPT_URL}/run`, {
+          method: "POST",
+          body: JSON.stringify(getOptions()),
+        });
+        checkedPreview = null;
+        runBtn.classList.add("hidden");
+        applyJobOptions(response?.job || null);
+        renderJob(response?.job || null);
+        setControlsForJob(response?.job || null);
+        if (response?.job?.status === "running") {
+          setStatus(response.message || "Peak BGA Elo update started.", false);
+          pollTimer = window.setTimeout(pollJob, 1000);
+        } else {
+          setStatus(response.message || "No matching players found.", false);
+        }
+      } catch (error) {
+        showPollingWarning(`${error?.message || "The start response was interrupted."} Checking job status…`);
+        setStatus("The start response was interrupted. Checking whether the job started…", true);
+        pollingFailureCount = 0;
+        pollTimer = window.setTimeout(pollJob, 1000);
+      }
+    });
+
+    closeBtn.addEventListener("click", () => {
+      stopPolling();
+      closeInlineForm();
+      setStatus("", false);
+    });
+
+    syncModeFields();
+    setControlsForJob(null);
+    apiJson(`${PROFILE_BGA_PEAK_ELO_SCRIPT_URL}/status`, { method: "GET" })
+      .then((response) => {
+        if (!form.isConnected || !response?.job) return;
+        applyJobOptions(response.job);
+        renderJob(response.job);
+        setControlsForJob(response.job);
+        if (response.job.status === "running") {
+          setStatus(`Peak BGA Elo: ${Number(response.job.processed) || 0} of ${Number(response.job.candidate_count) || 0} processed.`, false);
+          pollTimer = window.setTimeout(pollJob, 1000);
+        }
+      })
+      .catch((error) => {
+        if (!form.isConnected) return;
+        showPollingWarning(`${error?.message || "Failed to load the latest peak BGA Elo job."} Retrying automatically…`);
+        pollingFailureCount = 1;
+        pollTimer = window.setTimeout(pollJob, 2000);
+      });
+  }
+
   function openUserView(item, anchorRow) {
     const view = document.createElement("div");
     view.className = "cp-edit-form";
@@ -7689,6 +8124,7 @@
         buttonLabel: "Run",
         onClick: (row) => {
           if (item.id === "profile-bga-data") openProfileBgaDataScriptForm(item, row);
+          else if (item.id === "profile-bga-peak-elo") openProfileBgaPeakEloScriptForm(item, row);
           else openProfileGgEloScriptForm(item, row);
         },
       }));
