@@ -107,12 +107,29 @@ async function createDatabase(t) {
       main_event INTEGER NOT NULL DEFAULT 0,
       result_type TEXT,
       forfeit_player_id TEXT,
+      results_last_error TEXT,
+      results_checked_at TEXT,
       created_by TEXT,
       updated_by TEXT,
       deleted_by TEXT,
       deleted_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE games (
+      id TEXT PRIMARY KEY,
+      duel_id TEXT NOT NULL,
+      bga_table_id TEXT UNIQUE,
+      game_number INTEGER NOT NULL,
+      player_1_score INTEGER,
+      player_2_score INTEGER,
+      player_1_rank INTEGER,
+      player_2_rank INTEGER,
+      player_1_clock INTEGER NOT NULL DEFAULT 0,
+      player_2_clock INTEGER NOT NULL DEFAULT 0,
+      status TEXT,
+      deleted_at TEXT,
+      kept_on_reschedule INTEGER NOT NULL DEFAULT 0
     );
     INSERT INTO tournaments VALUES
       ('CCL-2027', 'Carcassonne Champions League 2027', 'CCL 2027', 'Individuals', 'CCL', 1, 0),
@@ -135,7 +152,7 @@ async function createDatabase(t) {
   return db;
 }
 
-function createApi(db) {
+function createApi(db, { runDuelResultsUpdate = null } = {}) {
   const routes = new Map();
   const app = {};
   for (const method of ["get", "post", "patch", "delete"]) {
@@ -152,6 +169,7 @@ function createApi(db) {
     },
     logger: { error() {} },
     now: () => new Date(NOW),
+    runDuelResultsUpdate,
   });
   const call = async (route, { user = null, params = {}, body = {} } = {}) => {
     const handler = routes.get(route);
@@ -390,4 +408,82 @@ test("admins edit and delete matches; a direct time clears the proposal", async 
   assert.equal(removed.status, 200);
   assert.ok((await get(db, "SELECT deleted_at FROM duels WHERE id = ?", [match.id])).deleted_at);
   assert.equal((await listMatches(api, USERS.admin)).body.matches.length, 0);
+});
+
+// Bo3 at 1-1 whose time is over: the updater left it in Error.
+async function createPartlyPlayedMatch(db, api) {
+  const match = await createMatch(api, { ...Q1_MATCH, time_utc: "2026-11-10T18:00:00Z" });
+  await exec(db, `
+    UPDATE duels SET status = 'Error', dw1 = 1, dw2 = 1, results_checked_at = '2026-11-10 21:00:00' WHERE id = '${match.id}';
+    INSERT INTO games (id, duel_id, bga_table_id, game_number, player_1_score, player_2_score, player_1_rank, player_2_rank, status) VALUES
+      ('g1', '${match.id}', '900000001', 1, 100, 90, 1, 0, 'Finished'),
+      ('g2', '${match.id}', '900000002', 2, 80, 95, 0, 1, 'Finished');
+  `);
+  return match;
+}
+
+const gameIds = (db, duelId) => new Promise((resolve, reject) => {
+  db.all("SELECT id FROM games WHERE duel_id = ? ORDER BY game_number", [duelId], (error, rows) => (
+    error ? reject(error) : resolve(rows.map((row) => row.id))
+  ));
+});
+
+test("a new time for a partly played match keeps its games and score and makes it planned", async (t) => {
+  const db = await createDatabase(t);
+  const api = createApi(db);
+  const match = await createPartlyPlayedMatch(db, api);
+  const patch = (body) => api.call("PATCH /ccl/matches/:id", { user: USERS.admin, params: { id: match.id }, body });
+
+  // Other fields and the same time change nothing about the result.
+  assert.equal((await patch({ badge_name: "Final", time_utc: "2026-11-10T18:00:00Z" })).body.match.status, "Error");
+
+  const moved = await patch({ time_utc: "2026-11-25T19:00:00Z" });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.deepEqual(
+    [moved.body.match.status, moved.body.match.dw1, moved.body.match.dw2, moved.body.match.time_utc],
+    ["Planned", 1, 1, "2026-11-25T19:00:00.000Z"]
+  );
+  assert.deepEqual(await gameIds(db, match.id), ["g1", "g2"]);
+  assert.equal((await get(db, "SELECT SUM(kept_on_reschedule) AS kept FROM games")).kept, 2);
+  assert.equal((await get(db, "SELECT results_checked_at FROM duels WHERE id = ?", [match.id])).results_checked_at, null);
+
+  // The admin still sees and edits the games; the players of the match stay.
+  const listed = (await listMatches(api, USERS.admin)).body.matches[0];
+  assert.deepEqual([listed.games.length, listed.can_edit_result], [2, true]);
+  assert.equal((await patch({ player_2_id: "juan" })).status, 409);
+});
+
+test("a match without games becomes planned with no score; a finished match keeps its result", async (t) => {
+  const db = await createDatabase(t);
+  const api = createApi(db);
+  const match = await createMatch(api, { ...Q1_MATCH, time_utc: "2026-11-10T18:00:00Z" });
+  const move = (time) => api.call("PATCH /ccl/matches/:id", { user: USERS.admin, params: { id: match.id }, body: { time_utc: time } });
+
+  await exec(db, "UPDATE duels SET status = 'Error', dw1 = 0, dw2 = 0");
+  const empty = (await move("2026-11-25T19:00:00Z")).body.match;
+  assert.deepEqual([empty.status, empty.dw1, empty.dw2], ["Planned", null, null]);
+
+  await exec(db, "UPDATE duels SET status = 'Done', dw1 = 2, dw2 = 0");
+  const done = (await move("2026-11-26T19:00:00Z")).body.match;
+  assert.deepEqual([done.status, done.dw1, done.dw2], ["Done", 2, 0]);
+});
+
+test("Get Results keeps the games of the earlier match time", async (t) => {
+  const db = await createDatabase(t);
+  let duringUpdate = null;
+  const api = createApi(db, {
+    runDuelResultsUpdate: async (duelId) => {
+      duringUpdate = {
+        ids: await gameIds(db, duelId),
+        duel: await get(db, "SELECT status, dw1, dw2 FROM duels WHERE id = ?", [duelId]),
+      };
+    },
+  });
+  const match = await createPartlyPlayedMatch(db, api);
+  await api.call("PATCH /ccl/matches/:id", { user: USERS.admin, params: { id: match.id }, body: { time_utc: "2026-11-11T09:00:00Z" } });
+  await exec(db, `INSERT INTO games (id, duel_id, bga_table_id, game_number, player_1_rank, player_2_rank) VALUES ('g3', '${match.id}', '900000003', 3, 1, 0)`);
+
+  const response = await api.call("POST /ccl/matches/:id/get-results", { user: USERS.admin, params: { id: match.id } });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.deepEqual(duringUpdate, { ids: ["g1", "g2"], duel: { status: "Planned", dw1: 1, dw2: 1 } });
 });

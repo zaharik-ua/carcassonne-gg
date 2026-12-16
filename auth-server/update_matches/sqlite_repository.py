@@ -198,17 +198,28 @@ class SqliteMatchRepository(MatchRepository):
                 return []
 
             target_wins = int(current["games_to_win"] or match.gtw or 2)
+            kept_games = self._load_kept_games(conn, duel_id=str(match.match_id))
+            if kept_games and not self._is_request_time_current(match, current["time_utc"]):
+                print(
+                    f"⏭️ Skipping result of duel {match.match_id}: its time changed during the update",
+                    flush=True,
+                )
+                return []
+            wins0, wins1, tables = self._merge_kept_games(kept_games, result, target_wins)
             now_ts = int(datetime.now(timezone.utc).timestamp())
             is_ongoing = int(match.start_date) < now_ts < int(match.end_date)
             has_winner = (
-                int(result.wins0) == target_wins and int(result.wins1) < target_wins
+                wins0 == target_wins and wins1 < target_wins
             ) or (
-                int(result.wins1) == target_wins and int(result.wins0) < target_wins
+                wins1 == target_wins and wins0 < target_wins
             )
             if has_winner:
                 next_status = "Done"
             elif is_ongoing:
                 next_status = "In progress"
+            elif kept_games and now_ts <= int(match.start_date):
+                # Moved to a time that has not come yet: the remaining games are still to be played.
+                next_status = "Planned"
             else:
                 next_status = "Error"
             conn.execute(
@@ -224,8 +235,8 @@ class SqliteMatchRepository(MatchRepository):
                 WHERE id = ?
                 """,
                 (
-                    result.wins0,
-                    result.wins1,
+                    wins0,
+                    wins1,
                     next_status,
                     match.match_id,
                 ),
@@ -244,7 +255,8 @@ class SqliteMatchRepository(MatchRepository):
 
             incoming_ids = []
             is_ranked = int(current["ranking"] or 0) == 1
-            for index, table in enumerate(result.tables, start=1):
+            first_number = max((int(game["game_number"] or 0) for game in kept_games), default=0) + 1
+            for index, table in enumerate(tables, start=first_number):
                 game_id = f"{match.match_id}-{table.id}"
                 incoming_ids.append(str(table.id))
                 existing_game = conn.execute(
@@ -270,9 +282,10 @@ class SqliteMatchRepository(MatchRepository):
                       player_1_clock,
                       player_2_clock,
                       status,
-                      deleted_at
+                      deleted_at,
+                      kept_on_reschedule
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)
                     ON CONFLICT(bga_table_id) DO UPDATE SET
                       id = excluded.id,
                       duel_id = excluded.duel_id,
@@ -284,7 +297,8 @@ class SqliteMatchRepository(MatchRepository):
                       player_1_clock = excluded.player_1_clock,
                       player_2_clock = excluded.player_2_clock,
                       status = excluded.status,
-                      deleted_at = NULL
+                      deleted_at = NULL,
+                      kept_on_reschedule = 0
                     """,
                     (
                         game_id,
@@ -308,12 +322,13 @@ class SqliteMatchRepository(MatchRepository):
                     )
                     scheduled_replay_game_ids.append(game_id)
 
-            if incoming_ids:
+            if result.tables:
                 placeholders = ",".join(["?"] * len(incoming_ids))
                 conn.execute(
                     f"""
                     DELETE FROM games
                     WHERE duel_id = ?
+                      AND kept_on_reschedule = 0
                       AND COALESCE(bga_table_id, '') <> ''
                       AND bga_table_id NOT IN ({placeholders})
                     """,
@@ -340,6 +355,50 @@ class SqliteMatchRepository(MatchRepository):
                 self._ranked_duel_completed = True
 
         return scheduled_replay_game_ids
+
+    @staticmethod
+    def _load_kept_games(conn: sqlite3.Connection, *, duel_id: str) -> list[sqlite3.Row]:
+        """Games played before the match was moved to another time (src/ccl-reschedule.js)."""
+        return conn.execute(
+            """
+            SELECT bga_table_id, game_number, player_1_rank, player_2_rank
+            FROM games
+            WHERE duel_id = ?
+              AND kept_on_reschedule = 1
+              AND trim(COALESCE(deleted_at, '')) = ''
+            ORDER BY game_number
+            """,
+            (duel_id,),
+        ).fetchall()
+
+    def _is_request_time_current(self, match: MatchUpdateRequest, time_utc: object) -> bool:
+        try:
+            return int(self._parse_iso_datetime(time_utc).timestamp()) == int(match.start_date)
+        except ValueError:
+            return False
+
+    @staticmethod
+    def _merge_kept_games(
+        kept_games: list[sqlite3.Row], result: MatchUpdateResult, target_wins: int
+    ) -> tuple[int, int, list]:
+        """The score and the new tables: kept games first, then BGA tables until one side has won."""
+        if not kept_games:
+            return int(result.wins0), int(result.wins1), list(result.tables)
+        kept_ids = {str(game["bga_table_id"] or "").strip() for game in kept_games}
+        wins0 = sum(1 for game in kept_games if game["player_1_rank"] == 1)
+        wins1 = sum(1 for game in kept_games if game["player_2_rank"] == 1)
+        tables = []
+        for table in result.tables:
+            if wins0 >= target_wins or wins1 >= target_wins:
+                break
+            if str(table.id) in kept_ids:
+                continue
+            tables.append(table)
+            if str(table.rank0) == "1":
+                wins0 += 1
+            elif str(table.rank1) == "1":
+                wins1 += 1
+        return wins0, wins1, tables
 
     def finish_update_run(self) -> None:
         if not self._ranked_duel_completed:
@@ -1329,6 +1388,8 @@ class SqliteMatchRepository(MatchRepository):
                 conn.execute("ALTER TABLE matches ADD COLUMN gw2_import INTEGER")
             if "deleted_at" not in game_columns:
                 conn.execute("ALTER TABLE games ADD COLUMN deleted_at TEXT")
+            if "kept_on_reschedule" not in game_columns:
+                conn.execute("ALTER TABLE games ADD COLUMN kept_on_reschedule INTEGER NOT NULL DEFAULT 0")
             ensure_game_replays_schema(conn)
             conn.commit()
 

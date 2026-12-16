@@ -232,10 +232,19 @@ def fix_duels(conn: sqlite3.Connection, *, dry_run: bool) -> dict[str, object]:
     has_source_type = "source_type" in columns
     deleted_filter = "AND d.deleted_at IS NULL" if has_deleted_at else ""
     challenge_filter = "AND COALESCE(d.source_type, '') <> 'challenge'" if has_source_type else ""
+    # A CCL match moved to another time keeps its games and score while planned (src/ccl-reschedule.js).
+    keeps_score_sql = (
+        """COALESCE(d.source_type, '') = 'ccl' AND EXISTS (
+            SELECT 1 FROM games g WHERE g.duel_id = d.id AND g.deleted_at IS NULL
+          )"""
+        if has_source_type and "deleted_at" in _get_table_columns(conn, "games")
+        else "0"
+    )
     rows = conn.execute(
         f"""
         SELECT
           d.id,
+          {keeps_score_sql} AS keeps_planned_score,
           d.status,
           d.dw1,
           d.dw2,
@@ -275,8 +284,9 @@ def fix_duels(conn: sqlite3.Connection, *, dry_run: bool) -> dict[str, object]:
         elif start_ts is not None and end_ts is not None and now_ts >= end_ts:
             expected_status = "Error"
 
-        expected_dw1 = None if _normalize_status(expected_status) == "planned" else dw1
-        expected_dw2 = None if _normalize_status(expected_status) == "planned" else dw2
+        clears_score = _normalize_status(expected_status) == "planned" and not row["keeps_planned_score"]
+        expected_dw1 = None if clears_score else dw1
+        expected_dw2 = None if clears_score else dw2
         if not any([
             _value_changed(row["status"], expected_status),
             _value_changed(row["dw1"], expected_dw1),

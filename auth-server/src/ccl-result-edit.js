@@ -1,3 +1,4 @@
+import { isCclPlannedWithGames } from "./ccl-reschedule.js";
 import { hasTournamentAdminAccess } from "./tournament-admin-access.js";
 
 // Players of a CCL match may correct its result for this long after the match start;
@@ -26,7 +27,9 @@ export function getCclResultEditUntil(timeUtc) {
 // { allowed, expired, until, message } for one CCL duel row (status, time_utc, player ids).
 export function getCclResultEditAccess({ duel, playerId, isAdmin, now = new Date() }) {
   const until = getCclResultEditUntil(duel?.time_utc);
-  if (!isCclResultEditableStatus(duel?.status)) {
+  // A match moved to another time with its games kept: admins may correct or delete those games.
+  const isAdminEditingKept = !!isAdmin && isCclPlannedWithGames(duel);
+  if (!isCclResultEditableStatus(duel?.status) && !isAdminEditingKept) {
     return { allowed: false, expired: false, until, message: "Match results can be edited only for Done or Error matches" };
   }
   if (isCclForfeit(duel)) {
@@ -46,7 +49,7 @@ export function getCclResultEditAccess({ duel, playerId, isAdmin, now = new Date
 }
 
 // Access check for the generic /duels/:id/games routes; `duel` needs tournament_id,
-// status (or duel_status), time_utc and both player ids.
+// status (or duel_status), time_utc, dw1, dw2 and both player ids.
 export async function checkCclResultEditAccess(db, user, duel, now = new Date()) {
   const isAdmin = await hasTournamentAdminAccess(db, user, duel?.tournament_id);
   return getCclResultEditAccess({

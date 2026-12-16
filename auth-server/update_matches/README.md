@@ -655,6 +655,9 @@ BGA error includes the endpoint that produced it.
   - `Planned` otherwise
 - when a match changes to `Done`, existing team and player standings for its tournament are recalculated; tournaments without standings are skipped
 - `games` rows are upserted by `bga_table_id`
+- games with `kept_on_reschedule = 1` (a CCL match moved to another time after some games were played) are never
+  changed or deleted: their wins count first, and BGA tables of the new time are added until one side has won;
+  before the new time such a duel stays `Planned` with its score
 - before writing either results or errors, the script re-checks the duel and skips it if it became protected during the run
 
 ## Logging

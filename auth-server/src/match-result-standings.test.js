@@ -77,6 +77,8 @@ async function createContext(t) {
     },
     TOURNAMENT_ACCESS_TYPES: { OFFICIAL: "Official", FRIENDLY: "Friendly" },
     TOURNAMENT_ACCESS_ROLES: { ADMIN: "admin", CAPTAIN: "captain" },
+    CCL_MATCH_SOURCE_TYPE: "ccl",
+    markCclGamesKept: async () => {},
     STANDINGS_SCORING: { STANDARD: "standard", BOUNTY_TPR: "bounty_tpr" },
     loadTournamentAccessForUser(id, user, done) {
       done(null, {

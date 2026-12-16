@@ -126,6 +126,7 @@ import { registerCclRoutes } from "./ccl-routes.js";
 import { registerCclMatchRoutes } from "./ccl-match-routes.js";
 import { CCL_MATCH_SOURCE_TYPE } from "./ccl-matches.js";
 import { checkCclResultEditAccess } from "./ccl-result-edit.js";
+import { markCclGamesKept } from "./ccl-reschedule.js";
 import { CCL_DEADLINE_FIELDS, isCclTournament } from "./ccl-slots.js";
 import { resolveTournamentFormatKeyInput } from "./ccl-formats.js";
 import {
@@ -2488,6 +2489,8 @@ async function recomputeDuelAggregates(duelId, actorPlayerId = null) {
         d.id,
         d.match_id,
         d.time_utc,
+        lower(trim(COALESCE(d.source_type, ''))) AS source_type,
+        COUNT(g.id) AS games_total,
         COALESCE(df.games_to_win, 1) AS games_to_win,
         COALESCE(df.minutes_to_play, 60) AS minutes_to_play,
         COALESCE(SUM(CASE WHEN COALESCE(g.player_1_rank, 0) = 1 THEN 1 ELSE 0 END), 0) AS dw1,
@@ -2504,6 +2507,7 @@ async function recomputeDuelAggregates(duelId, actorPlayerId = null) {
         d.id,
         d.match_id,
         d.time_utc,
+        d.source_type,
         df.games_to_win,
         df.minutes_to_play
       LIMIT 1
@@ -2530,7 +2534,9 @@ async function recomputeDuelAggregates(duelId, actorPlayerId = null) {
     status = "Error";
   }
 
-  const normalizedDuelScores = normalizePlannedDuelScores(status, dw1, dw2);
+  // A CCL match moved to another time keeps the score of the games already played (ccl-reschedule.js).
+  const keepsPlannedScore = aggregateRow.source_type === CCL_MATCH_SOURCE_TYPE && Number(aggregateRow.games_total) > 0;
+  const normalizedDuelScores = keepsPlannedScore ? { dw1, dw2 } : normalizePlannedDuelScores(status, dw1, dw2);
 
   await dbRunAsync(
     `
@@ -6047,7 +6053,8 @@ function ensureGamesSchema() {
       player_1_clock INTEGER NOT NULL DEFAULT 0,
       player_2_clock INTEGER NOT NULL DEFAULT 0,
       status TEXT,
-      deleted_at TEXT
+      deleted_at TEXT,
+      kept_on_reschedule INTEGER NOT NULL DEFAULT 0
     )
   `, (createErr) => {
     if (createErr) {
@@ -6077,6 +6084,8 @@ function ensureGamesSchema() {
       addColumnIfMissing(columns, "games", "player_2_clock", "INTEGER NOT NULL DEFAULT 0");
       addColumnIfMissing(columns, "games", "status", "TEXT");
       addColumnIfMissing(columns, "games", "deleted_at", "TEXT");
+      // 1: played before the CCL match was moved to another time (ccl-reschedule.js).
+      addColumnIfMissing(columns, "games", "kept_on_reschedule", "INTEGER NOT NULL DEFAULT 0");
       if (columns.some((column) => column.name === "bga_flags")) {
         db.run("ALTER TABLE games DROP COLUMN bga_flags", (dropErr) => {
           if (dropErr) {
@@ -19503,6 +19512,8 @@ app.post("/duels/:id/games/save", (req, res) => {
         d.player_2_id,
         d.status AS duel_status,
         d.result_type,
+        d.dw1,
+        d.dw2,
         COALESCE(d.ranking, 0) AS ranking,
         d.challenge_period_id,
         d.challenge_request_id,
@@ -19713,6 +19724,10 @@ app.post("/duels/:id/games/save", (req, res) => {
           }
 
           const recomputedDuel = await recomputeDuelAggregates(duelId, actorPlayerId);
+          if (isCclDuel && recomputedDuel?.status === "Planned") {
+            // Games added before the new match time must survive the BGA update at that time.
+            await markCclGamesKept(db, duelRow.id);
+          }
           if (recomputedDuel?.matchId) {
             await recomputeMatchAggregates(recomputedDuel.matchId, actorPlayerId);
           }

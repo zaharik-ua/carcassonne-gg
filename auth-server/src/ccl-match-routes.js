@@ -20,6 +20,12 @@ import {
 } from "./duel-time-proposals.js";
 import { calculateGgDuelRating, loadGgRatingContext } from "./gg-ratings.js";
 import { getCclResultEditAccess, isCclForfeit, isCclResultEditableStatus } from "./ccl-result-edit.js";
+import {
+  isCclMatchReopenedByTime,
+  isCclPlannedWithGames,
+  loadCclGamesScore,
+  markCclGamesKept,
+} from "./ccl-reschedule.js";
 import { getCclCaseScenario, restoreDuelResult, snapshotDuelResult } from "./ccl-cases.js";
 import { loadActiveCasesByDuel } from "./tournament-cases.js";
 import { canManageTournamentAccessUsers, hasTournamentAdminAccess } from "./tournament-admin-access.js";
@@ -222,9 +228,11 @@ function formatPlayer(playerId, { slotsByPlayer, profilesById, associationsById,
   };
 }
 
-// Games of completed matches, for the result editor; keyed by duel id.
+const hasEditableGames = (match) => isCclResultEditableStatus(match.status) || isCclPlannedWithGames(match);
+
+// Games of completed matches and of matches moved with their games kept, for the result editor; keyed by duel id.
 async function loadGamesByDuel(db, rows) {
-  const ids = rows.filter((row) => isCclResultEditableStatus(row.status)).map((row) => row.id);
+  const ids = rows.filter(hasEditableGames).map((row) => row.id);
   const byDuel = new Map();
   if (!ids.length) return byDuel;
   const games = await dbAll(
@@ -371,7 +379,7 @@ export function registerCclMatchRoutes(app, {
       matches: rows.sort(compareCclMatches).map((row) => ({
         ...formatMatch(row, context, actor.playerId, {
           isAdmin: actor.isAdmin,
-          games: isCclResultEditableStatus(row.status) ? gamesByDuel.get(row.id) || [] : null,
+          games: hasEditableGames(row) ? gamesByDuel.get(row.id) || [] : null,
           now: now(),
         }),
         cases: casesByDuel.get(String(row.id)) || [],
@@ -433,6 +441,8 @@ export function registerCclMatchRoutes(app, {
   }));
 
   // Admin edit. Setting the time or the players directly replaces any pending proposal.
+  // A new time for a partly played match keeps its games and score and makes it planned again,
+  // so the updater gets the remaining games at the new time (ccl-reschedule.js).
   app.patch("/ccl/matches/:id", requireAuthenticated, handle("Failed to update CCL match", async (req, res) => {
     const { match, tournament, slots, actor } = await loadMatchContext(db, req.user, req.params.id);
     if (!actor.isAdmin) throw requestError(403, "Forbidden");
@@ -449,6 +459,7 @@ export function registerCclMatchRoutes(app, {
     const next = { ...match, ...values };
     if (["stage", "player_1_id", "player_2_id"].some((field) => field in values)) {
       if (!isPlannedDuel(match)) throw requestError(409, "Players can be changed only for a planned match");
+      if (isCclPlannedWithGames(match)) throw requestError(409, "The match already has games; its players cannot be changed");
       const playersError = getCclMatchPlayersError({
         stage: next.stage, player1Id: next.player_1_id, player2Id: next.player_2_id, slots,
       });
@@ -462,17 +473,26 @@ export function registerCclMatchRoutes(app, {
       });
     }
 
-    await updateMatch(db, match.id, values, actorPlayerId(req.user) || null);
-    if (["time_utc", "player_1_id", "player_2_id"].some((field) => field in values)) {
-      await refreshMatchGgRating(db, match.id);
-    }
-    const updated = await loadMatch(db, match.id);
+    const reopened = isCclMatchReopenedByTime(match, values);
+    const updated = await inTransaction(db, async () => {
+      if (reopened) {
+        await markCclGamesKept(db, match.id);
+        Object.assign(values, await loadCclGamesScore(db, match.id), {
+          status: "Planned", results_last_error: null, results_checked_at: null,
+        });
+      }
+      await updateMatch(db, match.id, values, actorPlayerId(req.user) || null);
+      if (["time_utc", "player_1_id", "player_2_id"].some((field) => field in values)) {
+        await refreshMatchGgRating(db, match.id);
+      }
+      return loadMatch(db, match.id);
+    });
     audit(req, {
       event_type: "ccl.match.updated",
       entity_type: "duel",
       action: "update",
       record_id: match.id,
-      changes: changedFields(match, updated, [...EDITABLE_FIELDS, ...PROPOSAL_FIELDS]),
+      changes: changedFields(match, updated, [...EDITABLE_FIELDS, ...PROPOSAL_FIELDS, "status", "dw1", "dw2"]),
       metadata: { tournament_id: tournament.id },
     });
     return res.json({ ok: true, match: await formatOne(db, updated, slots, actor.playerId) });
@@ -499,7 +519,7 @@ export function registerCclMatchRoutes(app, {
   }));
 
   // Admin Get Results, as /matches/:id/get-results for a team match: clears the result and the games,
-  // then gets the games from BGA again. A failed updater run puts the old result back.
+  // then gets the games from BGA again. Games kept from an earlier match time stay. A failed updater run puts the old result back.
   const refreshingDuels = new Set();
   app.post("/ccl/matches/:id/get-results", requireAuthenticated, handle("Failed to get the match results", async (req, res) => {
     if (typeof runDuelResultsUpdate !== "function") throw requestError(503, "Getting results is not available now");
@@ -514,15 +534,20 @@ export function registerCclMatchRoutes(app, {
       const snapshot = await snapshotDuelResult(db, match.id);
       const actorId = actorPlayerId(req.user) || null;
       await inTransaction(db, async () => {
+        const kept = await loadCclGamesScore(db, match.id, { keptOnly: true });
         await dbRun(
           db,
           `UPDATE duels
-           SET dw1 = NULL, dw2 = NULL, status = 'Planned', results_last_error = NULL, results_checked_at = NULL,
+           SET dw1 = ?, dw2 = ?, status = 'Planned', results_last_error = NULL, results_checked_at = NULL,
              updated_by = ?, updated_at = CURRENT_TIMESTAMP
            WHERE id = ? AND deleted_at IS NULL`,
-          [actorId, match.id]
+          [kept.dw1, kept.dw2, actorId, match.id]
         );
-        await dbRun(db, "DELETE FROM games WHERE duel_id = ?", [match.id]);
+        await dbRun(
+          db,
+          "DELETE FROM games WHERE duel_id = ? AND (kept_on_reschedule = 0 OR deleted_at IS NOT NULL)",
+          [match.id]
+        );
       });
       try {
         await runDuelResultsUpdate(match.id);

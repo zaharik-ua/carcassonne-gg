@@ -229,6 +229,78 @@ class SqliteMatchRepositoryTest(unittest.TestCase):
         self.assertIsNone(row["results_last_error"])
         self.assertEqual(self._game_count("planned"), 1)
 
+    def _keep_games_at_one_one(self, duel_id: str, start_ts: int) -> None:
+        start = datetime.fromtimestamp(start_ts, timezone.utc)
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("UPDATE duels SET time_utc = ?, dw1 = 1, dw2 = 1 WHERE id = ?", (self._format_utc(start), duel_id))
+            conn.executemany(
+                """
+                INSERT INTO games (id, duel_id, bga_table_id, game_number, player_1_rank, player_2_rank, kept_on_reschedule)
+                VALUES (?, ?, ?, ?, ?, ?, 1)
+                """,
+                [("kept-1", duel_id, "900000001", 1, 1, 0), ("kept-2", duel_id, "900000002", 2, 0, 1)],
+            )
+
+    def _rescheduled_request(self, duel_id: str, start_ts: int) -> MatchUpdateRequest:
+        request = self._request(duel_id)
+        request.start_date = start_ts
+        request.end_date = start_ts + 3600
+        return request
+
+    def _game_numbers(self, duel_id: str) -> list[tuple[str, int]]:
+        with sqlite3.connect(self.db_path) as conn:
+            return conn.execute(
+                "SELECT bga_table_id, game_number FROM games WHERE duel_id = ? ORDER BY game_number", (duel_id,)
+            ).fetchall()
+
+    def test_rescheduled_duel_adds_new_games_to_the_kept_ones(self) -> None:
+        now_ts = int(datetime.now(timezone.utc).timestamp())
+        start_ts = now_ts - 7200
+        self._keep_games_at_one_one("planned", start_ts)
+
+        # The deciding game, a repeated kept table and a later game that no longer counts.
+        self.repository.save_match_result(
+            self._rescheduled_request("planned", start_ts),
+            MatchUpdateResult(
+                status="success",
+                wins0=2,
+                wins1=0,
+                tables=[self._table("900000001"), self._table("900000003"), self._table("900000004")],
+            ),
+        )
+
+        row = self._load_duel("planned")
+        self.assertEqual((row["status"], row["dw1"], row["dw2"]), ("Done", 2, 1))
+        self.assertEqual(
+            self._game_numbers("planned"),
+            [("900000001", 1), ("900000002", 2), ("900000003", 3)],
+        )
+
+    def test_rescheduled_duel_keeps_its_score_without_new_games(self) -> None:
+        now_ts = int(datetime.now(timezone.utc).timestamp())
+        for start_ts, status in ((now_ts + 7200, "Planned"), (now_ts - 60, "In progress"), (now_ts - 7200, "Error")):
+            with self.subTest(status=status):
+                with sqlite3.connect(self.db_path) as conn:
+                    conn.execute("DELETE FROM games")
+                self._keep_games_at_one_one("planned", start_ts)
+                self.repository.save_match_result(
+                    self._rescheduled_request("planned", start_ts),
+                    MatchUpdateResult(status="success", wins0=0, wins1=0, tables=[]),
+                )
+                row = self._load_duel("planned")
+                self.assertEqual((row["status"], row["dw1"], row["dw2"]), (status, 1, 1))
+                self.assertEqual(self._game_count("planned"), 2)
+
+    def test_result_of_the_old_time_does_not_overwrite_a_rescheduled_duel(self) -> None:
+        now_ts = int(datetime.now(timezone.utc).timestamp())
+        self._keep_games_at_one_one("planned", now_ts + 86400)
+        before = self._load_duel("planned")
+        self.repository.save_match_result(
+            self._rescheduled_request("planned", now_ts - 7200),
+            MatchUpdateResult(status="success", wins0=1, wins1=1, tables=[self._table("900000001")]),
+        )
+        self.assertEqual(self._load_duel("planned"), before)
+
     def test_new_ranked_challenge_game_is_returned_for_replay_only_once(self) -> None:
         with sqlite3.connect(self.db_path) as conn:
             self._insert_duel(

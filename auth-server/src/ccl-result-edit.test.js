@@ -29,6 +29,12 @@ test("admins edit any time; planned matches have no results to edit", () => {
   assert.equal(getCclResultEditAccess({ duel: { ...DUEL, status: "Planned" }, isAdmin: true }).allowed, false);
 });
 
+test("admins edit the games of a match moved to another time; players do not", () => {
+  const moved = { ...DUEL, status: "Planned", dw1: 1, dw2: 1 };
+  assert.equal(getCclResultEditAccess({ duel: moved, isAdmin: true }).allowed, true);
+  assert.equal(getCclResultEditAccess({ duel: moved, playerId: "olena", now: at("2026-11-20T19:00:00Z") }).allowed, false);
+});
+
 test("a Forfeit Win has no games to edit, for players and admins alike", () => {
   const forfeit = { ...DUEL, result_type: "forfeit", dw1: 2, dw2: 0 };
   const player = getCclResultEditAccess({ duel: forfeit, playerId: "olena", now: at("2026-11-20T19:00:00Z") });

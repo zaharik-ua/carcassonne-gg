@@ -2047,6 +2047,28 @@ code {
   }
   .loading-indicator img { height: 32px; width: 32px; }
 
+  /* Service notice: shown when the database server is unavailable */
+  .service-notice {
+    margin: 15px 8px 20px;
+    padding: 12px 16px;
+    border: 1px solid #f1c4c4;
+    border-left: 4px solid #c62828;
+    border-radius: 4px;
+    background: #fdf2f2;
+    color: #7f1d1d;
+  }
+  .service-notice__title {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #b71c1c;
+  }
+  .service-notice__text {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
 </style>
 <div id="matches-loading" class="loading-indicator">
   <img src="https://carcassonne.gg/gallery/loading.gif" alt="Loading...">
@@ -4383,15 +4405,20 @@ function renderSection(container, title, tournaments, matches, events, options =
 const autoUpdate = new URLSearchParams(window.location.search).get("autoupdate") === "true";
 
 function fetchWithTimeout(resource, options = {}) {
-  const { timeout = 10000 } = options;
+  const { timeout = 10000, ...fetchOptions } = options;
+  const controller = new AbortController();
+  let timer;
   return Promise.race([
-    fetch(resource, options),
+    fetch(resource, { ...fetchOptions, signal: controller.signal }),
     new Promise((_, reject) => {
-      const err = new Error("Request timed out");
-      err.name = "TimeoutError";
-      setTimeout(() => reject(err), timeout);
+      timer = setTimeout(() => {
+        const err = new Error("Request timed out");
+        err.name = "TimeoutError";
+        reject(err);
+        controller.abort();
+      }, timeout);
     })
-  ]);
+  ]).finally(() => clearTimeout(timer));
 }
 
 function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
@@ -5271,6 +5298,31 @@ function applySourcePriority(matches, priority) {
     });
   }
 
+  function renderServiceNotice(visible, { fullOutage = false } = {}) {
+    const container = document.getElementById("matches-container");
+    if (!container) return;
+    const existing = document.getElementById("matches-service-notice");
+    if (existing) existing.remove();
+    if (!visible) return;
+
+    const notice = document.createElement("div");
+    notice.id = "matches-service-notice";
+    notice.className = "service-notice";
+    notice.setAttribute("role", "status");
+    notice.setAttribute("aria-live", "polite");
+    const text = fullOutage
+      ? "Match data can't be loaded right now. We're working on restoring it."
+      : "Some matches and events may be missing. We're working on restoring them.";
+    const title = document.createElement("div");
+    title.className = "service-notice__title";
+    title.textContent = "Temporary technical issues";
+    const body = document.createElement("p");
+    body.className = "service-notice__text";
+    body.textContent = text;
+    notice.append(title, body);
+    container.prepend(notice);
+  }
+
   function fetchAndRenderMatches({ refreshPlayerDetails = false } = {}) {
   if (matchesFetchPromise) return matchesFetchPromise;
   setLoading(true);
@@ -5280,6 +5332,7 @@ function applySourcePriority(matches, priority) {
   const dbEventsURL = "https://api.carcassonne.gg/public/events";
   const profilesURL = "https://api.carcassonne.gg/profiles/public";
   const teamsURL = "https://api.carcassonne.gg/teams";
+  const DB_TIMEOUT_MS = 30000;
 
   const baseMatchesPromise = fetchPrimaryWithRetry(primaryURL, { retries: 2, delayMs: 500, timeout: 10000 })
     .catch(err => {
@@ -5292,7 +5345,7 @@ function applySourcePriority(matches, priority) {
         });
     });
 
-  const dbMatchesPromise = fetch(dbMatchesURL, { cache: "no-store" })
+  const dbMatchesPromise = fetchWithTimeout(dbMatchesURL, { cache: "no-store", timeout: DB_TIMEOUT_MS })
     .then(res => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
@@ -5302,7 +5355,7 @@ function applySourcePriority(matches, priority) {
       return null;
     });
 
-  const dbEventsPromise = fetch(dbEventsURL, { cache: "no-store" })
+  const dbEventsPromise = fetchWithTimeout(dbEventsURL, { cache: "no-store", timeout: DB_TIMEOUT_MS })
     .then(res => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
@@ -5312,7 +5365,7 @@ function applySourcePriority(matches, priority) {
       return null;
     });
 
-  const fetchOptionalJson = (url) => fetch(url, { cache: "no-store" })
+  const fetchOptionalJson = (url) => fetchWithTimeout(url, { cache: "no-store", timeout: DB_TIMEOUT_MS })
     .then(res => res.ok ? res.json() : {})
     .catch(() => ({}));
   if (refreshPlayerDetails) challengePlayerDetailsCachePromise = null;
@@ -5333,6 +5386,9 @@ function applySourcePriority(matches, priority) {
     })
     .catch(err => {
       console.error("❌ Failed to load any match data:", err);
+      const container = document.getElementById("matches-container");
+      const hasRenderedData = Boolean(lastData) && container && container.children.length > 0;
+      renderServiceNotice(true, { fullOutage: !hasRenderedData });
     })
     .finally(() => {
       matchesFetchPromise = null;
@@ -5459,6 +5515,7 @@ function applySourcePriority(matches, priority) {
       mergedFinishedTournaments,
       mergedFinishedMatches
     );
+    renderServiceNotice(dataBundle?.dbMatchesData === null || dataBundle?.dbEventsData === null);
   }
 
   fetchAndRenderMatches();

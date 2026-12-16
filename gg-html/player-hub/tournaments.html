@@ -9650,7 +9650,9 @@
 
     const isPlanned = String(match.status || "Planned").trim().toLowerCase() === "planned";
     const isForfeit = isCclForfeit(match);
-    const hasResults = isCclResultEditableStatus(match.status) && !isForfeit;
+    // A match moved to another time keeps its played games and stays editable while planned.
+    const hasKeptGames = isPlanned && (match.games || []).length > 0;
+    const hasResults = (isCclResultEditableStatus(match.status) || hasKeptGames) && !isForfeit;
     const caseBadges = createMatchCaseBadges(match.cases, "cp-match-case-badges");
     if (caseBadges) contentEl.appendChild(caseBadges);
     const form = document.createElement("form");
@@ -9820,6 +9822,12 @@
     timeInput.addEventListener("input", refreshLocalTimes);
     timeInput.addEventListener("change", refreshLocalTimes);
     refreshLocalTimes();
+    if (String(match.status || "").trim().toLowerCase() !== "done" && (match.games || []).length) {
+      const keptNote = document.createElement("div");
+      keptNote.className = "cp-ccl-meta";
+      keptNote.textContent = "A new time keeps the loaded games and the score. Delete a wrong game in Edit results.";
+      timeRow.appendChild(keptNote);
+    }
 
     const formats = (data.duel_formats || []).slice();
     if (match.duel_format && !formats.includes(match.duel_format)) formats.unshift(match.duel_format);
@@ -9885,8 +9893,8 @@
     if (match.is_bracket) {
       const title = "A bracket match keeps the stage, round, group and players set by the bracket.";
       [stageInput, player1Input, player2Input, groupInput, roundInput, roundOrderInput].forEach((control) => lock(control, title));
-    } else if (!isPlanned) {
-      const title = "Players can be changed only for a planned match.";
+    } else if (!isPlanned || hasKeptGames) {
+      const title = "Players can be changed only for a planned match without games.";
       [stageInput, player1Input, player2Input].forEach((control) => lock(control, title));
     }
 
@@ -9955,8 +9963,11 @@
       buttons.forEach((button) => { button.disabled = true; });
       saveButton.textContent = "Saving...";
       try {
-        if (Object.keys(body).length) await cclRequest(CCL_MATCH_URL(match.id), "PATCH", body);
+        // The time goes last: it makes an unfinished match planned again and keeps the games saved before it.
+        const { time_utc: timeUtc, ...otherFields } = body;
+        if (Object.keys(otherFields).length) await cclRequest(CCL_MATCH_URL(match.id), "PATCH", otherFields);
         if (isEditingResults) await cclRequest(DUEL_GAMES_SAVE_URL(match.id), "POST", { games: editor.payload() });
+        if (timeUtc !== undefined) await cclRequest(CCL_MATCH_URL(match.id), "PATCH", { time_utc: timeUtc });
         resetCaptainSubview(CAPTAIN_VIEWS.MATCHES);
       } catch (requestError) {
         setError(requestError?.message || "Failed to save match.");
@@ -9966,7 +9977,8 @@
       }
     }
 
-    // Clears the result and the games, gets them from BGA again and reloads this page with the outcome.
+    // Clears the result and the games (except those kept from an earlier match time), gets them from BGA
+    // again and reloads this page with the outcome.
     async function getResults() {
       setError("");
       setStatus("Updating results from BGA...", "info", true);
@@ -11045,8 +11057,9 @@
     const isDone = String(match.status || "").toLowerCase() === "done";
     const isError = String(match.status || "").toLowerCase() === "error";
     const hasPlayedGame = (match.games || []).some(isCclGamePlayed);
-    // A partly played match (Error with games) shows its partial score, e.g. 1-1.
-    const showScore = isDone || (isError && hasPlayedGame);
+    // A partly played match (Error, or moved to another time) shows its partial score, e.g. 1-1.
+    const isPlanned = String(match.status || "Planned").toLowerCase() === "planned";
+    const showScore = isDone || ((isError || isPlanned) && hasPlayedGame);
     players.appendChild(createCclPlayerLine(match.player_1, showScore ? match.dw1 ?? 0 : null));
     players.appendChild(createCclPlayerLine(match.player_2, showScore ? match.dw2 ?? 0 : null));
     const meta = document.createElement("div");
@@ -11090,7 +11103,6 @@
       className: "cp-dd-option-report",
       onClick: () => openCclReportProblemModal(match, scenario),
     };
-    const isPlanned = String(match.status || "Planned").toLowerCase() === "planned";
     const caseBadges = createMatchCaseBadges(match.cases);
     if (caseBadges) actions.appendChild(caseBadges);
     if (isError) {
