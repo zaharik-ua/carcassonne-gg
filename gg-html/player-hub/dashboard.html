@@ -1176,6 +1176,11 @@
 
   /* ---------- My matches: a match row with the time proposal panel under it ---------- */
 
+  /* flow-root: the bottom margin of the panel stays inside the row, also in the last one. */
+  .dash-om-match {
+    display: flow-root;
+  }
+
   .dash-om-match + .dash-om-match {
     border-top: 1px solid #ccc;
   }
@@ -1389,31 +1394,6 @@
     grid-row: 1 / span 2;
     align-self: center;
     display: grid;
-    min-width: 90px;
-  }
-
-  /* The secondary button of player-hub/challenges (challenge-btn challenge-btn-small). */
-  .dash-req-view {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 23px;
-    box-sizing: border-box;
-    border: 1px solid #c8ced8;
-    border-radius: 2px;
-    background: #fff;
-    padding: 3px 8px;
-    color: #2f3947;
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1.2;
-    text-decoration: none;
-  }
-
-  .dash-req-view:hover,
-  .dash-req-view:focus-visible {
-    border-color: #1a73b7;
-    color: #1a73b7;
   }
 
   /* .match-right */
@@ -7704,7 +7684,7 @@
     return group;
   }
 
-  // A request card of player-hub/challenges: Sent/Received, opponent with ratings, status, options and View.
+  // A request card of player-hub/challenges: Sent/Received, opponent with ratings, status, options and Open.
   function renderChallengeRequest(item) {
     const card = el("div", "dash-req-card");
     const head = el("div", "dash-req-head");
@@ -7752,7 +7732,7 @@
     card.appendChild(meta);
 
     const actions = el("div", "dash-req-actions");
-    const view = el("a", "dash-req-view", "View");
+    const view = el("a", "dash-link", "Open");
     view.href = item.link || CHALLENGES_URL;
     actions.appendChild(view);
     card.appendChild(actions);

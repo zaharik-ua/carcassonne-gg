@@ -75,7 +75,7 @@ async function createDatabase(t) {
       source_type TEXT, dw1 INTEGER, dw2 INTEGER, round_order INTEGER, badge_name TEXT, badge_color TEXT,
       main_event INTEGER, result_type TEXT, forfeit_player_id TEXT, deleted_at TEXT, updated_at TEXT);
 
-    CREATE TABLE challenge_periods (id TEXT PRIMARY KEY, name TEXT, short_name TEXT, status TEXT);
+    CREATE TABLE challenge_periods (id TEXT PRIMARY KEY, name TEXT, short_name TEXT, status TEXT, logo TEXT);
     CREATE TABLE challenge_requests (id TEXT PRIMARY KEY, period_id TEXT, player_1_id TEXT, player_2_id TEXT,
       created_by_player_id TEXT, awaiting_player_id TEXT, status TEXT, time_option_1_utc TEXT, time_option_2_utc TEXT,
       time_option_3_utc TEXT, allows_bo3 INTEGER, allows_bo5 INTEGER, comment TEXT, hidden_by_creator_at TEXT,
@@ -220,7 +220,7 @@ test("global admin sees global blocks and only the tournaments they were added t
 test("Open cases: the reporter's flag, the context, paging and the Closed filter", async (t) => {
   const db = await createDatabase(t);
   await exec(db, `
-    INSERT INTO challenge_periods VALUES ('cp1', 'Challenge November', 'Nov', 'active');
+    INSERT INTO challenge_periods (id, name, short_name, status) VALUES ('cp1', 'Challenge November', 'Nov', 'active');
     UPDATE tournaments SET logo = 'wtcoc.png' WHERE id = 'WTCOC';
     INSERT INTO users VALUES (8, 'Google Name', NULL, 0, '2026-11-01 10:00:00');
     INSERT INTO cases (id, case_type, category, status, priority, details, submitted_by_player_id, submitted_by_user_id,
@@ -496,6 +496,23 @@ test("My matches: CCL matches carry what the tournament page needs for the playe
   assert.equal(byId.get("team-duel").ccl, null);
 });
 
+test("My matches: a Challenge match has the logo of its period, or the common Challenge logo", async (t) => {
+  const db = await createDatabase(t);
+  await exec(db, `
+    INSERT INTO challenge_periods (id, name, short_name, status, logo) VALUES
+      ('cp1', 'Challenge November', 'Nov', 'active', 'nov.png'), ('cp2', 'Challenge December', NULL, 'active', NULL);
+    INSERT INTO duels (id, challenge_period_id, status, time_utc, player_1_id, player_2_id) VALUES
+      ('challenge-1', 'cp1', 'Planned', '2026-11-25T18:00:00.000Z', 'p1', 'p2'),
+      ('challenge-2', 'cp2', 'Planned', '2026-11-26T18:00:00.000Z', 'p1', 'p2');
+  `);
+  const { items } = (await buildDashboard(db, USERS.player, { now: NOW })).blocks.my_duels;
+  const byId = new Map(items.map((item) => [item.id, item]));
+  assert.equal(byId.get("challenge-1").tournament.logo, "nov.png");
+  assert.equal(byId.get("challenge-1").tournament.name, "Nov");
+  assert.equal(byId.get("challenge-2").tournament.logo, "https://carcassonne.gg/gallery/challenges.png");
+  assert.equal(byId.get("challenge-2").tournament.name, "Challenge December");
+});
+
 test("My matches lists every active match, without paging", async (t) => {
   const db = await createDatabase(t);
   for (let i = 0; i < 12; i += 1) {
@@ -549,7 +566,7 @@ test("player sees their open Challenge requests, sent and received", async (t) =
   const db = await createDatabase(t);
   await exec(db, `
     UPDATE profiles SET gg_elo = 1510.6, gg_rating_position = 12 WHERE id = 'p2';
-    INSERT INTO challenge_periods VALUES
+    INSERT INTO challenge_periods (id, name, short_name, status) VALUES
       ('cp1', 'Challenge November', 'Nov', 'active'), ('cp-old', 'Challenge October', NULL, 'archived');
     INSERT INTO challenge_requests (id, period_id, player_1_id, player_2_id, created_by_player_id, awaiting_player_id,
       status, time_option_1_utc, time_option_2_utc, allows_bo3, allows_bo5, comment, hidden_by_creator_at, created_at, updated_at) VALUES

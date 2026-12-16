@@ -164,12 +164,18 @@ function contactsOf(row, prefix) {
   return contacts;
 }
 
+const CHALLENGE_LOGO = "https://carcassonne.gg/gallery/challenges.png";
+
+// A Challenge match shows the logo of its period (the common Challenge logo without one), and the period's
+// name when it has no tournament.
 function tournamentOf(row) {
   const id = text(row.tournament_id);
+  const isChallenge = Boolean(text(row.challenge_period_id));
   return {
     id,
-    name: text(row.tournament_short_title) || text(row.tournament_name) || id,
-    logo: text(row.tournament_logo) || null,
+    name: text(row.tournament_short_title) || text(row.tournament_name)
+      || text(row.challenge_period_short_name) || text(row.challenge_period_name) || id,
+    logo: (isChallenge ? text(row.challenge_period_logo) || CHALLENGE_LOGO : text(row.tournament_logo)) || null,
   };
 }
 
@@ -215,11 +221,13 @@ const DUEL_BASE_SQL = (options = {}) => `
     d.proposed_time_status, d.proposed_time_utc, d.proposed_time_by_player_id,
     d.round_name, d.group_name, d.stage, d.duel_format, d.results_last_error, d.results_checked_at,
     t.name AS tournament_name, t.short_title AS tournament_short_title, t.logo AS tournament_logo,
+    cp.name AS challenge_period_name, cp.short_name AS challenge_period_short_name, cp.logo AS challenge_period_logo,
     m.time_utc AS match_time_utc,
     ${PLAYER_COLUMNS("p1", "player_1", options)},
     ${PLAYER_COLUMNS("p2", "player_2", options)}
   FROM duels d
   LEFT JOIN tournaments t ON upper(trim(t.id)) = upper(trim(d.tournament_id))
+  LEFT JOIN challenge_periods cp ON cp.id = d.challenge_period_id
   LEFT JOIN matches m ON m.id = d.match_id AND m.deleted_at IS NULL
   LEFT JOIN profiles p1 ON p1.id = d.player_1_id AND p1.deleted_at IS NULL
   LEFT JOIN profiles p2 ON p2.id = d.player_2_id AND p2.deleted_at IS NULL
