@@ -1,0 +1,1844 @@
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+<!-- СТИЛІ -->
+<style>
+  :root {
+    --main-bg-color: #15375c;
+    --hover-bg-color: #0e2c4d;
+    --accent-text-color: #fff;
+    --muted: #666;
+    --gold: #f2c14e;
+    --gold-dark: #8a5f00;
+    --line: #d5dbe4;
+    --tint: #f5f8fc;
+  }
+
+  body {
+    font-family: 'Montserrat', sans-serif;
+    margin: 0;
+    color: #222;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  /* The voting window opened over the site shows only the ballot. */
+  html.gm-vote-window .gm-page { display: none; }
+
+  .gm-page,
+  .gm-vote,
+  .gm-modal {
+    font-family: 'Montserrat', sans-serif;
+  }
+
+  .gm-page *,
+  .gm-vote *,
+  .gm-modal * {
+    box-sizing: border-box;
+  }
+
+  .gm-page [hidden],
+  .gm-vote[hidden],
+  .gm-vote [hidden],
+  .gm-modal[hidden],
+  .gm-modal [hidden] {
+    display: none !important;
+  }
+
+  .gm-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 8px 12px 24px;
+    display: grid;
+    gap: 20px;
+  }
+
+  .gm-page a,
+  .gm-vote a {
+    color: #0277BD;
+    text-decoration: none;
+  }
+
+  .gm-page a:hover,
+  .gm-vote a:hover { text-decoration: underline; }
+
+  .gm-lead {
+    margin: 0;
+    font-size: 16px;
+    max-width: 70ch;
+  }
+
+  .gm-h2 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--main-bg-color);
+  }
+
+  .gm-list {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 5px;
+  }
+
+  .gm-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: 20px 32px;
+  }
+
+  .gm-dates {
+    margin: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  .gm-dates div {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .gm-dates dt { font-weight: 700; }
+  .gm-dates dd { margin: 0; }
+
+  .gm-points {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 0 0 10px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .gm-points li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+  }
+
+  .gm-place {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #e3e9f1;
+    color: #1d1418;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .gm-place-1 { background: var(--gold); }
+  .gm-place-2 { background: #c4c8ce; }
+  .gm-place-3 { background: #d79a63; }
+
+  .gm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 34px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    padding: 0 14px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    background: #eef2f6;
+    color: #333;
+  }
+
+  .gm-btn:hover { background: #e3e9f1; }
+
+  .gm-btn-primary {
+    background: var(--main-bg-color);
+    border-color: var(--main-bg-color);
+    color: var(--accent-text-color);
+  }
+
+  .gm-btn-primary:hover { background: var(--hover-bg-color); border-color: var(--hover-bg-color); }
+
+  .gm-btn:disabled { cursor: not-allowed; opacity: 0.6; }
+
+  .gm-btn-vote {
+    min-height: 44px;
+    padding: 0 28px;
+    font-size: 16px;
+    font-weight: 700;
+    background: var(--gold);
+    border-color: var(--gold);
+    color: #2a1d00;
+  }
+
+  .gm-btn-vote:hover { background: #e6b23a; border-color: #e6b23a; }
+
+  .gm-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #55606f;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .gm-icon-btn:hover { background: #e9eef4; color: var(--main-bg-color); }
+
+  .gm-page :focus-visible,
+  .gm-vote :focus-visible,
+  .gm-modal :focus-visible {
+    outline: 2px solid #0277BD;
+    outline-offset: 1px;
+  }
+
+  .gm-voter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+    padding: 14px 16px;
+    border: 1px solid #d6e2f0;
+    border-radius: 4px;
+    background: var(--tint);
+  }
+
+  .gm-voter-text { flex: 1 1 260px; }
+  .gm-voter-title { font-weight: 700; font-size: 15px; }
+  .gm-muted { color: var(--muted); font-size: 13px; }
+  .gm-error { color: #c62828; font-size: 13px; font-weight: 600; }
+  .gm-error:empty { display: none; }
+  .gm-ok { color: #2e7d32; font-size: 13px; font-weight: 600; }
+
+  .gm-flag {
+    width: 20px;
+    height: 14px;
+    border-radius: 2px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .gm-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  /* Admin: voters other than captains */
+  .gm-admin {
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+  }
+
+  .gm-admin-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.5fr) 152px;
+    gap: 10px;
+    align-items: start;
+    margin: 10px 0;
+  }
+
+  .gm-field { display: grid; gap: 2px; min-width: 0; }
+  .gm-field > label,
+  .gm-field > .gm-label { font-size: 12px; font-weight: 600; color: #333; }
+
+  .gm-input {
+    width: 100%;
+    height: 34px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font: inherit;
+    font-size: 14px;
+    color: #2f3947;
+    background: #fff;
+  }
+
+  .gm-admin-actions { display: flex; gap: 6px; padding-top: 19px; }
+
+  .gm-voters { display: grid; }
+
+  .gm-voter-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.5fr) 152px;
+    gap: 10px;
+    align-items: center;
+    padding: 6px 0;
+    border-top: 1px solid #edf1f6;
+  }
+
+  .gm-voter-row > span { min-width: 0; overflow-wrap: anywhere; }
+  .gm-row-actions { display: flex; justify-content: flex-end; }
+  .gm-voter-name { font-weight: 600; }
+
+  /* Player dropdown, as in Invite to match in the player hub */
+  .cp-dd { position: relative; width: 100%; min-width: 0; }
+
+  .cp-dd-btn {
+    width: 100%;
+    height: 34px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    background: #fff;
+    color: #2f3947;
+    font: inherit;
+    font-size: 14px;
+    padding: 4px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .cp-dd-btn:hover,
+  .cp-dd-btn.open { border-color: #9ea7b3; }
+  .cp-dd-btn:disabled { background: #f3f4f6; color: #444; cursor: not-allowed; }
+
+  .cp-dd-btn-content {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .cp-dd-btn-content span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cp-dd-placeholder { color: #767676; }
+  .cp-dd-chevron { color: #6f7785; font-size: 10px; transition: transform 0.18s ease; }
+  .cp-dd-btn.open .cp-dd-chevron { transform: rotate(180deg); }
+
+  .cp-dd-menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    z-index: 30;
+    width: 100%;
+    min-width: 220px;
+    max-height: 280px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border: 1px solid #d5dbe4;
+    border-radius: 4px;
+    background: #fff;
+    box-shadow: 0 8px 18px rgba(15, 28, 48, 0.14);
+  }
+
+  /* On the page the menu stays in the flow, so a fitted iframe does not clip it. */
+  .gm-page .cp-dd-menu { position: static; margin-top: 4px; min-width: 0; }
+
+  .cp-dd-search {
+    position: sticky;
+    top: 0;
+    padding: 6px 8px;
+    border-bottom: 1px solid #edf1f6;
+    background: #fff;
+  }
+
+  .cp-dd-option,
+  .cp-dd-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 32px;
+    padding: 5px 8px;
+    border: 0;
+    border-top: 1px solid #edf1f6;
+    background: #fff;
+    color: #2f3947;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.2;
+    text-align: left;
+  }
+
+  .cp-dd-option { cursor: pointer; }
+  .cp-dd-option:hover,
+  .cp-dd-option:focus-visible { background: #f5f5f5; }
+  .cp-dd-option.active { background: #e4f0fb; }
+  .cp-dd-option:disabled { cursor: not-allowed; color: #767d88; background: #fafafa; }
+  .cp-dd-option:disabled .gm-flag { opacity: 0.5; }
+  .cp-dd-note { margin-left: auto; padding-left: 8px; font-size: 11px; color: #6b7280; text-align: right; }
+  .cp-dd-hint { color: var(--muted); }
+
+  /* Full-screen voting */
+  .gm-vote {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    overflow: auto;
+    background: #fff;
+    overscroll-behavior: contain;
+  }
+
+  .gm-vote-head {
+    position: sticky;
+    top: 0;
+    left: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+    background: var(--main-bg-color);
+    color: #fff;
+  }
+
+  .gm-vote-head h1 { margin: 0; font-size: 18px; font-weight: 700; }
+  .gm-vote-head .gm-btn { background: transparent; border-color: rgba(255, 255, 255, 0.5); color: #fff; }
+  .gm-vote-head .gm-btn:hover { background: var(--hover-bg-color); }
+
+  .gm-vote-body {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .gm-ballot {
+    padding: 14px 16px;
+    border: 1px solid #d6e2f0;
+    border-radius: 4px;
+    background: var(--tint);
+    display: grid;
+    gap: 12px;
+  }
+
+  .gm-ballot-for { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .gm-ballot-for strong { font-size: 15px; }
+
+  .gm-places {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .gm-slot { display: grid; gap: 5px; min-width: 0; }
+  .gm-slot-label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+  .gm-slot-label small { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .gm-slot.is-missing .cp-dd-btn { border-color: #c62828; }
+
+  .gm-ballot-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .gm-ballot-actions .gm-btn { min-width: 120px; }
+
+  .gm-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .gm-tools .gm-input { flex: 1 1 200px; width: auto; max-width: 320px; }
+  .gm-count { margin-left: auto; font-size: 13px; color: var(--muted); }
+
+  .gm-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
+
+  .gm-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .gm-table th,
+  .gm-table td {
+    padding: 5px 8px;
+    line-height: 1.3;
+    white-space: nowrap;
+    text-align: center;
+    border-bottom: 1px solid #e6ebf2;
+  }
+
+  .gm-table thead th { background: var(--main-bg-color); color: #fff; font-weight: 600; border-bottom-color: #33557c; }
+  .gm-table thead tr:last-child th { color: #d3deeb; font-size: 12px; }
+  .gm-table thead th[aria-sort] { color: var(--gold); }
+  .gm-table .g { border-left: 1px solid var(--line); }
+  .gm-table thead tr:first-child th + th,
+  .gm-table thead .g { border-left: 1px solid #33557c; }
+  .gm-table tbody tr:last-child td { border-bottom: 0; }
+
+  .gm-sort {
+    border: 0;
+    padding: 2px 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .gm-table thead :focus-visible { outline-color: var(--gold); }
+  .gm-table [aria-sort=ascending] .gm-sort::after { content: " ↑"; }
+  .gm-table [aria-sort=descending] .gm-sort::after { content: " ↓"; }
+
+  .gm-table th.p,
+  .gm-table td.p {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 180px;
+    text-align: left;
+    box-shadow: 1px 0 0 var(--line);
+  }
+
+  .gm-table td.p { background: #fff; }
+  .gm-table tbody tr[data-id] { cursor: pointer; }
+  .gm-table tbody tr[data-id]:hover td { background: #eef4fb; }
+  .gm-table .gm-player { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  .gm-table .vs { display: none; }
+  .gm-table.is-ranked .vs { display: table-cell; }
+  .gm-table td.vs { font-weight: 700; color: var(--gold-dark); }
+
+  .gm-medal {
+    display: inline-block;
+    min-width: 24px;
+    padding: 0 6px;
+    border-radius: 12px;
+    font-weight: 700;
+    color: #1d1418;
+  }
+
+  .gm-medal-1 { background: var(--gold); }
+  .gm-medal-2 { background: #c4c8ce; }
+  .gm-medal-3 { background: #d79a63; }
+
+  .gm-notes { border-top: 1px solid var(--line); padding-top: 12px; }
+  .gm-notes summary { font-size: 15px; font-weight: 700; color: var(--main-bg-color); cursor: pointer; }
+  .gm-notes .gm-columns { margin-top: 14px; }
+  .gm-notes h3 { margin: 0 0 3px; font-size: 14px; }
+  .gm-notes p { margin: 0; font-size: 13px; }
+
+  /* Player card and Build your ranking */
+  .gm-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483001;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    background: rgba(10, 22, 38, 0.6);
+  }
+
+  .gm-dialog {
+    width: 100%;
+    max-width: 620px;
+    max-height: 92vh;
+    overflow: auto;
+    border-radius: 4px;
+    background: #fff;
+  }
+
+  .gm-dialog-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px 8px;
+    background: #fff;
+  }
+
+  .gm-dialog-head h2 { margin: 0; font-size: 18px; font-weight: 700; color: var(--main-bg-color); }
+  .gm-dialog-body { padding: 0 16px 16px; }
+  .gm-dialog-foot {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--line);
+    background: #fff;
+  }
+
+  .gm-dialog-foot .gm-error { margin-right: auto; }
+
+  .gm-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 16px; margin: 10px 0 0; }
+  .gm-card dt { color: var(--muted); }
+  .gm-card dd { margin: 0; text-align: right; font-weight: 600; }
+  .gm-card .sec { grid-column: 1 / -1; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 700; }
+
+  .gm-weight {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(90px, 170px) 56px;
+    gap: 2px 12px;
+    align-items: center;
+    padding: 3px 8px;
+    border-top: 1px solid #edf1f6;
+  }
+
+  .gm-weight.is-unset output { color: var(--muted); font-weight: 500; font-size: 13px; }
+  .gm-weight.is-missing { background: #fdeceb; }
+  .gm-weight-name { display: flex; align-items: center; gap: 2px; font-weight: 600; }
+  .gm-weight input { width: 100%; accent-color: var(--main-bg-color); }
+  .gm-weight output { text-align: right; font-weight: 700; }
+  .gm-weight small { display: block; font-weight: 500; color: var(--muted); }
+  .gm-weight p { grid-column: 1 / -1; margin: 0 0 6px; padding: 8px 10px; border-radius: 4px; background: var(--tint); font-size: 13px; }
+
+  @media (max-width: 900px) {
+    .gm-places { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .gm-slot { grid-template-columns: 112px minmax(0, 1fr); align-items: start; }
+    .gm-slot-label { min-height: 34px; }
+  }
+
+  @media (max-width: 640px) {
+    .gm-page { padding-inline: 10px; }
+    .gm-admin-form { grid-template-columns: minmax(0, 1fr); }
+    .gm-admin-actions { padding-top: 0; }
+    .gm-voter-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
+    .gm-voter-row > * { grid-column: 1; }
+    .gm-voter-row > .gm-row-actions { grid-column: 2; grid-row: 1 / span 3; }
+    .gm-btn-vote { width: 100%; }
+    .gm-vote-head { padding: 8px 10px; }
+    .gm-vote-head h1 { font-size: 16px; }
+    .gm-vote-body { padding: 10px; }
+    .gm-ballot { padding: 12px 10px; }
+    .gm-dates div { grid-template-columns: 96px minmax(0, 1fr); }
+    .gm-weight { grid-template-columns: minmax(0, 1fr) 96px 50px; gap: 2px 8px; }
+    .gm-count { margin-left: 0; width: 100%; }
+    .gm-table th.p,
+    .gm-table td.p { min-width: 140px; }
+    /* 16px keeps iOS from zooming into the field. */
+    .gm-input { font-size: 16px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .gm-page *,
+    .gm-vote * { transition: none !important; }
+  }
+</style>
+
+<!-- HTML -->
+<div class="gm-page" id="gmPage">
+  <p class="gm-lead">
+    The Golden Meeple goes to the best Carcassonne player of the year. Experts from around the world choose
+    the Top 10 of 2026. The player ranked first receives the <strong>GOLDEN MEEPLE</strong> title and is
+    recognized as the Carcassonne Player of the Year.
+  </p>
+
+  <div class="gm-voter" id="gmVoter" hidden></div>
+
+  <div class="gm-columns">
+    <section>
+      <h2 class="gm-h2">Dates</h2>
+      <dl class="gm-dates">
+        <div id="gmDeadline" hidden><dt></dt><dd></dd></div>
+        <div>
+          <dt>January 3, 2027</dt>
+          <dd>The Top 10 is announced and the winner is awarded on stream, during the CCL 2027 League Stage draw.
+            The exact stream time will be announced later.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section>
+      <h2 class="gm-h2">Who votes</h2>
+      <ul class="gm-list">
+        <li>Captains of national associations</li>
+        <li>International streamers</li>
+        <li>Organizers of international tournaments</li>
+        <li>Developers of Carcassonne resources <strong>(new this year)</strong></li>
+      </ul>
+    </section>
+  </div>
+
+  <section>
+    <h2 class="gm-h2">How the voting works</h2>
+    <p style="margin:0 0 8px">Each voter chooses 5 players and gives them points:</p>
+    <ul class="gm-points">
+      <li><span class="gm-place gm-place-1">1</span>5 points</li>
+      <li><span class="gm-place gm-place-2">2</span>4 points</li>
+      <li><span class="gm-place gm-place-3">3</span>3 points</li>
+      <li><span class="gm-place">4</span>2 points</li>
+      <li><span class="gm-place">5</span>1 point</li>
+    </ul>
+    <ul class="gm-list">
+      <li>Each association has one vote. If it has several captains, they vote together.</li>
+      <li>Streamers, organizers and developers vote personally.</li>
+      <li>Each person votes once. A captain who is also a streamer, organizer or developer votes personally, and another captain votes for the association.</li>
+      <li>You cannot vote for players from your own association.</li>
+      <li>Voters see the 2026 results of 50 nominees, but may vote for any other player too.</li>
+      <li>The votes are published after the award, so everyone can see how the voting went.</li>
+    </ul>
+  </section>
+
+  <section class="gm-admin" id="gmAdmin" hidden>
+    <h2 class="gm-h2">Voters other than captains</h2>
+    <div class="gm-muted">Only global admins see this section. Team Captains vote automatically, by the Team Captain mark in their profile. A captain added here votes personally, so another captain has to vote for the association.</div>
+    <form class="gm-admin-form" id="gmAdminForm" novalidate>
+      <div class="gm-field"><span class="gm-label">Player</span><div id="gmAdminPlayer"></div></div>
+      <div class="gm-field">
+        <label for="gmAdminRole">Role</label>
+        <select class="gm-input" id="gmAdminRole">
+          <option value="streamer">International streamer</option>
+          <option value="organizer">Tournament organizer</option>
+          <option value="developer">Developer</option>
+        </select>
+      </div>
+      <div class="gm-field">
+        <label for="gmAdminDetails">Details</label>
+        <input class="gm-input" id="gmAdminDetails" type="text" maxlength="300" autocomplete="off" placeholder="Channel, tournament or website">
+      </div>
+      <div class="gm-admin-actions">
+        <button type="submit" class="gm-btn gm-btn-primary" id="gmAdminSave">Add</button>
+        <button type="button" class="gm-btn" id="gmAdminCancel" hidden>Cancel</button>
+      </div>
+    </form>
+    <div class="gm-error" id="gmAdminError" role="alert"></div>
+    <div class="gm-voters" id="gmVoters"></div>
+  </section>
+</div>
+
+<div class="gm-vote" id="gmVote" role="dialog" aria-modal="true" aria-labelledby="gmVoteTitle" hidden>
+  <div class="gm-vote-head">
+    <h1 id="gmVoteTitle">Golden Meeple 2026: vote</h1>
+    <button type="button" class="gm-btn" id="gmVoteClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i>Close</button>
+  </div>
+  <div class="gm-vote-body">
+    <section class="gm-ballot" id="gmBallot"><div class="gm-muted">Loading...</div></section>
+
+    <section>
+      <h2 class="gm-h2">2026 results of the 50 nominees</h2>
+      <div class="gm-tools">
+        <button type="button" class="gm-btn gm-btn-primary" id="gmRankingOpen" aria-haspopup="dialog">Build your ranking</button>
+        <input class="gm-input" id="gmSearch" type="search" placeholder="Search player or association" aria-label="Search player or association">
+        <select class="gm-input" id="gmAssociation" aria-label="Association"><option value="">All associations</option></select>
+        <span class="gm-count" id="gmCount" role="status"></span>
+      </div>
+      <div class="gm-table-wrap">
+        <table class="gm-table" id="gmTable">
+          <thead>
+            <tr>
+              <th class="p" rowspan="2" data-k="n">Player</th>
+              <th class="vs" rowspan="2" data-k="vr">#</th>
+              <th class="vs" rowspan="2" data-k="vs">Score</th>
+              <th colspan="3">CCL 2026</th>
+              <th colspan="2">MSO 2026</th>
+              <th colspan="2">WTCOC 2026</th>
+              <th colspan="3">Continental 2026</th>
+              <th>WC 2026</th>
+              <th colspan="2">GG Rivals S1</th>
+              <th colspan="3">King of Carcassonne</th>
+              <th colspan="4">BGA Arena season</th>
+              <th>BGA Elo</th>
+              <th colspan="3">GG Elo</th>
+            </tr>
+            <tr>
+              <th class="g" data-k="ccl_q" title="Qualifications, Nov–Dec 2025">Qual.</th><th data-k="ccl">Duels</th><th data-k="ccl_r">Rank</th>
+              <th class="g" data-k="mso">Games</th><th data-k="mso_r">Rank</th>
+              <th class="g" data-k="wt">Duels</th><th data-k="wt_r">Team</th>
+              <th class="g" data-k="rg_t">Event</th><th data-k="rg">Duels</th><th data-k="rg_r">Team</th>
+              <th class="g" data-k="wc">Place</th>
+              <th class="g" data-k="rv">Rank</th><th data-k="rv_wt">W/T</th>
+              <th class="g" data-k="k1" title="World Championship">WCh</th><th data-k="k2" title="World Cup">Cup</th><th data-k="k3" title="Tournament of Champions">ToC</th>
+              <th class="g" data-k="a26">26</th><th data-k="a25">25</th><th data-k="a24">24</th><th data-k="a23">23</th>
+              <th class="g" data-k="bp" title="Highest BGA Elo in 2026">Peak</th>
+              <th class="g" data-k="ggpos">#</th><th data-k="gg">Now</th><th data-k="ggp" title="Highest since 1 July 2026">Peak</th>
+            </tr>
+          </thead>
+          <tbody id="gmRows"></tbody>
+        </table>
+      </div>
+      <p class="gm-muted">Data as of 13 December 2026. Click a player for the full card. W/T: won / total. QF: quarter-final, R16 and R24: round of 16 and 24, LS: league stage. Team: final place of the player's national team. Arena: top 20 of each season.</p>
+    </section>
+
+    <details class="gm-notes">
+      <summary>How each column was counted</summary>
+      <div class="gm-columns">
+        <div><h3>Nominees</h3><p>The 50 nominees include the 2026 winners of the Champions League, MSO Grand Prix, World Championship and GG Rivals, and the best 2026 player of every association that played WTCOC, the Asian Cup or Copa America, if that player's overall score is at least 5 (37 of the 40 associations). The remaining places go to the strongest other players with a score of at least 5, with at most 4 players from one association.</p></div>
+        <div><h3>Your ranking</h3><p>Build your ranking orders the 50 nominees by your own priorities. Each tournament or criterion gives a player 0 to 1 point by place, multiplied by the weight you give it from 1 to 10; the Score is the sum. For King of Carcassonne and BGA Arena the weight applies to each tournament and each season. In team events the team's place is multiplied by the player's duel record; in CCL the place gives 70% and the duel record 30%. The duel record is half the share of duels won, (wins + 0.5) / (duels + 1), and half the player's wins compared with the most wins by any player in that event. In the Tournament of Champions only places 1–10 score. With the same weights, your ranking matches the overall score used to pick the nominees. Your weights are kept in this browser only and do not change your vote.</p></div>
+        <div><h3>CCL 2026</h3><p>Duels of the main event (league stage and playoffs), January to March 2026. Qualification duels were played in November–December 2025 and are shown apart. Source: <a href="https://carcassonne.gg/CCL-2026/" target="_blank" rel="noopener">carcassonne.gg/CCL-2026</a>.</p></div>
+        <div><h3>MSO 2026 Grand Prix</h3><p>Games of the two qualification playoffs and the final tournament; a Bo3 counts its games. The Swiss qualifiers on BGA are not included. Places 9–13 lost in round 2 of a qualification playoff, 14–21 in round 1. Source: <a href="https://carcassonne.gg/MSO-2026/" target="_blank" rel="noopener">carcassonne.gg/MSO-2026</a>.</p></div>
+        <div><h3>WTCOC 2026</h3><p>Duels from the carcassonne.gg match database. Team places 1–40 from the official <a href="https://www.wtcoc.net/finalresults.php" target="_blank" rel="noopener">final ranking</a>. Players are placed with the team they played for.</p></div>
+        <div><h3>Continental 2026</h3><p>ETCOC, Asian Cup or Copa America duels from the carcassonne.gg database; Copa America also matches the organisers' sheet duel for duel. ETCOC: places 1–4 from the playoffs, 5–8 quarter-finalists, 9–21 group stage. Asian Cup: official ranking 1–7. Copa America: 1–4 from the playoffs, 5–10 from the group tables.</p></div>
+        <div><h3>World Championship 2026</h3><p>Final place at the 20th Carcassonne World Championships, 24 October 2026: 1–4 from the playoff, 5–8 the quarter-finalists by Swiss rank, then Swiss rank. Source: <a href="https://carcassonne.gg/wc-2026/" target="_blank" rel="noopener">carcassonne.gg/wc-2026</a>.</p></div>
+        <div><h3>King of Carcassonne</h3><p>Places in the three 2026 BGA tournaments: <a href="https://boardgamearena.com/tournament?id=425566" target="_blank" rel="noopener">World Championship</a>, <a href="https://boardgamearena.com/tournament?id=519155" target="_blank" rel="noopener">World Cup</a>, <a href="https://boardgamearena.com/tournament?id=592773" target="_blank" rel="noopener">Tournament of Champions</a>. The top 3 of each match <a href="https://carcassonne.gg/King-of-Carcassonne/" target="_blank" rel="noopener">carcassonne.gg</a>; in the Tournament of Champions four players tied on 20 points and places 1–4 follow the organisers' decision.</p></div>
+        <div><h3>BGA Arena</h3><p>Top 20 of the four Arena seasons that ended in 2026: S23 (to 13 January), S24, S25 and S26 (to 13 October). Some players appear on BGA under an alias. Source: BGA Hall of Fame.</p></div>
+        <div><h3>GG Rivals Season 1</h3><p>Final standing of the 11-week season, 17 August – 1 November 2026, by Bounty points, with matches won and played.</p></div>
+        <div><h3>BGA Elo</h3><p>Highest Carcassonne Elo on Board Game Arena in 2026, from carcassonne.gg. It is filled for the 100 strongest players of the season and for the leading players of six smaller associations; for the others the cell is empty.</p></div>
+        <div><h3>GG Elo</h3><p>Current rating and position from carcassonne.gg. GG Elo is counted from 1 July 2026, so the peak is the highest value since that date.</p></div>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="gm-modal" id="gmCard" role="dialog" aria-modal="true" aria-labelledby="gmCardTitle" hidden>
+  <div class="gm-dialog">
+    <div class="gm-dialog-head">
+      <h2 id="gmCardTitle"></h2>
+      <button type="button" class="gm-icon-btn" data-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </div>
+    <div class="gm-dialog-body" id="gmCardBody"></div>
+  </div>
+</div>
+
+<div class="gm-modal" id="gmWeights" role="dialog" aria-modal="true" aria-labelledby="gmWeightsTitle" hidden>
+  <div class="gm-dialog">
+    <div class="gm-dialog-head">
+      <h2 id="gmWeightsTitle">Build your ranking</h2>
+      <button type="button" class="gm-icon-btn" data-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </div>
+    <div class="gm-dialog-body">
+      <div class="gm-muted" style="margin-bottom:8px">Give every criterion a weight from 1 to 10 to rank the 50 nominees your way. Open ? to see how a criterion is scored. The ranking only helps you choose: it does not fill in your vote.</div>
+      <div id="gmWeightRows"></div>
+    </div>
+    <div class="gm-dialog-foot">
+      <span class="gm-error" id="gmWeightsError" role="alert"></span>
+      <button type="button" class="gm-btn" id="gmWeightsClear">Clear all</button>
+      <button type="button" class="gm-btn gm-btn-primary" id="gmWeightsApply">Show my ranking</button>
+    </div>
+  </div>
+</div>
+
+<!-- СКРИПТ -->
+<script>
+(function () {
+  // The page as it was sent, before any change: used when the iframe has no address of its own (srcdoc).
+  const PAGE_SOURCE = `<!DOCTYPE html>${document.documentElement.outerHTML}`;
+
+  const API_BASE = window.AUTH_BASE_URL || "https://api.carcassonne.gg";
+  const YEAR = 2026;
+  const PUBLIC_URL = `${API_BASE}/public/golden-meeple/${YEAR}`;
+  const API_URL = `${API_BASE}/golden-meeple/${YEAR}`;
+  const SIGN_IN_URL = "https://carcassonne.gg/player/?id=noprofile";
+  const VOTE_WINDOW = `golden-meeple-vote-${YEAR}`;
+  const CLOSE_EVENT = "golden-meeple-close";
+  const WEIGHTS_KEY = "gm26-weights";
+  const POINTS = [5, 4, 3, 2, 1];
+  const ORDINALS = ["1st", "2nd", "3rd", "4th", "5th"];
+  const ROLES = {
+    captain: "Team Captain",
+    streamer: "International streamer",
+    organizer: "Tournament organizer",
+    developer: "Developer",
+  };
+
+  // Results of the 50 nominees. Duels and games: [won, total].
+  const NOMINEES = [
+    {"id":"90314669","n":"Nallerheim","a":"Finland","ccl_q":[3,4],"ccl":[8,10],"ccl_r":1,"wt":[3,4],"wt_team":"Finland","wt_r":29,"rg":[2,4],"rg_t":"ETCOC","rg_team":"Finland","rg_r":"9-21","wc":16,"k1":36,"k2":3,"k3":5,"a25":9,"a24":3,"rv":5,"rv_wt":[6,10],"rv_pts":3.873,"gg":1706.2,"ggp":1845.15,"ggpos":10,"bp":819},
+    {"id":"86771532","n":"adrear","a":"Ukraine","ccl":[3,6],"ccl_r":"R24","wt":[4,5],"wt_team":"Ukraine","wt_r":2,"rg":[1,2],"rg_t":"ETCOC","rg_team":"Ukraine","rg_r":"9-21","wc":28,"k1":152,"k2":1,"k3":6,"a26":18,"a24":4,"a23":4,"rv":1,"rv_wt":[7,9],"rv_pts":4.843,"gg":1717.12,"ggp":1752.87,"ggpos":6,"bp":814},
+    {"id":"90943003","n":"qazxswedc","a":"China","ccl":[6,7],"ccl_r":"QF","wt":[5,7],"wt_team":"China","wt_r":1,"rg":[3,4],"rg_t":"Asian Cup","rg_team":"China","rg_r":1,"wc":11,"rv":6,"rv_wt":[6,10],"rv_pts":3.83,"gg":1726.94,"ggp":1749.57,"ggpos":3,"bp":796},
+    {"id":"90128076","n":"posij118","a":"Czech Republic","ccl_q":[3,3],"ccl":[4,6],"ccl_r":"R16","wt":[3,5],"wt_team":"Czech Republic","wt_r":21,"rg":[3,4],"rg_t":"ETCOC","rg_team":"Czech Republic","rg_r":"9-21","wc":2,"k1":7,"k3":1,"a25":2,"a23":15,"rv":28,"rv_wt":[2,2],"rv_pts":1.571,"gg":1696.42,"ggp":1696.42,"ggpos":15,"bp":851},
+    {"id":"40727257","n":"Someone_you_know","a":"RCP","mso":[1,3],"mso_r":"5-6","wt":[5,6],"wt_team":"RCP","wt_r":13,"rg":[5,5],"rg_t":"ETCOC","rg_team":"RCP","rg_r":1,"wc":3,"k2":3,"k3":4,"gg":1891.16,"ggp":1891.16,"ggpos":1,"bp":798},
+    {"id":"90101428","n":"Alexey_LV","a":"Latvia","ccl":[5,8],"ccl_r":"QF","mso":[8,10],"mso_r":1,"wt":[2,3],"wt_team":"Latvia","wt_r":19,"rg":[1,2],"rg_t":"ETCOC","rg_team":"Latvia","rg_r":"9-21","wc":12,"a23":17,"gg":1709.14,"ggp":1767.22,"ggpos":9,"bp":847},
+    {"id":"95199738","n":"Pakshe","a":"Thailand","ccl":[7,9],"ccl_r":4,"mso":[1,3],"mso_r":"9-13","wt":[3,4],"wt_team":"Thailand","wt_r":27,"rg":[3,4],"rg_t":"Asian Cup","rg_team":"Thailand","rg_r":2,"wc":14,"a24":2,"rv":45,"rv_wt":[1,6],"rv_pts":0.719,"gg":1590.92,"ggp":1713.62,"ggpos":104,"bp":793},
+    {"id":"92713402","n":"203club","a":"China","ccl":[2,5],"ccl_r":"LS","wt":[6,7],"wt_team":"China","wt_r":1,"k2":9,"a26":20,"a25":14,"a23":1,"gg":1702.83,"ggp":1745.67,"ggpos":12,"bp":826},
+    {"id":"96610271","n":"Larpaattori","a":"Finland","ccl":[2,5],"ccl_r":"LS","wt":[4,4],"wt_team":"Finland","wt_r":29,"rg":[4,5],"rg_t":"ETCOC","rg_team":"Finland","rg_r":"9-21","wc":5,"a26":17,"a25":7,"a23":8,"rv":7,"rv_wt":[8,10],"rv_pts":3.555,"gg":1683.69,"ggp":1688.57,"ggpos":18,"bp":805},
+    {"id":"90039390","n":"tomatoken","a":"China","wt":[5,7],"wt_team":"China","wt_r":1,"rg":[4,4],"rg_t":"Asian Cup","rg_team":"China","rg_r":1,"k1":4,"k3":8,"a26":4,"gg":1609.33,"ggp":1609.33,"ggpos":73,"bp":818},
+    {"id":"85089263","n":"viv-","a":"France","ccl":[2,5],"ccl_r":"LS","wt":[3,5],"wt_team":"France","wt_r":9,"rg":[4,5],"rg_t":"ETCOC","rg_team":"France","rg_r":"5-8","a26":2,"a24":1,"a23":2,"gg":1629.98,"ggp":1629.98,"ggpos":43,"bp":895},
+    {"id":"83832219","n":"UY_Scuti","a":"Poland","ccl":[2,5],"ccl_r":"LS","mso":[7,10],"mso_r":3,"wt":[3,4],"wt_team":"Poland","wt_r":11,"rg":[6,7],"rg_t":"ETCOC","rg_team":"Poland","rg_r":3,"wc":48,"gg":1752.98,"ggp":1786.6,"ggpos":2,"bp":760},
+    {"id":"94546376","n":"trinidadec","a":"Ukraine","mso":[8,11],"mso_r":2,"wt":[2,5],"wt_team":"Ukraine","wt_r":2,"rg":[1,2],"rg_t":"ETCOC","rg_team":"Ukraine","rg_r":"9-21","k1":27,"k2":5,"k3":10,"a26":10,"a25":4,"a24":9,"gg":1550.24,"ggp":1550.24,"ggpos":173,"bp":830},
+    {"id":"83925004","n":"Sportr","a":"Portugal","ccl_q":[3,4],"ccl":[7,9],"ccl_r":3,"mso":[1,3],"mso_r":"9-13","wt":[4,5],"wt_team":"Portugal","wt_r":17,"rg":[4,6],"rg_t":"ETCOC","rg_team":"Portugal","rg_r":4,"k1":172,"gg":1663.55,"ggp":1730.89,"ggpos":29,"bp":702},
+    {"id":"1259869","n":"yzemaze","a":"Germany","ccl":[1,5],"ccl_r":"LS","wt":[5,7],"wt_team":"Germany","wt_r":4,"rg":[3,5],"rg_t":"ETCOC","rg_team":"Germany","rg_r":"5-8","a25":10,"a24":10,"a23":9,"rv":18,"rv_wt":[3,9],"rv_pts":2.19,"gg":1649.24,"ggp":1649.24,"ggpos":32,"bp":793},
+    {"id":"97238273","n":"A1egat0r","a":"Ukraine","wt":[4,6],"wt_team":"Ukraine","wt_r":2,"rg":[2,2],"rg_t":"ETCOC","rg_team":"Ukraine","rg_r":"9-21","k1":159,"a25":5,"a24":6,"a23":19,"rv":26,"rv_wt":[3,8],"rv_pts":1.752,"gg":1621.44,"ggp":1701.61,"ggpos":53,"bp":820},
+    {"id":"88411255","n":"Bluste","a":"Croatia","ccl_q":[4,5],"ccl":[6,8],"ccl_r":"QF","mso":[2,5],"mso_r":"7-8","wt":[1,3],"wt_team":"Croatia","wt_r":28,"rg":[4,7],"rg_t":"ETCOC","rg_team":"Croatia","rg_r":2,"k2":9,"gg":1627.24,"ggp":1679,"ggpos":46,"bp":719},
+    {"id":"88450409","n":"CTCTCTCTCT","a":"Hong Kong","ccl":[2,5],"ccl_r":"LS","mso":[0,1],"mso_r":"14-21","wt":[5,8],"wt_team":"Hong Kong","wt_r":3,"rg":[1,3],"rg_t":"Asian Cup","rg_team":"Hong Kong","rg_r":3,"k1":8,"k3":3,"rv":15,"rv_wt":[5,10],"rv_pts":2.53,"gg":1569.62,"ggp":1584.45,"ggpos":138,"bp":702},
+    {"id":"89548012","n":"f kenta","a":"Japan","wt":[3,4],"wt_team":"Japan","wt_r":5,"k1":6,"k3":7,"rv":3,"rv_wt":[7,9],"rv_pts":4.09,"gg":1719.86,"ggp":1719.86,"ggpos":5,"bp":780},
+    {"id":"84713215","n":"71st","a":"RCP","ccl_q":[0,2],"mso":[0,1],"mso_r":"14-21","wt":[2,4],"wt_team":"RCP","wt_r":13,"rg":[3,4],"rg_t":"ETCOC","rg_team":"RCP","rg_r":1,"wc":20,"k1":2,"k3":9,"rv":16,"rv_wt":[6,10],"rv_pts":2.424,"gg":1643.09,"ggp":1645.32,"ggpos":36,"bp":743},
+    {"id":"84862954","n":"HotlyHotly","a":"Taiwan","ccl":[3,5],"ccl_r":"LS","wt":[4,6],"wt_team":"Taiwan","wt_r":16,"rg":[4,5],"rg_t":"Asian Cup","rg_team":"Taiwan","rg_r":4,"k1":40,"a24":14,"a23":16,"gg":1675.01,"ggp":1722.45,"ggpos":22,"bp":775},
+    {"id":"87903300","n":"nazario77","a":"Ukraine","rg":[1,1],"rg_t":"ETCOC","rg_team":"Ukraine","rg_r":"9-21","wc":1,"k1":39,"rv":20,"rv_wt":[4,9],"rv_pts":2.097,"gg":1602.18,"ggp":1635.95,"ggpos":88,"bp":755},
+    {"id":"87780646","n":"Ervin_G","a":"Romania","ccl":[7,10],"ccl_r":2,"wt":[2,5],"wt_team":"Romania","wt_r":14,"rg":[2,3],"rg_t":"ETCOC","rg_team":"Romania","rg_r":"9-21","k1":212,"gg":1616.87,"ggp":1616.87,"ggpos":64,"bp":711},
+    {"id":"85447228","n":"Glovir","a":"Portugal","ccl_q":[3,3],"ccl":[5,8],"ccl_r":"QF","wt":[4,4],"wt_team":"Portugal","wt_r":17,"rg":[4,7],"rg_t":"ETCOC","rg_team":"Portugal","rg_r":4,"k1":98,"gg":1639,"ggp":1707.46,"ggpos":40,"bp":725},
+    {"id":"84205659","n":"Mikhail-rus","a":"RCP","ccl":[4,6],"ccl_r":"R16","wt":[1,3],"wt_team":"RCP","wt_r":13,"rg":[1,2],"rg_t":"ETCOC","rg_team":"RCP","rg_r":1,"a26":5,"gg":1677.15,"ggp":1703.32,"ggpos":21,"bp":770},
+    {"id":"84051152","n":"Kithara","a":"Japan","ccl_q":[5,7],"wt":[4,4],"wt_team":"Japan","wt_r":5,"rg":[0,2],"rg_t":"Asian Cup","rg_team":"Japan","rg_r":5,"k1":3,"k2":2,"k3":12,"gg":1713.22,"ggp":1748.1,"ggpos":7,"bp":835},
+    {"id":"92635826","n":"mtuu","a":"Poland","ccl_q":[4,4],"ccl":[2,5],"ccl_r":"LS","mso":[2,4],"mso_r":"9-13","rg":[3,3],"rg_t":"ETCOC","rg_team":"Poland","rg_r":3,"k1":71,"rv":23,"rv_wt":[2,2],"rv_pts":1.873,"gg":1721.9,"ggp":1721.9,"ggpos":4,"bp":784},
+    {"id":"91852133","n":"Xing1007","a":"China","wt":[6,6],"wt_team":"China","wt_r":1,"rg":[0,1],"rg_t":"Asian Cup","rg_team":"China","rg_r":1,"wc":38,"gg":1603.14,"ggp":1624.08,"ggpos":83,"bp":689},
+    {"id":"85142675","n":"IMD5","a":"Mexico","ccl_q":[0,2],"mso":[1,3],"mso_r":"5-6","wt":[4,5],"wt_team":"Mexico","wt_r":18,"rg":[3,3],"rg_t":"Copa America","rg_team":"Mexico","rg_r":4,"wc":18,"rv":61,"rv_wt":[0,1],"rv_pts":0.391,"gg":1565.42,"ggp":1627.4,"ggpos":146,"bp":779},
+    {"id":"90890134","n":"TRojasHenao","a":"Colombia","ccl_q":[1,3],"wt":[4,5],"wt_team":"Colombia","wt_r":12,"rg":[3,4],"rg_t":"Copa America","rg_team":"Colombia","rg_r":2,"k1":90,"rv":11,"rv_wt":[6,10],"rv_pts":3.06,"gg":1628.63,"ggp":1643.22,"ggpos":44,"bp":808},
+    {"id":"94433733","n":"Lord Terrycloth","a":"United Kingdom","ccl_q":[4,5],"ccl":[5,7],"ccl_r":"R16","rg":[0,1],"rg_t":"ETCOC","rg_team":"United Kingdom","rg_r":"9-21","wc":8,"gg":1602.66,"ggp":1654.77,"ggpos":87,"bp":712},
+    {"id":"84768502","n":"Sunny369","a":"Hong Kong","ccl_q":[1,3],"wt":[4,5],"wt_team":"Hong Kong","wt_r":3,"rg":[2,2],"rg_t":"Asian Cup","rg_team":"Hong Kong","rg_r":3,"wc":19,"k1":48,"gg":1607.96,"ggp":1607.96,"ggpos":74,"bp":736},
+    {"id":"91135828","n":"bignacho610","a":"Argentina","ccl_q":[1,3],"rg":[4,4],"rg_t":"Copa America","rg_team":"Argentina","rg_r":1,"k1":1,"k3":13,"gg":1627.21,"ggp":1627.21,"ggpos":47,"bp":781},
+    {"id":"97641101","n":"-Horse","a":"Peru","ccl_q":[2,2],"ccl":[3,5],"ccl_r":"LS","wt":[3,4],"wt_team":"Peru","wt_r":24,"rg":[3,4],"rg_t":"Copa America","rg_team":"Peru","rg_r":8,"k1":166,"a24":15,"rv":50,"rv_wt":[1,3],"rv_pts":0.624,"gg":1611.55,"ggp":1638.01,"ggpos":70,"bp":820},
+    {"id":"93433730","n":"KR_ Knight_ Realm","a":"Brazil","wt":[3,5],"wt_team":"Brazil","wt_r":6,"rg":[2,2],"rg_t":"Copa America","rg_team":"Brazil","rg_r":7,"rv":8,"rv_wt":[7,10],"rv_pts":3.419,"gg":1620.19,"ggp":1620.19,"ggpos":56,"bp":763},
+    {"id":"96504899","n":"King_Deded4d5","a":"Australia","ccl":[4,6],"ccl_r":"R24","wt":[4,4],"wt_team":"Australia","wt_r":32,"wc":9,"gg":1604.13,"ggp":1604.13,"ggpos":81,"bp":769},
+    {"id":"65246746","n":"CraftyRaf","a":"Belgium","ccl_q":[3,5],"wt":[6,7],"wt_team":"Belgium","wt_r":7,"rg":[4,5],"rg_t":"ETCOC","rg_team":"Belgium","rg_r":"5-8","gg":1704.98,"ggp":1716.6,"ggpos":11,"bp":716},
+    {"id":"94481545","n":"BDDL1","a":"Uruguay","ccl_q":[3,5],"wt":[3,4],"wt_team":"Uruguay","wt_r":37,"rg":[3,4],"rg_t":"Copa America","rg_team":"Uruguay","rg_r":6,"k1":37,"k2":17,"rv":4,"rv_wt":[7,10],"rv_pts":4.032,"gg":1621.29,"ggp":1670.65,"ggpos":54,"bp":719},
+    {"id":"90496787","n":"texe1","a":"Spain","ccl":[3,5],"ccl_r":"LS","wt":[1,3],"wt_team":"Spain","wt_r":20,"rg":[2,2],"rg_t":"ETCOC","rg_team":"Spain","rg_r":"9-21","k1":140,"a24":7,"a23":13,"gg":1570.09,"ggp":1570.09,"ggpos":136,"bp":771},
+    {"id":"86050550","n":"crocodilefundy","a":"United States","ccl":[5,6],"ccl_r":"R16","wt":[1,3],"wt_team":"United States","wt_r":31,"rg":[1,2],"rg_t":"Copa America","rg_team":"United States","rg_r":5,"k1":74,"gg":1590.3,"ggp":1607.71,"ggpos":105,"bp":725},
+    {"id":"93748701","n":"Helge_H","a":"Sweden","ccl_q":[3,3],"ccl":[2,5],"ccl_r":"LS","wt":[3,4],"wt_team":"Sweden","wt_r":34,"rg":[3,3],"rg_t":"ETCOC","rg_team":"Sweden","rg_r":"9-21","gg":1654.4,"ggp":1654.4,"ggpos":31,"bp":806},
+    {"id":"85298294","n":"Asx3t0s","a":"Greece","ccl_q":[4,5],"ccl":[3,6],"ccl_r":"R24","wt":[4,5],"wt_team":"Greece","wt_r":15,"rg":[1,3],"rg_t":"ETCOC","rg_team":"Greece","rg_r":"9-21","k1":35,"rv":47,"rv_wt":[1,1],"rv_pts":0.685,"gg":1578.82,"ggp":1622.25,"ggpos":120,"bp":689},
+    {"id":"87689484","n":"Tito Arce","a":"Chile","ccl":[5,6],"ccl_r":"R16","wt":[0,2],"wt_team":"Chile","wt_r":30,"rg":[1,2],"rg_t":"Copa America","rg_team":"Chile","rg_r":3,"k1":262,"gg":1510.82,"ggp":1510.82,"ggpos":297,"bp":714},
+    {"id":"36269683","n":"szigfrid","a":"Hungary","mso":[1,3],"mso_r":"9-13","wt":[2,3],"wt_team":"Hungary","wt_r":35,"rg":[2,3],"rg_t":"ETCOC","rg_team":"Hungary","rg_r":"9-21","k1":9,"k2":9,"a25":16,"gg":1532.51,"ggp":1537.45,"ggpos":210,"bp":813},
+    {"id":"84885491","n":"giulioTm","a":"Italy","wt":[4,5],"wt_team":"Italy","wt_r":10,"rg":[1,4],"rg_t":"ETCOC","rg_team":"Italy","rg_r":"5-8","wc":10,"rv":67,"rv_wt":[0,2],"rv_pts":0.258,"gg":1490.57,"ggp":1581.13,"ggpos":539,"bp":640},
+    {"id":"58317648","n":"NYXX","a":"Lithuania","wt":[4,5],"wt_team":"Lithuania","wt_r":22,"gg":1710.94,"ggp":1710.94,"ggpos":8,"bp":779},
+    {"id":"85661252","n":"Zwollywood","a":"Netherlands","wt":[0,2],"wt_team":"Netherlands","wt_r":23,"a26":16,"a25":18,"a23":20,"gg":1593.9,"ggp":1593.9,"ggpos":100,"bp":821},
+    {"id":"88053112","n":"Quim VS","a":"Catalonia","rg":[3,3],"rg_t":"ETCOC","rg_team":"Catalonia","rg_r":"9-21","wc":6,"gg":1559.08,"ggp":1559.08,"ggpos":156,"bp":584},
+    {"id":"83927465","n":"portgard","a":"Vietnam","ccl":[2,5],"ccl_r":"LS","wt":[2,4],"wt_team":"Vietnam","wt_r":38,"rg":[3,4],"rg_t":"Asian Cup","rg_team":"Vietnam","rg_r":7,"k1":194,"gg":1605.65,"ggp":1617.46,"ggpos":77,"bp":629},
+    {"id":"95055731","n":"Gladki_Alex","a":"Belarus","ccl":[3,5],"ccl_r":"LS","wt":[2,4],"wt_team":"Belarus","wt_r":33,"rg":[2,3],"rg_t":"ETCOC","rg_team":"Belarus","rg_r":"9-21","rv":62,"rv_wt":[0,1],"rv_pts":0.385,"gg":1557.59,"ggp":1569.28,"ggpos":160,"bp":748}
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]
+  ));
+
+  // The same page opened over the site by the Vote button.
+  const isVoteWindow = window.name === VOTE_WINDOW;
+
+  let state = null;
+  let players = [];
+  let playerById = new Map();
+  let playersRequest = null;
+
+  function el(tag, className, textContent) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (textContent !== undefined) node.textContent = textContent;
+    return node;
+  }
+
+  async function request(url, options = {}) {
+    const init = { credentials: "include", ...options };
+    if (init.method) {
+      init.headers = { "Content-Type": "application/json" };
+      init.body = JSON.stringify(options.body || {});
+    }
+    const response = await fetch(url, init);
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) throw new Error(result.message || "Request failed. Please try again.");
+    return result;
+  }
+
+  function loadPlayers() {
+    if (!playersRequest) {
+      playersRequest = request(`${PUBLIC_URL}/players`).then((result) => {
+        const associations = new Map(result.associations.map((row) => [row.id, row]));
+        players = result.players.map((row) => ({ ...row, association: associations.get(row.association_id) || null }));
+        playerById = new Map(players.map((row) => [row.id, row]));
+      }).catch((error) => {
+        playersRequest = null;
+        throw error;
+      });
+    }
+    return playersRequest;
+  }
+
+  // "2027-01-02T23:59:59Z" -> "January 2, 2027"
+  const formatDay = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const formatTime = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  // The server sends SQLite times: "2026-12-20 10:15:00", UTC.
+  const sqliteToIso = (value) => `${String(value).replace(" ", "T")}Z`;
+
+  const flagHtml = (flag) => (flag ? `<img class="gm-flag" src="${esc(flag)}" alt="">` : "");
+  const playerHtml = (player) => (
+    `<span class="gm-inline">${flagHtml(player?.association?.flag)}<span>${esc(player?.name)}</span></span>`
+  );
+
+  // ---------- Player dropdown ----------
+  let openDropdown = null;
+
+  function createPlayerDropdown({ label, getNote = () => null, onChange }) {
+    let value = "";
+    const root = el("div", "cp-dd");
+    const button = el("button", "cp-dd-btn");
+    button.type = "button";
+    button.setAttribute("aria-expanded", "false");
+    const content = el("span", "cp-dd-btn-content");
+    const chevron = el("span", "cp-dd-chevron", "▾");
+    chevron.setAttribute("aria-hidden", "true");
+    button.append(content, chevron);
+
+    const menu = el("div", "cp-dd-menu");
+    menu.hidden = true;
+    const searchWrap = el("div", "cp-dd-search");
+    const search = el("input", "gm-input");
+    search.type = "text";
+    search.placeholder = "Search player...";
+    search.setAttribute("aria-label", "Search player");
+    searchWrap.appendChild(search);
+    const options = el("div");
+    menu.append(searchWrap, options);
+    root.append(button, menu);
+
+    const renderButton = () => {
+      const player = playerById.get(value);
+      const name = player?.name || value;
+      button.setAttribute("aria-label", `${label}: ${name || "not chosen"}`);
+      content.innerHTML = value
+        ? `${flagHtml(player?.association?.flag)}<span>${esc(name)}</span>`
+        : '<span class="cp-dd-placeholder">Select player</span>';
+    };
+
+    const matches = () => {
+      const query = search.value.trim().toLowerCase();
+      if (query.length < 2) return null;
+      // Names that start with the query come first, so short names are not lost.
+      return players
+        .filter((player) => player.name.toLowerCase().includes(query))
+        .sort((a, b) => b.name.toLowerCase().startsWith(query) - a.name.toLowerCase().startsWith(query))
+        .slice(0, 80);
+    };
+
+    const choose = (player) => {
+      value = player.id;
+      renderButton();
+      api.close();
+      button.focus();
+      onChange?.(player.id);
+    };
+
+    const renderOptions = () => {
+      options.innerHTML = "";
+      const rows = matches();
+      if (!rows?.length) {
+        options.appendChild(el("div", "cp-dd-hint", rows ? "No players found." : "Type at least 2 characters to see players."));
+        return;
+      }
+      rows.forEach((player) => {
+        const note = getNote(player);
+        const option = el("button", `cp-dd-option${player.id === value ? " active" : ""}`);
+        option.type = "button";
+        option.disabled = Boolean(note?.disabled);
+        option.innerHTML = `${flagHtml(player.association?.flag)}<span>${esc(player.name)}</span>`
+          + (note ? `<span class="cp-dd-note">${esc(note.text)}</span>` : "");
+        option.addEventListener("click", () => choose(player));
+        options.appendChild(option);
+      });
+    };
+
+    const api = {
+      root,
+      getValue: () => value,
+      setValue(next) {
+        value = next || "";
+        renderButton();
+      },
+      setDisabled(disabled) {
+        button.disabled = disabled;
+        if (disabled) api.close();
+      },
+      open() {
+        openDropdown?.close();
+        openDropdown = api;
+        search.value = "";
+        renderOptions();
+        menu.hidden = false;
+        button.classList.add("open");
+        button.setAttribute("aria-expanded", "true");
+        search.focus({ preventScroll: true });
+      },
+      close() {
+        menu.hidden = true;
+        button.classList.remove("open");
+        button.setAttribute("aria-expanded", "false");
+        if (openDropdown === api) openDropdown = null;
+      },
+      focus: () => button.focus(),
+      contains: (node) => root.contains(node),
+    };
+
+    button.addEventListener("click", () => (menu.hidden ? api.open() : api.close()));
+    search.addEventListener("input", renderOptions);
+    search.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      const first = matches()?.find((player) => !getNote(player)?.disabled);
+      if (first) choose(first);
+    });
+    root.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || menu.hidden) return;
+      event.stopPropagation();
+      api.close();
+      button.focus();
+    });
+    renderButton();
+    return api;
+  }
+
+  document.addEventListener("click", (event) => {
+    if (openDropdown && !openDropdown.contains(event.target)) openDropdown.close();
+  });
+
+  // ---------- Page ----------
+  function renderPage() {
+    const { voting, viewer } = state;
+    const deadline = $("gmDeadline");
+    deadline.querySelector("dt").textContent = formatDay(voting.closes_at);
+    deadline.querySelector("dd").textContent = voting.status === "closed"
+      ? "Voting is closed."
+      : `Voting closes at ${formatTime(voting.closes_at)} UTC.`;
+    deadline.hidden = false;
+    renderVoterBox();
+    $("gmAdmin").hidden = !viewer.admin;
+    if (viewer.admin) loadVoters();
+  }
+
+  function ballotTitle(ballot) {
+    const who = ballot.type === "association" ? ballot.association : playerById.get(ballot.player_id)?.association || ballot.association;
+    const name = ballot.type === "association" ? ballot.association.name : ROLES[ballot.role];
+    return { flag: who?.flag, name };
+  }
+
+  function renderVoterBox() {
+    const box = $("gmVoter");
+    const { voting, viewer } = state;
+    const ballot = viewer.ballot;
+    box.innerHTML = "";
+    box.hidden = !ballot && (viewer.authenticated || voting.status === "closed");
+    if (box.hidden) return;
+
+    const textWrap = el("div", "gm-voter-text");
+    box.appendChild(textWrap);
+    if (!ballot) {
+      textWrap.append(
+        el("div", "gm-voter-title", "Are you one of the voters?"),
+        el("div", "gm-muted", "Sign in with your carcassonne.gg account to open the ballot.")
+      );
+      const signIn = el("a", "gm-btn", "Sign in");
+      signIn.href = SIGN_IN_URL;
+      signIn.target = "_top";
+      signIn.style.color = "inherit";
+      box.appendChild(signIn);
+      return;
+    }
+
+    const voted = Boolean(ballot.vote);
+    textWrap.appendChild(el("div", "gm-voter-title", ballot.type === "association"
+      ? `You vote for ${ballot.association.name} as Team Captain`
+      : `You vote as ${ROLES[ballot.role]}`));
+    let note = "Choose your 5 best players of 2026.";
+    if (voting.status === "closed") note = voted ? "Voting is closed. Your vote is counted." : "Voting is closed.";
+    else if (voting.status === "upcoming") note = `Voting opens on ${formatDay(voting.opens_at)} at ${formatTime(voting.opens_at)} UTC.`;
+    else if (voted) note = `${lastSaved(ballot)} You can change the vote until it closes.`;
+    textWrap.appendChild(el("div", "gm-muted", note));
+    if (ballot.type === "personal" && ballot.is_captain && voting.status !== "closed") {
+      textWrap.appendChild(el("div", "gm-muted", `Another Team Captain votes for ${ballot.association.name}.`));
+    }
+
+    if (voting.status === "upcoming" || (voting.status === "closed" && !voted)) return;
+    const button = el("button", "gm-btn gm-btn-vote", voting.status === "closed" ? "View my vote" : voted ? "Change vote" : "Vote");
+    button.type = "button";
+    button.id = "gmVoteOpen";
+    button.addEventListener("click", openVoting);
+    box.appendChild(button);
+  }
+
+  function lastSaved(ballot) {
+    const iso = sqliteToIso(ballot.vote.updated_at);
+    const by = ballot.type === "association" && ballot.vote.updated_by ? ` by ${ballot.vote.updated_by}` : "";
+    return `Vote saved${by} on ${formatDay(iso)} at ${formatTime(iso)} UTC.`;
+  }
+
+  async function loadState() {
+    try {
+      state = await request(PUBLIC_URL);
+      if (!isVoteWindow) renderPage();
+    } catch (error) {
+      console.error("❌ Failed to load Golden Meeple", error);
+      if (isVoteWindow) throw error;
+      const box = $("gmVoter");
+      box.innerHTML = "";
+      box.appendChild(el("div", "gm-error", "Failed to load the voting data. Please reload the page."));
+      box.hidden = false;
+    }
+  }
+
+  // ---------- Opening the voting over the whole site ----------
+  // Inside an iframe the ballot cannot leave the frame, so the same page is opened in a new frame
+  // on top of the site. If the site is not reachable (another domain), it opens in a new tab.
+  function openVoting() {
+    if (window.parent === window) {
+      showVoting();
+      return;
+    }
+    let hostDocument = null;
+    try {
+      hostDocument = window.parent.document;
+    } catch (_error) {
+      window.open(window.location.href, VOTE_WINDOW);
+      return;
+    }
+    const frame = hostDocument.createElement("iframe");
+    frame.name = VOTE_WINDOW;
+    frame.title = "Golden Meeple 2026: vote";
+    frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;z-index:2147483000;background:#fff";
+    if (/^https?:$/.test(window.location.protocol)) frame.src = window.location.href;
+    else frame.srcdoc = PAGE_SOURCE;
+    const root = hostDocument.documentElement;
+    const previousOverflow = root.style.overflow;
+    root.style.overflow = "hidden";
+    frame.addEventListener("load", () => frame.contentWindow?.focus());
+    frame.addEventListener(CLOSE_EVENT, () => {
+      frame.remove();
+      root.style.overflow = previousOverflow;
+      loadState().then(() => $("gmVoteOpen")?.focus());
+    });
+    hostDocument.body.appendChild(frame);
+  }
+
+  function closeVoting() {
+    if (ballotChanged() && !window.confirm("Close without saving your vote?")) return;
+    if (!isVoteWindow) {
+      $("gmVote").hidden = true;
+      document.documentElement.style.overflow = "";
+      loadState().then(() => $("gmVoteOpen")?.focus());
+      return;
+    }
+    let frame = null;
+    try {
+      frame = window.frameElement;
+    } catch (_error) {
+      // Not a frame of this site.
+    }
+    if (frame) frame.dispatchEvent(new Event(CLOSE_EVENT));
+    else window.close();
+  }
+
+  // ---------- Ballot ----------
+  let slots = [];
+  let savedIds = [];
+
+  const ballotIds = () => slots.map((slot) => slot.dropdown.getValue());
+  const ballotChanged = () => slots.length > 0 && ballotIds().join() !== savedIds.join();
+
+  async function showVoting() {
+    $("gmVote").hidden = false;
+    document.documentElement.style.overflow = "hidden";
+    $("gmVoteClose").focus();
+    slots = [];
+    startTable();
+    $("gmBallot").innerHTML = '<div class="gm-muted">Loading...</div>';
+    try {
+      // Another captain may have saved the vote since the page was opened.
+      await Promise.all([loadState(), loadPlayers()]);
+      renderBallot();
+      renderRows();
+    } catch (error) {
+      console.error("❌ Failed to load the ballot", error);
+      $("gmBallot").innerHTML = "";
+      $("gmBallot").appendChild(el("div", "gm-error", "Failed to load the ballot. Please close it and try again."));
+    }
+  }
+
+  function renderBallot() {
+    const box = $("gmBallot");
+    const ballot = state?.viewer?.ballot;
+    box.innerHTML = "";
+    slots = [];
+    if (!ballot) {
+      box.appendChild(el("div", "gm-error", "Only Golden Meeple voters can vote. Sign in with the account that has the right to vote."));
+      return;
+    }
+    const open = state.voting.status === "open";
+    const title = ballotTitle(ballot);
+    const header = el("div", "gm-ballot-for");
+    header.innerHTML = `<strong class="gm-inline">${flagHtml(title.flag)}<span>${esc(title.name)}</span></strong>`
+      + `<span class="gm-muted">${ballot.type === "association"
+        ? "One vote for the association. All its captains see it and can change it."
+        : "Your personal vote."} You cannot vote for players from your own association.</span>`;
+    box.appendChild(header);
+
+    savedIds = ballot.vote ? ballot.vote.player_ids : ["", "", "", "", ""];
+    const error = el("div", "gm-error");
+    error.setAttribute("role", "alert");
+    const status = el("div", "gm-muted");
+    status.setAttribute("role", "status");
+    const save = el("button", "gm-btn gm-btn-primary", "Save");
+    save.type = "button";
+
+    const refresh = () => {
+      slots.forEach((slot) => {
+        if (slot.dropdown.getValue()) slot.root.classList.remove("is-missing");
+      });
+      error.textContent = "";
+      status.className = "gm-muted";
+      const changed = ballotChanged();
+      if (changed) status.textContent = "Your changes are not saved yet.";
+      else if (ballot.vote) status.textContent = lastSaved(ballot);
+      else status.textContent = "Choose a player for each place, then save.";
+      save.disabled = !open || !changed;
+    };
+
+    const places = el("div", "gm-places");
+    slots = POINTS.map((points, index) => {
+      const root = el("div", "gm-slot");
+      const label = el("div", "gm-slot-label");
+      label.innerHTML = `<span class="gm-place gm-place-${index + 1}">${index + 1}</span>`
+        + `${ORDINALS[index]}<small>${points} ${points === 1 ? "point" : "points"}</small>`;
+      let previous = savedIds[index];
+      const dropdown = createPlayerDropdown({
+        label: `${ORDINALS[index]} place`,
+        getNote(player) {
+          if (player.id === ballot.player_id) return { disabled: true, text: "This is you" };
+          if (ballot.association && player.association_id === ballot.association.id) {
+            return { disabled: true, text: "Your association" };
+          }
+          const place = ballotIds().indexOf(player.id);
+          return place >= 0 ? { text: `${ORDINALS[place]} place` } : null;
+        },
+        onChange(playerId) {
+          // A player already on the ballot swaps places with the one chosen here before.
+          const other = slots.find((slot) => slot !== slots[index] && slot.dropdown.getValue() === playerId);
+          if (other) other.set(previous);
+          previous = playerId;
+          refresh();
+        },
+      });
+      const set = (playerId) => {
+        previous = playerId;
+        dropdown.setValue(playerId);
+      };
+      set(savedIds[index]);
+      dropdown.setDisabled(!open);
+      root.append(label, dropdown.root);
+      places.appendChild(root);
+      return { root, dropdown, set };
+    });
+    box.appendChild(places);
+
+    save.addEventListener("click", async () => {
+      const ids = ballotIds();
+      const missing = slots.filter((slot) => !slot.dropdown.getValue());
+      if (missing.length) {
+        missing.forEach((slot) => slot.root.classList.add("is-missing"));
+        error.textContent = "Choose a player for each of the 5 places.";
+        missing[0].dropdown.focus();
+        return;
+      }
+      error.textContent = "";
+      save.disabled = true;
+      save.textContent = "Saving...";
+      slots.forEach((slot) => slot.dropdown.setDisabled(true));
+      let failure = "";
+      try {
+        ballot.vote = (await request(`${API_URL}/vote`, { method: "PUT", body: { player_ids: ids } })).vote;
+        savedIds = ballot.vote.player_ids;
+      } catch (requestError) {
+        failure = requestError.message;
+      }
+      save.textContent = "Save";
+      slots.forEach((slot) => slot.dropdown.setDisabled(false));
+      refresh();
+      if (failure) error.textContent = failure;
+      else {
+        status.className = "gm-ok";
+        status.textContent = `Your vote is saved. You can change it until ${formatDay(state.voting.closes_at)}, ${formatTime(state.voting.closes_at)} UTC.`;
+      }
+    });
+
+    const actions = el("div", "gm-ballot-actions");
+    if (open) actions.append(save, status, error);
+    else actions.appendChild(el("div", "gm-muted", "Voting is closed. The vote can no longer be changed."));
+    box.appendChild(actions);
+    if (open) refresh();
+  }
+
+  // ---------- Admin: voters ----------
+  let voters = [];
+  let editedVoter = null;
+  let adminDropdown = null;
+
+  async function loadVoters() {
+    try {
+      if (!adminDropdown) {
+        await loadPlayers();
+        adminDropdown = createPlayerDropdown({ label: "Player", onChange: () => { $("gmAdminError").textContent = ""; } });
+        $("gmAdminPlayer").appendChild(adminDropdown.root);
+      }
+      voters = (await request(`${API_URL}/voters`)).voters;
+      renderVoters();
+    } catch (error) {
+      $("gmAdminError").textContent = error.message;
+    }
+  }
+
+  function editVoter(voter) {
+    editedVoter = voter;
+    adminDropdown.setValue(voter?.player_id || "");
+    adminDropdown.setDisabled(Boolean(voter));
+    $("gmAdminRole").value = voter?.role || "streamer";
+    $("gmAdminDetails").value = voter?.details || "";
+    $("gmAdminSave").textContent = voter ? "Save" : "Add";
+    $("gmAdminCancel").hidden = !voter;
+    $("gmAdminError").textContent = "";
+    if (voter) $("gmAdminDetails").focus();
+  }
+
+  function renderVoters() {
+    const list = $("gmVoters");
+    list.innerHTML = "";
+    if (!voters.length) list.appendChild(el("div", "gm-muted", "No voters added yet."));
+    voters.forEach((voter) => {
+      const row = el("div", "gm-voter-row");
+      let captainNote = "";
+      if (voter.association_needs_captain) {
+        captainNote = `<br><span class="gm-error">Also the captain of ${esc(voter.association.name)}. No other captain can vote for it: mark one in Profiles.</span>`;
+      } else if (voter.is_captain) {
+        captainNote = `<br><span class="gm-muted">Also a captain of ${esc(voter.association.name)}; another captain votes for it.</span>`;
+      }
+      row.innerHTML = `<span class="gm-voter-name">${playerHtml(voter)}</span>`
+        + `<span>${esc(ROLES[voter.role])}<br><span class="${voter.has_voted ? "gm-ok" : "gm-muted"}">${voter.has_voted ? "Voted" : "Has not voted yet"}</span>${captainNote}</span>`
+        + `<span>${esc(voter.details)}</span>`;
+      const actions = el("div", "gm-row-actions");
+      const edit = el("button", "gm-icon-btn");
+      edit.type = "button";
+      edit.setAttribute("aria-label", `Edit ${voter.name}`);
+      edit.innerHTML = '<i class="fa-solid fa-pen" aria-hidden="true"></i>';
+      edit.addEventListener("click", () => editVoter(voter));
+      const remove = el("button", "gm-icon-btn");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Remove ${voter.name}`);
+      remove.innerHTML = '<i class="fa-solid fa-trash" aria-hidden="true"></i>';
+      remove.addEventListener("click", () => removeVoter(voter, remove));
+      actions.append(edit, remove);
+      row.appendChild(actions);
+      list.appendChild(row);
+    });
+  }
+
+  async function removeVoter(voter, button) {
+    const warning = voter.has_voted ? " Their saved vote will be deleted too." : "";
+    if (!window.confirm(`Remove ${voter.name} from the voters?${warning}`)) return;
+    button.disabled = true;
+    $("gmAdminError").textContent = "";
+    try {
+      voters = (await request(`${API_URL}/voters/${voter.id}`, { method: "DELETE" })).voters;
+      if (editedVoter?.id === voter.id) editVoter(null);
+      renderVoters();
+      loadViewer();
+    } catch (error) {
+      button.disabled = false;
+      $("gmAdminError").textContent = error.message;
+    }
+  }
+
+  // The admin may have added or removed themselves.
+  async function loadViewer() {
+    state = await request(PUBLIC_URL).catch(() => state);
+    renderVoterBox();
+  }
+
+  $("gmAdminForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!adminDropdown) return;
+    const body = { role: $("gmAdminRole").value, details: $("gmAdminDetails").value };
+    if (!editedVoter) {
+      body.player_id = adminDropdown.getValue();
+      if (!body.player_id) {
+        $("gmAdminError").textContent = "Choose a player.";
+        adminDropdown.focus();
+        return;
+      }
+    }
+    const save = $("gmAdminSave");
+    save.disabled = true;
+    try {
+      voters = (await request(
+        editedVoter ? `${API_URL}/voters/${editedVoter.id}` : `${API_URL}/voters`,
+        { method: editedVoter ? "PATCH" : "POST", body }
+      )).voters;
+      editVoter(null);
+      renderVoters();
+      loadViewer();
+    } catch (error) {
+      $("gmAdminError").textContent = error.message;
+    } finally {
+      save.disabled = false;
+    }
+  });
+  $("gmAdminCancel").addEventListener("click", () => editVoter(null));
+
+  // ---------- Nominees table ----------
+  const PLACE_VALUES = { QF: 5, R16: 9, R24: 17, LS: 25 };
+  // King of Carcassonne: lower places are not shown.
+  const KING_SHOWN = { k1: 20, k2: 16, k3: 15 };
+  const SORT_TYPES = {
+    n: "text", rg_t: "text",
+    ccl_q: "record", ccl: "record", mso: "record", wt: "record", rg: "record", rv_wt: "record",
+    gg: "desc", ggp: "desc", bp: "desc", vs: "desc",
+  };
+  let sortKey = "n";
+  let sortDirection = 1;
+  let ranked = false;
+  let tableStarted = false;
+
+  const king = (player, key) => (player[key] > KING_SHOWN[key] ? null : player[key]);
+  const record = (value) => (value ? `${value[0]}/${value[1]}` : "");
+  const round = (value) => (value == null ? "" : Math.round(value));
+  const medal = (value) => {
+    if (value == null) return "";
+    return [1, 2, 3].includes(value) ? `<span class="gm-medal gm-medal-${value}">${value}</span>` : esc(value);
+  };
+
+  // Empty values always go last, whatever the direction.
+  function sortValue(player, key) {
+    const value = key in KING_SHOWN ? king(player, key) : player[key];
+    if (value == null) return null;
+    const type = SORT_TYPES[key];
+    if (type === "text") return value.toLowerCase();
+    if (type === "record") return -(value[0] * 1000 + value[1]);
+    if (type === "desc") return -value;
+    return typeof value === "number" ? value : PLACE_VALUES[value] ?? parseFloat(value) + 0.5;
+  }
+
+  function visibleNominees() {
+    const query = $("gmSearch").value.trim().toLowerCase();
+    const association = $("gmAssociation").value;
+    return NOMINEES
+      .filter((player) => (!association || player.a === association)
+        && (!query || player.n.toLowerCase().includes(query) || player.a.toLowerCase().includes(query)))
+      .sort((left, right) => {
+        const a = sortValue(left, sortKey);
+        const b = sortValue(right, sortKey);
+        if (a === null || b === null) {
+          if (a !== b) return a === null ? 1 : -1;
+        } else if (a !== b) {
+          return (a < b ? -1 : 1) * sortDirection;
+        }
+        return left.n.localeCompare(right.n);
+      });
+  }
+
+  // Flags come from the site's associations, once the players are loaded.
+  const nomineeFlag = (player) => flagHtml(playerById.get(player.id)?.association?.flag);
+
+  function rowHtml(p) {
+    return `<tr data-id="${esc(p.id)}">
+      <td class="p"><span class="gm-inline">${nomineeFlag(p)}<button type="button" class="gm-player">${esc(p.n)}</button></span></td>
+      <td class="vs">${p.vr ?? ""}</td><td class="vs">${p.vs?.toFixed(2) ?? ""}</td>
+      <td class="g">${record(p.ccl_q)}</td><td>${record(p.ccl)}</td><td>${medal(p.ccl_r)}</td>
+      <td class="g">${record(p.mso)}</td><td>${medal(p.mso_r)}</td>
+      <td class="g">${record(p.wt)}</td><td>${medal(p.wt_r)}</td>
+      <td class="g">${esc(p.rg_t)}</td><td>${record(p.rg)}</td><td>${medal(p.rg_r)}</td>
+      <td class="g">${medal(p.wc)}</td>
+      <td class="g">${medal(p.rv)}</td><td>${record(p.rv_wt)}</td>
+      <td class="g">${medal(king(p, "k1"))}</td><td>${medal(king(p, "k2"))}</td><td>${medal(king(p, "k3"))}</td>
+      <td class="g">${medal(p.a26)}</td><td>${medal(p.a25)}</td><td>${medal(p.a24)}</td><td>${medal(p.a23)}</td>
+      <td class="g">${p.bp ?? ""}</td>
+      <td class="g">${p.ggpos ?? ""}</td><td>${round(p.gg)}</td><td>${round(p.ggp)}</td>
+    </tr>`;
+  }
+
+  function renderRows() {
+    const rows = visibleNominees();
+    $("gmRows").innerHTML = rows.map(rowHtml).join("") || '<tr><td class="p">No players match.</td></tr>';
+    $("gmCount").textContent = `${rows.length} of ${NOMINEES.length} nominees`;
+    $("gmTable").classList.toggle("is-ranked", ranked);
+    $("gmTable").querySelectorAll("th[data-k]").forEach((th) => {
+      if (th.dataset.k === sortKey) th.setAttribute("aria-sort", sortDirection > 0 ? "ascending" : "descending");
+      else th.removeAttribute("aria-sort");
+    });
+  }
+
+  function startTable() {
+    if (tableStarted) return;
+    tableStarted = true;
+    [...new Set(NOMINEES.map((player) => player.a))].sort().forEach((name) => {
+      $("gmAssociation").appendChild(el("option", "", name));
+    });
+    $("gmTable").querySelectorAll("th[data-k]").forEach((th) => {
+      const button = el("button", "gm-sort", th.textContent);
+      button.type = "button";
+      th.textContent = "";
+      th.appendChild(button);
+      button.addEventListener("click", () => {
+        sortDirection = sortKey === th.dataset.k ? -sortDirection : 1;
+        sortKey = th.dataset.k;
+        renderRows();
+      });
+    });
+    $("gmSearch").addEventListener("input", renderRows);
+    $("gmAssociation").addEventListener("change", renderRows);
+    $("gmRows").addEventListener("click", (event) => {
+      const id = event.target.closest("tr[data-id]")?.dataset.id;
+      if (id) openCard(NOMINEES.find((player) => player.id === id));
+    });
+    if (CRITERIA.every((item) => weights[item.key])) applyRanking();
+    else renderRows();
+  }
+
+  // ---------- Modals ----------
+  let activeModal = null;
+  let modalOpener = null;
+
+  function openModal(id) {
+    modalOpener = document.activeElement;
+    activeModal = $(id);
+    activeModal.hidden = false;
+    activeModal.querySelector(".gm-dialog").scrollTop = 0;
+    activeModal.querySelector("[data-close]").focus();
+  }
+
+  function closeModal() {
+    if (!activeModal) return;
+    activeModal.hidden = true;
+    activeModal = null;
+    if (modalOpener?.isConnected) modalOpener.focus();
+  }
+
+  ["gmCard", "gmWeights"].forEach((id) => $(id).addEventListener("click", (event) => {
+    if (event.target.id === id || event.target.closest("[data-close]")) closeModal();
+  }));
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      if (activeModal) closeModal();
+      else if (!$("gmVote").hidden) closeVoting();
+      return;
+    }
+    // Keeps Tab inside the open dialog.
+    const dialog = activeModal || ($("gmVote").hidden ? null : $("gmVote"));
+    if (event.key !== "Tab" || !dialog) return;
+    const items = [...dialog.querySelectorAll("button, input, select, a[href], summary")]
+      .filter((node) => !node.disabled && node.offsetParent !== null);
+    const edge = event.shiftKey ? items[0] : items[items.length - 1];
+    if (document.activeElement === edge || !dialog.contains(document.activeElement)) {
+      event.preventDefault();
+      (event.shiftKey ? items[items.length - 1] : items[0])?.focus();
+    }
+  });
+
+  function openCard(p) {
+    const sections = [
+      ...(ranked ? [["Your ranking", [
+        ["Place", `${p.vr} of ${NOMINEES.length}`],
+        ["Score", p.vs.toFixed(2)],
+        ...CRITERIA.map((item, index) => [item.name, p.vp[index] ? p.vp[index].toFixed(2) : null]),
+      ]]] : []),
+      ["CCL 2026", [["Qualification duels (2025)", record(p.ccl_q)], ["Main event duels", record(p.ccl)], ["Rank", p.ccl_r]]],
+      ["MSO 2026 Grand Prix", [["Games", record(p.mso)], ["Rank", p.mso_r]]],
+      ["WTCOC 2026", [["Duels", record(p.wt)], ["Team", p.wt_team && `${p.wt_team}${p.wt_r ? `, place ${p.wt_r}` : ""}`]]],
+      [p.rg_t || "Continental 2026", [["Duels", record(p.rg)], ["Team", p.rg_team && `${p.rg_team}${p.rg_r ? `, place ${p.rg_r}` : ""}`]]],
+      ["World Championship 2026", [["Place", p.wc]]],
+      ["GG Rivals Season 1", [["Rank", p.rv], ["Matches won / played", record(p.rv_wt)], ["Points", p.rv_pts]]],
+      ["King of Carcassonne", [["World Championship", king(p, "k1")], ["World Cup", king(p, "k2")], ["Tournament of Champions", king(p, "k3")]]],
+      ["BGA", [["Arena season 26", p.a26], ["Arena season 25", p.a25], ["Arena season 24", p.a24], ["Arena season 23", p.a23], ["Peak Elo 2026", p.bp]]],
+      ["GG Elo", [["Position", p.ggpos], ["Now", p.gg], ["Peak since 1 July", p.ggp]]],
+    ];
+    $("gmCardTitle").innerHTML = `<span class="gm-inline">${nomineeFlag(p)}<span>${esc(p.n)}</span></span>`;
+    $("gmCardBody").innerHTML = `<div class="gm-muted">${esc(p.a)}</div><dl class="gm-card">${sections
+      .map(([title, rows]) => [title, rows.filter(([, value]) => value != null && value !== "")])
+      .filter(([, rows]) => rows.length)
+      .map(([title, rows]) => `<div class="sec">${esc(title)}</div>${rows
+        .map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join("")}`)
+      .join("")}</dl>`;
+    openModal("gmCard");
+  }
+
+  // ---------- Build your ranking ----------
+  // Each scale: [lowest place, points]; a criterion gives 0 to 1 point, multiplied by its weight.
+  const INDIVIDUAL = [[1, 1], [2, 0.8], [3, 0.7], [4, 0.6], [8, 0.45], [16, 0.3], [32, 0.15], [999, 0.05]];
+  const MSO = [[1, 1], [2, 0.8], [3, 0.7], [4, 0.6], [6, 0.45], [8, 0.35], [13, 0.2], [21, 0.1]];
+  const ARENA = [[1, 1], [2, 0.85], [3, 0.75], [5, 0.6], [10, 0.45], [20, 0.3]];
+  const TEAM = [[1, 1], [2, 0.85], [3, 0.75], [4, 0.65], [8, 0.5], [16, 0.35], [24, 0.25], [999, 0.15]];
+  const KING = [[1, 1], [2, 0.8], [3, 0.7], [8, 0.5], [20, 0.3]];
+  const GG_POSITION = [[1, 1], [2, 0.9], [3, 0.85], [5, 0.75], [10, 0.6], [20, 0.45], [50, 0.3], [100, 0.15]];
+  const CCL = { 1: 1, 2: 0.8, 3: 0.7, 4: 0.6, QF: 0.45, R16: 0.3, R24: 0.2, LS: 0.1 };
+  const KING_SCORED = { k1: 20, k2: 16, k3: 10 };
+
+  const placeNumber = (value) => {
+    if (value == null) return null;
+    return typeof value === "number" ? value : PLACE_VALUES[value] ?? parseInt(value, 10);
+  };
+  const scale = (value, steps) => {
+    const place = placeNumber(value);
+    return place ? steps.find(([lowest]) => place <= lowest)?.[1] ?? 0 : 0;
+  };
+  const most = (values) => Math.max(0, ...values);
+  const mostWins = (key, event) => most(NOMINEES.filter((p) => p[key] && (!event || p.rg_t === event)).map((p) => p[key][0]));
+  const duelRecord = (value, wins) => (value && wins ? 0.5 * (value[0] + 0.5) / (value[1] + 1) + 0.5 * value[0] / wins : 0);
+  const kingScore = (p, key) => (p[key] <= KING_SCORED[key] ? scale(p[key], KING) : 0);
+
+  const WINS = { ccl: mostWins("ccl"), wt: mostWins("wt") };
+  ["ETCOC", "Asian Cup", "Copa America"].forEach((event) => { WINS[event] = mostWins("rg", event); });
+  const GG_MAX = most(NOMINEES.map((p) => p.ggp || p.gg || 0));
+  const BGA_MAX = most(NOMINEES.map((p) => p.bp || 0));
+
+  const TEXT_INDIVIDUAL = "1st 1 · 2nd 0.8 · 3rd 0.7 · 4th 0.6 · 5–8 0.45 · 9–16 0.3 · 17–32 0.15 · lower 0.05";
+  const TEXT_TEAM = "1st 1 · 2nd 0.85 · 3rd 0.75 · 4th 0.65 · 5–8 0.5 · 9–16 0.35 · 17–24 0.25 · lower 0.15";
+  const TEXT_KING = "1st 1 · 2nd 0.8 · 3rd 0.7 · 4–8 0.5 · 9–";
+  const TEXT_RECORD = "Duel record: half from the share of duels won, (wins + 0.5) / (duels + 1), and half from the player's wins compared with the most wins by any player in the event";
+
+  const CRITERIA = [
+    {
+      key: "ccl", name: "CCL 2026",
+      score: (p) => 0.7 * (CCL[p.ccl_r] ?? 0) + 0.3 * duelRecord(p.ccl, WINS.ccl),
+      help: `70% from the place (1st 1 · 2nd 0.8 · 3rd 0.7 · 4th 0.6 · QF 0.45 · R16 0.3 · R24 0.2 · league stage 0.1) and 30% from the duel record in the main event. ${TEXT_RECORD}: ${WINS.ccl} in CCL. So in the league stage 3/5 gives more than 0/5.`,
+    },
+    {
+      key: "mso", name: "MSO 2026",
+      score: (p) => scale(p.mso_r, MSO),
+      help: "1st 1 · 2nd 0.8 · 3rd 0.7 · 4th 0.6 · 5–6 0.45 · 7–8 0.35 · 9–13 0.2 · 14–21 0.1",
+    },
+    {
+      key: "wt", name: "WTCOC 2026",
+      score: (p) => scale(p.wt_r, TEAM) * duelRecord(p.wt, WINS.wt),
+      help: `The team's place (${TEXT_TEAM}) × the player's duel record. ${TEXT_RECORD}: ${WINS.wt} in WTCOC. So 4/4 gives more than 4/6, and 6/7 more than 1/1.`,
+    },
+    {
+      key: "rg", name: "Continental 2026",
+      score: (p) => scale(p.rg_r, TEAM) * duelRecord(p.rg, WINS[p.rg_t]),
+      help: `ETCOC, Asian Cup or Copa America: the team's place (same scale as WTCOC) × the player's duel record. ${TEXT_RECORD}: ${WINS.ETCOC} in ETCOC, ${WINS["Asian Cup"]} in the Asian Cup, ${WINS["Copa America"]} in Copa America.`,
+    },
+    { key: "wc", name: "WC 2026", score: (p) => scale(p.wc, INDIVIDUAL), help: TEXT_INDIVIDUAL },
+    { key: "rv", name: "GG Rivals S1", score: (p) => scale(p.rv, INDIVIDUAL), help: TEXT_INDIVIDUAL },
+    {
+      key: "koc", name: "King of Carcassonne", note: "for each tournament",
+      score: (p) => kingScore(p, "k1") + kingScore(p, "k2") + kingScore(p, "k3"),
+      help: `Each of the three 2026 tournaments gives 0 to 1 point, multiplied by the weight, so up to 3 points in all. World Championship: ${TEXT_KING}20 0.3. World Cup: ${TEXT_KING}16 0.3. Tournament of Champions: ${TEXT_KING}10 0.3, places 11–15 give nothing (15 players took part).`,
+    },
+    {
+      key: "ar", name: "BGA Arena", note: "for each season",
+      score: (p) => [p.a26, p.a25, p.a24, p.a23].reduce((sum, place) => sum + scale(place, ARENA), 0),
+      help: "Each of the four 2026 seasons (S23–S26) gives 0 to 1 point, multiplied by the weight, so up to 4 points in all. Each season: 1st 1 · 2nd 0.85 · 3rd 0.75 · 4–5 0.6 · 6–10 0.45 · 11–20 0.3.",
+    },
+    {
+      key: "bp", name: "BGA Elo peak 2026",
+      score: (p) => (p.bp ? Math.max(0, (p.bp - 650) / (BGA_MAX - 650)) : 0),
+      help: `650 or lower 0, rising evenly to 1 at the highest 2026 peak, ${BGA_MAX}.`,
+    },
+    {
+      key: "gg", name: "GG Elo",
+      score: (p) => 0.5 * Math.max(0, ((p.ggp || p.gg || 0) - 1500) / (GG_MAX - 1500)) + 0.5 * scale(p.ggpos, GG_POSITION),
+      help: `Half from the peak since 1 July (1500 → 0, highest ${Math.round(GG_MAX)} → 1), half from the position (1st 1 · 2nd 0.9 · 3rd 0.85 · 4–5 0.75 · 6–10 0.6 · 11–20 0.45 · 21–50 0.3 · 51–100 0.15).`,
+    },
+  ];
+
+  let weights = {};
+  try {
+    const stored = JSON.parse(localStorage.getItem(WEIGHTS_KEY) || "{}");
+    CRITERIA.forEach(({ key }) => {
+      const value = Math.round(Number(stored[key]));
+      if (value >= 1 && value <= 10) weights[key] = value;
+    });
+  } catch (_error) {
+    // Private mode: the weights live until the ballot is closed.
+  }
+  let draftWeights = {};
+
+  function applyRanking() {
+    NOMINEES.forEach((player) => {
+      player.vp = CRITERIA.map((item) => item.score(player) * weights[item.key]);
+      player.vs = player.vp.reduce((sum, value) => sum + value, 0);
+    });
+    [...NOMINEES]
+      .sort((left, right) => right.vs - left.vs || left.n.localeCompare(right.n))
+      .forEach((player, index) => { player.vr = index + 1; });
+    ranked = true;
+    sortKey = "vr";
+    sortDirection = 1;
+    $("gmRankingOpen").textContent = "Edit your ranking";
+    renderRows();
+  }
+
+  function setWeight(key, value) {
+    if (value) draftWeights[key] = value;
+    else delete draftWeights[key];
+    const row = $(`gmWeight-${key}`);
+    const input = row.querySelector("input");
+    row.classList.toggle("is-unset", !value);
+    row.classList.remove("is-missing");
+    input.value = value || 1;
+    input.setAttribute("aria-valuetext", value || "Not set");
+    row.querySelector("output").textContent = value || "Not set";
+    if (!$("gmWeightRows").querySelector(".is-missing")) $("gmWeightsError").textContent = "";
+  }
+
+  function openWeights() {
+    draftWeights = {};
+    $("gmWeightsError").textContent = "";
+    $("gmWeightRows").innerHTML = CRITERIA.map(({ key, name, note, help }) => `
+      <div class="gm-weight" id="gmWeight-${key}" data-key="${key}">
+        <div class="gm-weight-name">
+          <label for="gmWeightInput-${key}">${esc(name)}${note ? `<small>${esc(note)}</small>` : ""}</label>
+          <button type="button" class="gm-icon-btn" aria-expanded="false" aria-label="How ${esc(name)} is scored"><i class="fa-regular fa-circle-question" aria-hidden="true"></i></button>
+        </div>
+        <input type="range" id="gmWeightInput-${key}" min="1" max="10" step="1">
+        <output></output>
+        <p hidden>${esc(help)}</p>
+      </div>`).join("");
+    CRITERIA.forEach(({ key }) => setWeight(key, weights[key]));
+    openModal("gmWeights");
+  }
+
+  $("gmRankingOpen").addEventListener("click", openWeights);
+  $("gmWeightRows").addEventListener("click", (event) => {
+    const button = event.target.closest(".gm-icon-btn");
+    if (!button) return;
+    const help = button.closest(".gm-weight").querySelector("p");
+    help.hidden = !help.hidden;
+    button.setAttribute("aria-expanded", String(!help.hidden));
+  });
+  // A click on the slider's current position sets weight 1 without an input event.
+  ["input", "pointerup"].forEach((type) => $("gmWeightRows").addEventListener(type, (event) => {
+    if (event.target.type === "range") setWeight(event.target.closest(".gm-weight").dataset.key, Number(event.target.value));
+  }));
+  $("gmWeightRows").addEventListener("keyup", (event) => {
+    if (event.target.type === "range" && /^(Arrow|Home|End|Page)/.test(event.key)) {
+      setWeight(event.target.closest(".gm-weight").dataset.key, Number(event.target.value));
+    }
+  });
+  $("gmWeightsClear").addEventListener("click", () => CRITERIA.forEach(({ key }) => setWeight(key, null)));
+  $("gmWeightsApply").addEventListener("click", () => {
+    const missing = CRITERIA.filter(({ key }) => !draftWeights[key]);
+    if (missing.length) {
+      missing.forEach(({ key }) => $(`gmWeight-${key}`).classList.add("is-missing"));
+      $("gmWeightsError").textContent = missing.length === 1
+        ? "Set a weight for the highlighted criterion."
+        : `Set a weight for the ${missing.length} highlighted criteria.`;
+      const first = $(`gmWeight-${missing[0].key}`);
+      first.scrollIntoView({ block: "center" });
+      first.querySelector("input").focus({ preventScroll: true });
+      return;
+    }
+    weights = { ...draftWeights };
+    try {
+      localStorage.setItem(WEIGHTS_KEY, JSON.stringify(weights));
+    } catch (_error) {
+      // Private mode.
+    }
+    closeModal();
+    applyRanking();
+  });
+
+  // ---------- Start ----------
+  $("gmVoteClose").addEventListener("click", closeVoting);
+
+  if (isVoteWindow) {
+    document.documentElement.classList.add("gm-vote-window");
+    showVoting();
+    return;
+  }
+
+  loadState();
+
+  // The site header announces sign-in and sign-out without a page reload.
+  function onAuthStateChange(event) {
+    const authenticated = Boolean(event.detail?.authenticated);
+    if (state && !authenticated && !state.viewer.authenticated) return;
+    loadState();
+  }
+
+  window.addEventListener("gg-auth-state-change", onAuthStateChange);
+  // In an iframe the header lives in the parent page.
+  try {
+    if (window.parent !== window) window.parent.addEventListener("gg-auth-state-change", onAuthStateChange);
+  } catch (_error) {
+    // Cross-origin parent: only this window's events are heard.
+  }
+
+  // Lets the parent page fit the iframe to the content, if it listens.
+  if (window.parent !== window && "ResizeObserver" in window) {
+    new ResizeObserver(() => {
+      window.parent.postMessage({ type: "golden-meeple:height", height: $("gmPage").offsetHeight }, "*");
+    }).observe($("gmPage"));
+  }
+})();
+</script>

@@ -135,6 +135,7 @@ import {
 } from "./tournament-registrations.js";
 import { ensureCclFansChoiceSchema, registerCclFansChoiceRoutes } from "./ccl-fans-choice.js";
 import { ensureFantasySchema, registerFantasyRoutes } from "./fantasy.js";
+import { ensureGoldenMeepleSchema, registerGoldenMeepleRoutes } from "./golden-meeple.js";
 import { registerBgaReplayAdminRoutes } from "./bga-replay-admin.js";
 import { loadPublicGamesByDuelIds } from "./bga-replay-public.js";
 import { ensurePublicApiSchema, registerPublicDataApiRoutes } from "./public-data-api.js";
@@ -6941,6 +6942,9 @@ function ensureTournamentPlayersSchema() {
   ensureFantasySchema(db).catch((error) => {
     console.error("Failed to ensure fantasy schema", error);
   });
+  ensureGoldenMeepleSchema(db).catch((error) => {
+    console.error("Failed to ensure golden_meeple schema", error);
+  });
 }
 
 function ensureStandingsSchema() {
@@ -8686,6 +8690,15 @@ registerCclFansChoiceRoutes(app, {
 registerFantasyRoutes(app, {
   db,
   requireAuthenticated,
+  requireTrustedJsonRequest,
+  getAuditActor,
+  logAuditEvent,
+});
+
+registerGoldenMeepleRoutes(app, {
+  db,
+  requireAuthenticated,
+  requireAdmin,
   requireTrustedJsonRequest,
   getAuditActor,
   logAuditEvent,

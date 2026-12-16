@@ -1,4 +1,4 @@
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
     .lp-auth {
       --lp-auth-bg: #ffffff;
@@ -106,6 +106,40 @@
       display: inline-block;
     }
 
+    .lp-auth .lp-auth__hub {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 30px;
+      padding: 4px 12px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      background:
+        linear-gradient(180deg, #fff5f5 0%, #ffe4e5 100%) padding-box,
+        linear-gradient(120deg, #ffcbb8 0%, #f28c99 50%, #d56a8c 100%) border-box;
+      color: #7a1a2a;
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.2;
+      letter-spacing: 0.2px;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: box-shadow 0.15s ease, color 0.15s ease;
+    }
+
+    .lp-auth .lp-auth__hub:hover {
+      background:
+        linear-gradient(180deg, #ffecec 0%, #ffd9db 100%) padding-box,
+        linear-gradient(120deg, #ffb59c 0%, #ec6d7e 50%, #c44c74 100%) border-box;
+      color: #641220;
+      box-shadow: 0 1px 5px rgba(226, 62, 86, 0.16);
+    }
+
+    .lp-auth .lp-auth__hub:focus-visible {
+      outline: 2px solid #c2255c;
+      outline-offset: 2px;
+    }
+
     .lp-auth__user {
       position: relative;
       display: none;
@@ -164,16 +198,6 @@
       border: 1px solid var(--lp-auth-border);
     }
 
-    .lp-auth__user-name {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--lp-auth-text);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      max-width: 160px;
-    }
-
     .lp-auth__user-caret {
       font-size: 10px;
       color: var(--lp-auth-muted);
@@ -228,17 +252,17 @@
         </div>
       </div>
 
+      <a id="lpAuthHubLink" class="lp-auth__hub lp-auth__hidden" href="https://carcassonne.gg/player-hub/dashboard/">Player Hub</a>
+
       <div id="lpAuthUser" class="lp-auth__user">
         <button id="lpAuthUserTrigger" class="lp-auth__user-trigger" type="button" aria-expanded="false" aria-controls="lpAuthUserMenu">
           <img id="lpAuthUserPicture" class="lp-auth__user-picture" alt="User" />
           <span id="lpAuthViewingAs" class="lp-auth__viewing-as lp-auth__hidden">Viewing as</span>
-          <span id="lpAuthUserName" class="lp-auth__user-name"></span>
-          <span class="lp-auth__user-caret">▼</span>
+          <span class="lp-auth__user-caret" aria-hidden="true">▼</span>
         </button>
 
         <div id="lpAuthUserMenu" class="lp-auth__menu lp-auth__hidden" role="menu">
           <a id="lpAuthAdminLink" class="lp-auth__menu-item lp-auth__hidden" href="https://carcassonne.gg/admin" role="menuitem">Admin panel</a>
-          <a id="lpAuthManageTeamLink" class="lp-auth__menu-item lp-auth__hidden" href="https://carcassonne.gg/player-hub/" role="menuitem">Player Hub</a>
           <a id="lpAuthProfileLink" class="lp-auth__menu-item" href="https://carcassonne.gg/player/?id=noprofile" role="menuitem">My profile</a>
           <button id="lpAuthLogoutButton" class="lp-auth__menu-item" type="button" role="menuitem">Log out</button>
           <button id="lpAuthExitImpersonationButton" class="lp-auth__menu-item lp-auth__hidden" type="button" role="menuitem">Exit user view</button>
@@ -342,13 +366,12 @@
     const signInLabel = document.getElementById("lpAuthSignInLabel");
     const signInDropdown = document.getElementById("lpAuthSignInDropdown");
     const googleAuthLink = document.getElementById("lpAuthGoogleAuthLink");
+    const hubLink = document.getElementById("lpAuthHubLink");
     const authUser = document.getElementById("lpAuthUser");
     const authUserTrigger = document.getElementById("lpAuthUserTrigger");
     const authUserPicture = document.getElementById("lpAuthUserPicture");
-    const authUserName = document.getElementById("lpAuthUserName");
     const viewingAsBadge = document.getElementById("lpAuthViewingAs");
     const adminLink = document.getElementById("lpAuthAdminLink");
-    const manageTeamLink = document.getElementById("lpAuthManageTeamLink");
     const profileLink = document.getElementById("lpAuthProfileLink");
     const userMenu = document.getElementById("lpAuthUserMenu");
     const logoutButton = document.getElementById("lpAuthLogoutButton");
@@ -601,6 +624,7 @@
       signInLabel.classList.remove("lp-auth__hidden");
       signInDropdown.classList.remove("lp-auth__hidden");
       signInDropdown.setAttribute("inert", "");
+      hubLink.classList.add("lp-auth__hidden");
       authUser.classList.remove("lp-auth__user--visible");
       authUserTrigger.classList.remove("lp-auth__user-trigger--impersonating");
       authUserTrigger.removeAttribute("title");
@@ -610,8 +634,6 @@
       profileLink.href = "https://carcassonne.gg/player/?id=noprofile";
       adminLink.classList.add("lp-auth__hidden");
       adminLink.href = "https://carcassonne.gg/admin";
-      manageTeamLink.classList.add("lp-auth__hidden");
-      manageTeamLink.href = "https://carcassonne.gg/player-hub/";
       closeUserMenu();
       closeSignInDropdown();
       emitAuthStateChange(null);
@@ -621,10 +643,10 @@
       signInLabel.classList.add("lp-auth__hidden");
       signInDropdown.classList.add("lp-auth__hidden");
       signInDropdown.setAttribute("inert", "");
+      hubLink.classList.remove("lp-auth__hidden");
       authUser.classList.add("lp-auth__user--visible");
-      authUserName.textContent = getFirstName(user.name) || user.email || "User";
       authUserPicture.src = user.picture || "https://www.gravatar.com/avatar/?d=mp";
-      authUserPicture.alt = user.name || "User";
+      authUserPicture.alt = user.name || user.email || "User";
       const isImpersonating = impersonation?.active === true;
       const targetLabel = String(
         impersonation?.target?.name
@@ -649,8 +671,6 @@
         adminLink.classList.add("lp-auth__hidden");
         adminLink.href = "https://carcassonne.gg/admin";
       }
-      manageTeamLink.classList.remove("lp-auth__hidden");
-      manageTeamLink.href = "https://carcassonne.gg/player-hub/";
       closeSignInDropdown();
       closeUserMenu();
       emitAuthStateChange(user, impersonation);

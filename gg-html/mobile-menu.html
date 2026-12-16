@@ -4,6 +4,7 @@
 <style>
   .gg-mobile-nav {
     --gg-nav-border: #d9dde3;
+    --gg-nav-border-strong: #b1b9c4;
     --gg-nav-text: #222;
     --gg-nav-muted: #6f7782;
     --gg-nav-bg: #ffffff;
@@ -100,8 +101,7 @@
   .gg-mobile-nav__drawer-trigger:hover,
   .gg-mobile-nav__drawer-link:hover,
   .gg-mobile-nav__drawer-summary:hover,
-  .gg-mobile-nav__auth-button:hover,
-  .gg-mobile-nav__auth-menu-item:hover {
+  .gg-mobile-nav__auth-button:hover {
     background: var(--gg-nav-hover);
   }
 
@@ -166,6 +166,7 @@
     right: 0;
     width: min(86vw, 360px);
     height: 100vh;
+    height: 100dvh;
     background: #fff;
     box-shadow: var(--gg-nav-shadow);
     transform: translateX(100%);
@@ -247,6 +248,61 @@
     cursor: pointer;
   }
 
+  .gg-mobile-nav__account {
+    display: none;
+  }
+
+  .gg-mobile-nav--logged-in .gg-mobile-nav__account {
+    display: block;
+  }
+
+  .gg-mobile-nav .gg-mobile-nav__account-item {
+    appearance: none;
+    border: 0;
+    border-radius: 0;
+    font-family: inherit;
+    text-align: left;
+  }
+
+  .gg-mobile-nav .gg-mobile-nav__account-item:not(.gg-mobile-nav__hidden) ~ .gg-mobile-nav__account-item {
+    border-top: 1px solid var(--gg-nav-border);
+  }
+
+  .gg-mobile-nav .gg-mobile-nav__account-item--hub {
+    background: linear-gradient(180deg, #fff5f5 0%, #ffe4e5 100%);
+  }
+
+  .gg-mobile-nav .gg-mobile-nav__account-item--hub:hover {
+    background: linear-gradient(180deg, #ffecec 0%, #ffd9db 100%);
+  }
+
+  .gg-mobile-nav button.gg-mobile-nav__account-item,
+  .gg-mobile-nav button.gg-mobile-nav__account-item:focus {
+    background: #fff;
+    color: var(--gg-nav-text);
+  }
+
+  .gg-mobile-nav button.gg-mobile-nav__account-item:hover {
+    background: var(--gg-nav-hover);
+    color: var(--gg-nav-text);
+  }
+
+  .gg-mobile-nav button.gg-mobile-nav__account-item--logout,
+  .gg-mobile-nav button.gg-mobile-nav__account-item--logout:hover,
+  .gg-mobile-nav button.gg-mobile-nav__account-item--logout:focus {
+    color: #9b1c2c;
+  }
+
+  .gg-mobile-nav--logged-in .gg-mobile-nav__drawer-menu {
+    border-top: 1px solid var(--gg-nav-border-strong);
+    border-bottom: 1px solid var(--gg-nav-border-strong);
+  }
+
+  .gg-mobile-nav--logged-in .gg-mobile-nav__drawer-menu > .gg-mobile-nav__drawer-link:first-child,
+  .gg-mobile-nav--logged-in .gg-mobile-nav__drawer-menu > .gg-mobile-nav__drawer-details:first-child > .gg-mobile-nav__drawer-summary {
+    border-top: 0;
+  }
+
   .gg-mobile-nav__drawer-details summary {
     list-style: none;
   }
@@ -317,31 +373,20 @@
     display: block;
   }
 
-  .gg-mobile-nav__auth-user-trigger {
+  .gg-mobile-nav__auth-user-info {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     max-width: 180px;
-    border: 0;
-    background: transparent;
     padding: 6px 8px;
     border-radius: 4px;
-    cursor: pointer;
     color: var(--gg-nav-text);
   }
 
-  .gg-mobile-nav__auth-user-trigger:hover {
-    background: var(--gg-nav-hover);
-  }
-
-  .gg-mobile-nav__auth-user-trigger--impersonating {
+  .gg-mobile-nav__auth-user-info--impersonating {
     background: #fff4d6;
     color: #8a5700;
     box-shadow: inset 0 0 0 1px #d58a00;
-  }
-
-  .gg-mobile-nav__auth-user-trigger--impersonating:hover {
-    background: #ffefc2;
   }
 
   .gg-mobile-nav__auth-user-picture {
@@ -359,33 +404,6 @@
     white-space: nowrap;
     font-size: 14px;
     font-weight: 600;
-  }
-
-  .gg-mobile-nav__auth-menu {
-    position: absolute;
-    top: calc(100% + 8px);
-    left: 0;
-    min-width: 190px;
-    max-width: 240px;
-    border: 1px solid var(--gg-nav-border);
-    border-radius: 8px;
-    background: #fff;
-    box-shadow: 0 14px 34px rgba(16, 24, 40, 0.16);
-    overflow: hidden;
-  }
-
-  .gg-mobile-nav__auth-menu-item {
-    display: block;
-    width: 100%;
-    padding: 11px 14px;
-    border: 0;
-    background: #fff;
-    color: var(--gg-nav-text);
-    text-align: left;
-    text-decoration: none;
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
   }
 
   .gg-mobile-nav__signin-panel {
@@ -422,7 +440,7 @@
 
   .gg-mobile-nav--menu-loading .gg-mobile-nav__item,
   .gg-mobile-nav--menu-loading .gg-mobile-nav__top-details,
-  .gg-mobile-nav--menu-loading .gg-mobile-nav__drawer-body {
+  .gg-mobile-nav--menu-loading .gg-mobile-nav__drawer-menu {
     visibility: hidden;
   }
 
@@ -495,23 +513,15 @@
         <button id="ggAuthSignInButton" class="gg-mobile-nav__auth-button gg-mobile-nav__hidden" type="button">Sign in</button>
 
         <div id="ggAuthUser" class="gg-mobile-nav__auth-user">
-          <button id="ggAuthUserTrigger" class="gg-mobile-nav__auth-user-trigger" type="button" aria-expanded="false" aria-controls="ggAuthUserMenu">
+          <div id="ggAuthUserInfo" class="gg-mobile-nav__auth-user-info">
             <img id="ggAuthUserPicture" class="gg-mobile-nav__auth-user-picture" alt="User">
             <span id="ggAuthUserName" class="gg-mobile-nav__auth-user-name"></span>
-          </button>
-
-          <div id="ggAuthUserMenu" class="gg-mobile-nav__auth-menu gg-mobile-nav__hidden" role="menu">
-            <a id="ggAuthAdminLink" class="gg-mobile-nav__auth-menu-item gg-mobile-nav__hidden" href="https://carcassonne.gg/admin" role="menuitem">Admin panel</a>
-            <a id="ggAuthManageTeamLink" class="gg-mobile-nav__auth-menu-item gg-mobile-nav__hidden" href="https://carcassonne.gg/player-hub/" role="menuitem">Player Hub</a>
-            <a id="ggAuthProfileLink" class="gg-mobile-nav__auth-menu-item" href="https://carcassonne.gg/player/?id=noprofile" role="menuitem">My profile</a>
-            <button id="ggAuthLogoutButton" class="gg-mobile-nav__auth-menu-item" type="button" role="menuitem">Log out</button>
-            <button id="ggAuthExitImpersonationButton" class="gg-mobile-nav__auth-menu-item gg-mobile-nav__hidden" type="button" role="menuitem">Exit user view</button>
           </div>
         </div>
       </div>
 
       <div class="gg-mobile-nav__drawer-tools">
-        <button class="gg-mobile-nav__icon-btn" id="ggSettingsButton" type="button" aria-label="Settings" aria-expanded="false" aria-controls="ggSettingsHint">
+        <button class="gg-mobile-nav__icon-btn gg-mobile-nav__hidden" id="ggSettingsButton" type="button" aria-label="Settings" aria-expanded="false" aria-controls="ggSettingsHint">
           <i class="fa-solid fa-gear" aria-hidden="true"></i>
         </button>
         <div id="ggSettingsHint" class="gg-mobile-nav__hint gg-mobile-nav__hidden" role="status" aria-live="polite">Coming soon</div>
@@ -529,51 +539,64 @@
     </div>
 
     <div class="gg-mobile-nav__drawer-body">
-      <a class="gg-mobile-nav__drawer-link" href="https://carcassonne.gg">Main</a>
+      <div class="gg-mobile-nav__account">
+        <a id="ggAuthAdminLink" class="gg-mobile-nav__drawer-link gg-mobile-nav__account-item gg-mobile-nav__hidden" href="https://carcassonne.gg/admin">Admin panel</a>
+        <a class="gg-mobile-nav__drawer-link gg-mobile-nav__account-item gg-mobile-nav__account-item--hub" href="https://carcassonne.gg/player-hub/dashboard/">Player Hub</a>
+        <a id="ggAuthProfileLink" class="gg-mobile-nav__drawer-link gg-mobile-nav__account-item" href="https://carcassonne.gg/player/?id=noprofile">My Profile</a>
+      </div>
 
-      <details class="gg-mobile-nav__drawer-details">
-        <summary class="gg-mobile-nav__drawer-summary">
-          <span>Individual Events</span>
-          <i class="fa-solid fa-chevron-down gg-mobile-nav__drawer-chevron" aria-hidden="true"></i>
-        </summary>
-        <div class="gg-mobile-nav__drawer-submenu">
-          <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/nationals/">Nationals</a>
-          <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/CCL-2026/">CCL</a>
-          <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/MSO-2026/">MSO</a>
-          <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/King-of-Carcassonne/">King of Carcassonne</a>
-          <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/WC-2025/">World Championship</a>
-        </div>
-      </details>
+      <div class="gg-mobile-nav__drawer-menu">
+        <a class="gg-mobile-nav__drawer-link" href="https://carcassonne.gg">Main</a>
 
-      <details class="gg-mobile-nav__drawer-details">
-        <summary class="gg-mobile-nav__drawer-summary">
-          <span>Team Events</span>
-          <i class="fa-solid fa-chevron-down gg-mobile-nav__drawer-chevron" aria-hidden="true"></i>
-        </summary>
-        <div class="gg-mobile-nav__drawer-submenu">
-          <a class="gg-mobile-nav__drawer-sublink" href="https://www.carcassonne.cat/wtcoc/" target="_blank" rel="noopener noreferrer">WTCOC</a>
-          <a class="gg-mobile-nav__drawer-sublink" href="https://www.carcassonne.cat/etcoc2025/" target="_blank" rel="noopener noreferrer">ETCOC</a>
-          <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonnecolombia.com/copa-america2026/">Copa America</a>
-          <a class="gg-mobile-nav__drawer-sublink" href="#" target="_blank" rel="noopener noreferrer">Asian Cup</a>
-          <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/friendly-matches/">Friendly Matches</a>
-        </div>
-      </details>
+        <details class="gg-mobile-nav__drawer-details">
+          <summary class="gg-mobile-nav__drawer-summary">
+            <span>Individual Events</span>
+            <i class="fa-solid fa-chevron-down gg-mobile-nav__drawer-chevron" aria-hidden="true"></i>
+          </summary>
+          <div class="gg-mobile-nav__drawer-submenu">
+            <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/nationals/">Nationals</a>
+            <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/CCL-2026/">CCL</a>
+            <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/MSO-2026/">MSO</a>
+            <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/King-of-Carcassonne/">King of Carcassonne</a>
+            <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/WC-2025/">World Championship</a>
+          </div>
+        </details>
 
-      <a class="gg-mobile-nav__drawer-link" href="https://carcassonne.gg/players/">Players</a>
-      <a class="gg-mobile-nav__drawer-link" href="https://carcassonne.gg/Golden-Meeple-2025/">Golden Meeple</a>
+        <details class="gg-mobile-nav__drawer-details">
+          <summary class="gg-mobile-nav__drawer-summary">
+            <span>Team Events</span>
+            <i class="fa-solid fa-chevron-down gg-mobile-nav__drawer-chevron" aria-hidden="true"></i>
+          </summary>
+          <div class="gg-mobile-nav__drawer-submenu">
+            <a class="gg-mobile-nav__drawer-sublink" href="https://www.carcassonne.cat/wtcoc/" target="_blank" rel="noopener noreferrer">WTCOC</a>
+            <a class="gg-mobile-nav__drawer-sublink" href="https://www.carcassonne.cat/etcoc2025/" target="_blank" rel="noopener noreferrer">ETCOC</a>
+            <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonnecolombia.com/copa-america2026/">Copa America</a>
+            <a class="gg-mobile-nav__drawer-sublink" href="#" target="_blank" rel="noopener noreferrer">Asian Cup</a>
+            <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/friendly-matches/">Friendly Matches</a>
+          </div>
+        </details>
 
-      <details class="gg-mobile-nav__drawer-details">
-        <summary class="gg-mobile-nav__drawer-summary">
-          <span>Rankings</span>
-          <i class="fa-solid fa-chevron-down gg-mobile-nav__drawer-chevron" aria-hidden="true"></i>
-        </summary>
-        <div class="gg-mobile-nav__drawer-submenu">
-          <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/Association-Ranking-2025/">Association Ranking</a>
-          <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/National-Teams-Ranking/">National Teams Ranking</a>
-        </div>
-      </details>
+        <a class="gg-mobile-nav__drawer-link" href="https://carcassonne.gg/players/">Players</a>
+        <a class="gg-mobile-nav__drawer-link" href="https://carcassonne.gg/Golden-Meeple-2025/">Golden Meeple</a>
 
-      <a class="gg-mobile-nav__drawer-link" href="https://carcassonne.gg/Links/">Links</a>
+        <details class="gg-mobile-nav__drawer-details">
+          <summary class="gg-mobile-nav__drawer-summary">
+            <span>Rankings</span>
+            <i class="fa-solid fa-chevron-down gg-mobile-nav__drawer-chevron" aria-hidden="true"></i>
+          </summary>
+          <div class="gg-mobile-nav__drawer-submenu">
+            <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/Association-Ranking-2025/">Association Ranking</a>
+            <a class="gg-mobile-nav__drawer-sublink" href="https://carcassonne.gg/National-Teams-Ranking/">National Teams Ranking</a>
+          </div>
+        </details>
+
+        <a class="gg-mobile-nav__drawer-link" href="https://carcassonne.gg/Links/">Links</a>
+      </div>
+
+      <div class="gg-mobile-nav__account">
+        <button id="ggAuthExitImpersonationButton" class="gg-mobile-nav__drawer-link gg-mobile-nav__account-item gg-mobile-nav__hidden" type="button">Exit user view</button>
+        <button id="ggAuthLogoutButton" class="gg-mobile-nav__drawer-link gg-mobile-nav__account-item gg-mobile-nav__account-item--logout" type="button">Log out</button>
+      </div>
     </div>
   </aside>
 </nav>
@@ -669,7 +692,7 @@
 
     const navRoot = document.getElementById("ggMobileNav");
     const navBar = navRoot.querySelector(".gg-mobile-nav__bar");
-    const drawerBody = navRoot.querySelector(".gg-mobile-nav__drawer-body");
+    const drawerMenu = navRoot.querySelector(".gg-mobile-nav__drawer-menu");
     const drawer = document.getElementById("ggMobileNavDrawer");
     const drawerOpenButton = document.getElementById("ggDrawerOpenButton");
     const drawerCloseButton = document.getElementById("ggDrawerCloseButton");
@@ -684,12 +707,10 @@
     const signInPanel = document.getElementById("ggAuthSignInPanel");
     const googleAuthLink = document.getElementById("ggAuthGoogleAuthLink");
     const authUser = document.getElementById("ggAuthUser");
-    const authUserTrigger = document.getElementById("ggAuthUserTrigger");
+    const authUserInfo = document.getElementById("ggAuthUserInfo");
     const authUserPicture = document.getElementById("ggAuthUserPicture");
     const authUserName = document.getElementById("ggAuthUserName");
-    const authUserMenu = document.getElementById("ggAuthUserMenu");
     const adminLink = document.getElementById("ggAuthAdminLink");
-    const manageTeamLink = document.getElementById("ggAuthManageTeamLink");
     const profileLink = document.getElementById("ggAuthProfileLink");
     const logoutButton = document.getElementById("ggAuthLogoutButton");
     const exitImpersonationButton = document.getElementById("ggAuthExitImpersonationButton");
@@ -748,7 +769,6 @@
       drawer.setAttribute("aria-hidden", "true");
       drawerOpenButton.setAttribute("aria-expanded", "false");
       document.body.style.overflow = "";
-      closeUserMenu();
       closeSettingsHint();
       signInPanel.classList.add("gg-mobile-nav__hidden");
     }
@@ -768,37 +788,25 @@
       }
     }
 
-    function closeUserMenu() {
-      authUserMenu.classList.add("gg-mobile-nav__hidden");
-      authUserTrigger.setAttribute("aria-expanded", "false");
-    }
-
-    function openUserMenu() {
-      authUserMenu.classList.remove("gg-mobile-nav__hidden");
-      authUserTrigger.setAttribute("aria-expanded", "true");
-      signInPanel.classList.add("gg-mobile-nav__hidden");
-    }
-
     function setLoggedOutUI() {
       signInButton.classList.remove("gg-mobile-nav__hidden");
       signInPanel.classList.add("gg-mobile-nav__hidden");
+      navRoot.classList.remove("gg-mobile-nav--logged-in");
       authUser.classList.remove("gg-mobile-nav__auth-user--visible");
-      authUserTrigger.classList.remove("gg-mobile-nav__auth-user-trigger--impersonating");
-      authUserTrigger.removeAttribute("title");
+      authUserInfo.classList.remove("gg-mobile-nav__auth-user-info--impersonating");
+      authUserInfo.removeAttribute("title");
       exitImpersonationButton.classList.add("gg-mobile-nav__hidden");
       exitImpersonationButton.disabled = false;
       profileLink.href = "https://carcassonne.gg/player/?id=noprofile";
       adminLink.classList.add("gg-mobile-nav__hidden");
       adminLink.href = "https://carcassonne.gg/admin";
-      manageTeamLink.classList.add("gg-mobile-nav__hidden");
-      manageTeamLink.href = "https://carcassonne.gg/player-hub/";
-      closeUserMenu();
       emitAuthStateChange(null);
     }
 
     function setLoggedInUI(user, impersonation) {
       signInButton.classList.add("gg-mobile-nav__hidden");
       signInPanel.classList.add("gg-mobile-nav__hidden");
+      navRoot.classList.add("gg-mobile-nav--logged-in");
       authUser.classList.add("gg-mobile-nav__auth-user--visible");
       authUserName.textContent = getFirstName(user.name) || user.email || "User";
       authUserPicture.src = user.picture || "https://www.gravatar.com/avatar/?d=mp";
@@ -812,8 +820,8 @@
       if (isImpersonating) {
         authUserName.textContent = "Viewing as " + (getFirstName(targetLabel) || targetLabel);
       }
-      authUserTrigger.classList.toggle("gg-mobile-nav__auth-user-trigger--impersonating", isImpersonating);
-      authUserTrigger.title = isImpersonating ? "Viewing site as " + targetLabel : "";
+      authUserInfo.classList.toggle("gg-mobile-nav__auth-user-info--impersonating", isImpersonating);
+      authUserInfo.title = isImpersonating ? "Viewing site as " + targetLabel : "";
       exitImpersonationButton.classList.toggle("gg-mobile-nav__hidden", !isImpersonating);
       exitImpersonationButton.disabled = false;
       exitImpersonationButton.textContent = isImpersonating
@@ -829,9 +837,6 @@
         adminLink.href = "https://carcassonne.gg/admin";
       }
 
-      manageTeamLink.classList.remove("gg-mobile-nav__hidden");
-      manageTeamLink.href = "https://carcassonne.gg/player-hub/";
-      closeUserMenu();
       emitAuthStateChange(user, impersonation);
     }
 
@@ -870,14 +875,12 @@
     drawerCloseButton.addEventListener("click", closeDrawer);
     drawerBackdrop.addEventListener("click", closeDrawer);
     settingsButton.addEventListener("click", function () {
-      closeUserMenu();
       signInPanel.classList.add("gg-mobile-nav__hidden");
       toggleSettingsHint();
     });
 
     signInButton.addEventListener("click", function () {
       signInPanel.classList.toggle("gg-mobile-nav__hidden");
-      closeUserMenu();
     });
 
     googleAuthLink.addEventListener("click", function (event) {
@@ -894,14 +897,6 @@
       }
 
       signInPanel.classList.add("gg-mobile-nav__hidden");
-    });
-
-    authUserTrigger.addEventListener("click", function () {
-      if (authUserMenu.classList.contains("gg-mobile-nav__hidden")) {
-        openUserMenu();
-      } else {
-        closeUserMenu();
-      }
     });
 
     logoutButton.addEventListener("click", async function () {
@@ -1029,7 +1024,6 @@
         menu.addEventListener("toggle", function () {
           if (menu.open) {
             closeTopMenus(menu);
-            closeUserMenu();
           }
         });
       });
@@ -1091,10 +1085,10 @@
         });
       }
 
-      if (drawerBody) {
-        drawerBody.innerHTML = "";
+      if (drawerMenu) {
+        drawerMenu.innerHTML = "";
         drawerItems.forEach(function (item) {
-          drawerBody.appendChild(createDrawerItem(item));
+          drawerMenu.appendChild(createDrawerItem(item));
         });
       }
 
@@ -1132,7 +1126,6 @@
     document.addEventListener("click", function (event) {
       if (!navRoot.contains(event.target)) {
         closeTopMenus();
-        closeUserMenu();
         closeSettingsHint();
         signInPanel.classList.add("gg-mobile-nav__hidden");
       }
