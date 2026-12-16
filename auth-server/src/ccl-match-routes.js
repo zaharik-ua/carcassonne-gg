@@ -305,6 +305,34 @@ async function formatOne(db, match, slots, viewerPlayerId) {
   return formatMatch(match, context, viewerPlayerId);
 }
 
+// The given duels that are CCL matches, as the tournament page shows them to this player (formatMatch and the
+// player's active cases), by duel id: the Dashboard's My matches (dashboard.js).
+export async function loadCclPlayerMatches(db, { duelIds, playerId, now = new Date() }) {
+  const ids = [...new Set((duelIds || []).map(text).filter(Boolean))];
+  const matches = new Map();
+  if (!ids.length) return matches;
+  const rows = await dbAll(db, `${MATCH_SELECT_SQL} AND id IN (${ids.map(() => "?").join(", ")})`, ids);
+  const gamesByDuel = await loadGamesByDuel(db, rows);
+  const casesByDuel = await loadActiveCasesByDuel(db, rows.map((row) => row.id), { playerId });
+  const rowsByTournament = new Map();
+  rows.forEach((row) => {
+    const key = text(row.tournament_id).toUpperCase();
+    rowsByTournament.set(key, [...(rowsByTournament.get(key) || []), row]);
+  });
+  for (const [tournamentId, tournamentRows] of rowsByTournament) {
+    const context = await buildFormatContext(
+      db,
+      await loadSlots(db, tournamentId),
+      tournamentRows.flatMap((row) => [row.player_1_id, row.player_2_id])
+    );
+    tournamentRows.forEach((row) => matches.set(String(row.id), {
+      ...formatMatch(row, context, playerId, { games: hasEditableGames(row) ? gamesByDuel.get(row.id) || [] : null, now }),
+      cases: casesByDuel.get(String(row.id)) || [],
+    }));
+  }
+  return matches;
+}
+
 export function registerCclMatchRoutes(app, {
   db,
   requireAuthenticated,

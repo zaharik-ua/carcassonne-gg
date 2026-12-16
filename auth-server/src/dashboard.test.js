@@ -38,10 +38,15 @@ async function createDatabase(t) {
   await exec(db, `
     CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, bga_id TEXT, admin INTEGER, created_at TEXT);
     CREATE TABLE profiles (id TEXT PRIMARY KEY, bga_nickname TEXT, name TEXT, association TEXT, bga_elo INTEGER,
-      gg_elo REAL, gg_rating_position INTEGER, telegram TEXT, whatsapp TEXT, discord TEXT, contact_email TEXT, deleted_at TEXT);
+      gg_elo REAL, gg_rating_position INTEGER, avatar TEXT, telegram TEXT, whatsapp TEXT, discord TEXT, contact_email TEXT, deleted_at TEXT);
     CREATE TABLE associations (code TEXT, name TEXT, flag TEXT);
     INSERT INTO associations VALUES ('UA', 'Ukraine', 'ua.png'), ('PL', 'Poland', NULL), ('DE', 'Germany', 'de.png'), ('FR', 'France', 'fr.png');
-    CREATE TABLE tournament_players (id INTEGER PRIMARY KEY, tournament_id TEXT, player_id TEXT, association_id TEXT);
+    CREATE TABLE tournament_players (id INTEGER PRIMARY KEY, tournament_id TEXT, player_id TEXT, association_id TEXT,
+      entry_stage TEXT, league_status TEXT, created_at TEXT);
+    CREATE TABLE teams (id TEXT, name TEXT, timezone TEXT);
+    CREATE TABLE games (id TEXT PRIMARY KEY, duel_id TEXT, bga_table_id TEXT, game_number INTEGER,
+      player_1_score INTEGER, player_2_score INTEGER, player_1_rank INTEGER, player_2_rank INTEGER,
+      player_1_clock INTEGER, player_2_clock INTEGER, status TEXT, deleted_at TEXT);
     INSERT INTO tournament_players (tournament_id, player_id, association_id) VALUES ('CCL-2027', 'p3', 'FR');
     CREATE TABLE tournaments (id TEXT PRIMARY KEY, name TEXT, short_title TEXT, is_test INTEGER DEFAULT 0, logo TEXT);
     CREATE TABLE tournament_access_users (tournament_entity_type TEXT, tournament_id TEXT, user_id INTEGER, role TEXT);
@@ -67,7 +72,8 @@ async function createDatabase(t) {
       bracket_no INTEGER, stage TEXT, group_name TEXT, round_name TEXT, duel_format TEXT, status TEXT, time_utc TEXT,
       deadline_utc TEXT, proposed_time_status TEXT, proposed_time_utc TEXT, proposed_time_by_player_id TEXT,
       player_1_id TEXT, player_2_id TEXT, results_last_error TEXT, results_checked_at TEXT, is_test INTEGER DEFAULT 0,
-      deleted_at TEXT, updated_at TEXT);
+      source_type TEXT, dw1 INTEGER, dw2 INTEGER, round_order INTEGER, badge_name TEXT, badge_color TEXT,
+      main_event INTEGER, result_type TEXT, forfeit_player_id TEXT, deleted_at TEXT, updated_at TEXT);
 
     CREATE TABLE challenge_periods (id TEXT PRIMARY KEY, name TEXT, short_name TEXT, status TEXT);
     CREATE TABLE challenge_requests (id TEXT PRIMARY KEY, period_id TEXT, player_1_id TEXT, player_2_id TEXT,
@@ -162,6 +168,7 @@ test("player action of a duel", () => {
   assert.equal(getPlayerDuelAction({}, "p1", now), "propose_time");
   assert.equal(getPlayerDuelAction({ deadline_utc: "2026-11-01T00:00:00Z" }, "p1", now), "deadline_passed");
   assert.equal(getPlayerDuelAction({ status: "Error" }, "p1", now), "result_error");
+  assert.equal(getPlayerDuelAction({ status: "Done" }, "p1", now), "done");
   assert.equal(getPlayerDuelAction({ match_id: "M1" }, "p1", now), "time_not_set");
   assert.equal(getPlayerDuelAction({ match_id: "M2", match_time_utc: "2026-11-25T18:00:00Z" }, "p1", now), "planned");
 });
@@ -450,6 +457,53 @@ test("player sees their own active duels, actions first", async (t) => {
   );
   assert.equal(myDuels.action_count, 4);
   assert.equal(myDuels.items[0].opponent.name, "three");
+});
+
+test("My matches: CCL matches carry what the tournament page needs for the player's buttons", async (t) => {
+  const db = await createDatabase(t);
+  await exec(db, `
+    INSERT INTO teams VALUES ('UA', 'Ukraine', 'Europe/Kyiv'), ('FR', 'France', 'Europe/Paris');
+    UPDATE tournament_players SET entry_stage = 'Q3' WHERE player_id = 'p3';
+    UPDATE duels SET source_type = 'ccl', status = 'Planned' WHERE id IN ('pending', 'no-proposal', 'planned');
+    INSERT INTO duels (id, tournament_id, source_type, status, time_utc, dw1, dw2, player_1_id, player_2_id) VALUES
+      ('done-today', 'CCL-2027', 'ccl', 'Done', '2026-11-20T08:00:00.000Z', 2, 0, 'p1', 'p3'),
+      ('done-earlier', 'CCL-2027', 'ccl', 'Done', '2026-11-18T08:00:00.000Z', 2, 0, 'p1', 'p3'),
+      ('ccl-error', 'CCL-2027', 'ccl', 'Error', '2026-11-19T08:00:00.000Z', 1, 1, 'p1', 'p3');
+    INSERT INTO games (id, duel_id, game_number, player_1_score, player_2_score, player_1_rank, player_2_rank) VALUES
+      ('g1', 'ccl-error', 1, 100, 90, 1, 0);
+  `);
+  const { items } = (await buildDashboard(db, USERS.player, { now: NOW })).blocks.my_duels;
+  const byId = new Map(items.map((item) => [item.id, item]));
+
+  const pending = byId.get("pending");
+  assert.equal(pending.player_2.association_flag, "fr.png");
+  assert.equal(pending.proposed_by_player_id, "p3");
+  assert.equal(pending.proposed_time_status, "pending");
+  assert.equal(pending.ccl.my_side, 1);
+  assert.equal(pending.ccl.case_scenario, "scheduling");
+  assert.equal(pending.ccl.player_1.timezone, "Europe/Kyiv");
+  assert.equal(pending.ccl.player_2.timezone, "Europe/Paris");
+  assert.deepEqual(pending.ccl.cases, []);
+  assert.equal(byId.get("planned").ccl.case_scenario, null);
+
+  // Error with a played game; a Done match only while its result may be edited (24 hours after the start).
+  assert.equal(byId.get("ccl-error").ccl.case_scenario, "incomplete");
+  assert.equal(byId.get("ccl-error").ccl.games.length, 1);
+  assert.equal(byId.get("done-today").action, "done");
+  assert.equal(byId.get("done-today").ccl.can_edit_result, true);
+  assert.equal(byId.has("done-earlier"), false);
+  // A team match duel has no buttons.
+  assert.equal(byId.get("team-duel").ccl, null);
+});
+
+test("My matches lists every active match, without paging", async (t) => {
+  const db = await createDatabase(t);
+  for (let i = 0; i < 12; i += 1) {
+    await run(db, "INSERT INTO duels (id, tournament_id, status, player_1_id, player_2_id) VALUES (?, 'CCL-2027', 'Planned', 'p1', 'p2')", [`extra-${i}`]);
+  }
+  const block = (await buildDashboard(db, USERS.player, { now: NOW })).blocks.my_duels;
+  assert.equal(block.count, 19);
+  assert.equal(block.items.length, 19);
 });
 
 test("player sees the cases they submitted in every tournament, active first", async (t) => {

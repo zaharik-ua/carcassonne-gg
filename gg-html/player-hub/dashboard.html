@@ -1174,6 +1174,34 @@
     color: #067647;
   }
 
+  /* ---------- My matches: a match row with the time proposal panel under it ---------- */
+
+  .dash-om-match + .dash-om-match {
+    border-top: 1px solid #ccc;
+  }
+
+  .dash-om-match > .dash-om-row {
+    border-top: none;
+  }
+
+  .dash-om-score {
+    margin-left: auto;
+    padding-left: 8px;
+  }
+
+  .dash-om-time.is-forfeit {
+    color: #b54708;
+  }
+
+  .dash-om-match .dash-om-right > .cp-ccl-actions {
+    margin: 0;
+  }
+
+  /* From the players column: the row padding, the time column and its divider. */
+  .dash-om-match.gg-ccl > .cp-time-proposal-panel {
+    margin-left: 68px;
+  }
+
   /* ---------- Challenge requests: the request cards of player-hub/challenges ---------- */
 
   .dash-req-list {
@@ -1570,6 +1598,18 @@
     .dash-om-right {
       width: 100%;
       margin: 4px 0 0;
+    }
+
+    .dash-om-match .dash-om-players {
+      flex: 1 1 0;
+    }
+
+    .dash-om-match .dash-om-right > .cp-ccl-actions {
+      width: auto;
+    }
+
+    .dash-om-match.gg-ccl > .cp-time-proposal-panel {
+      margin-left: 8px;
     }
 
     .dash-req-card {
@@ -3779,6 +3819,2673 @@
 </script>
 <!-- CASE VIEW END -->
 
+<!-- CCL MATCH ACTIONS BEGIN
+  What a player does about their own CCL match (window.GGCclMatch), for My matches: the buttons (Propose time,
+  Review time, Resolve, Edit results, Report a problem...), their modals and the time proposal panel.
+  The code between SHARED BEGIN and SHARED END is copied from tournaments.html without changes: edit it there
+  and copy it here (auth-server/src/ccl-match-actions-ui.test.js checks it). The styles are those of
+  tournaments.html too, limited to .gg-ccl and the modals.
+-->
+<style>
+  .cp-team-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    padding: 16px;
+    overflow-y: auto;
+    background: rgba(24, 31, 41, 0.42);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-team-modal {
+    width: min(100%, 520px);
+    margin: auto 0;
+    padding: 16px;
+    border: 1px solid #d8dee8;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 16px 36px rgba(15, 28, 48, 0.22);
+    display: grid;
+    gap: 12px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-team-modal-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #222;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-team-modal-fields {
+    display: grid;
+    gap: 8px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-team-modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-time-modal-current {
+    padding: 9px 10px;
+    border: 1px solid #d8dee8;
+    border-radius: 6px;
+    background: #f7f9fc;
+    color: #475467;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-lineup-reset-warning {
+    padding: 10px 12px;
+    border: 1px solid #e5b94f;
+    border-radius: 6px;
+    background: #fff8e1;
+    color: #704b00;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-time-local-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-time-proposal-panel {
+    margin: 0 8px 8px 58px;
+    padding: 8px 10px;
+    border: 1px solid #c9dced;
+    border-radius: 6px;
+    background: #f3f8fd;
+    color: #344054;
+    display: grid;
+    gap: 5px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-time-proposal-panel.is-incoming {
+    border-color: #8eb8dc;
+    background: #eaf4fc;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-time-proposal-title {
+    font-weight: 700;
+    color: #1f3f5b;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-time-proposal-meta {
+    color: #52606d;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-time-proposal-footer {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-btn {
+    border: 1px solid #c8ced8;
+    background: #fff;
+    color: #2f3947;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1;
+    margin-left: 10px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-btn:hover {
+    border-color: #9ea7b3;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-btn:disabled {
+    cursor: default;
+    opacity: 0.58;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-status-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 20px;
+    margin-right: 8px;
+    padding: 0 8px;
+    border: 1px solid #d5dbe4;
+    border-radius: 999px;
+    background: #f3f4f6;
+    color: #475467;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) a.cp-status-badge.cp-status-badge-case {
+    background: #fff6e0;
+    border-color: #f5d48f;
+    color: #93590b;
+    text-decoration: none;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) a.cp-status-badge.cp-status-badge-case:hover {
+    background: #ffedc2;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row {
+    display: grid;
+    gap: 1px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input,
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row select,
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row textarea {
+    width: 100%;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    height: 30px;
+    padding: 4px 8px;
+    font: inherit;
+    font-size: 14px;
+    box-sizing: border-box;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row textarea {
+    min-height: 120px;
+    height: auto;
+    resize: vertical;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    line-height: 1.4;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input[type="date"] {
+    appearance: none;
+    -webkit-appearance: none;
+    min-width: 0;
+    text-align: left;
+    line-height: normal;
+    background: #fff;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input[type="datetime-local"] {
+    appearance: none;
+    -webkit-appearance: none;
+    min-width: 0;
+    text-align: left;
+    line-height: normal;
+    background: #fff;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input[type="datetime-local"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input[type="date"]::-webkit-datetime-edit {
+    padding: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input[type="datetime-local"]::-webkit-datetime-edit {
+    padding: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: 1;
+    cursor: pointer;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    opacity: 1;
+    cursor: pointer;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input:disabled,
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row select:disabled,
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row textarea:disabled {
+    background: #f3f4f6;
+    color: #444;
+    cursor: not-allowed;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input.cp-readonly-input,
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row textarea.cp-readonly-input {
+    background: #f3f4f6;
+    color: #444;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-btn {
+    all: unset;
+    box-sizing: border-box;
+    width: 100%;
+    height: 30px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    background: #fff;
+    color: #2f3947;
+    font-size: 14px;
+    padding: 4px 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-btn:hover,
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-btn:focus-visible,
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-btn.open {
+    border-color: #9ea7b3;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-btn.disabled {
+    background: #f3f4f6;
+    color: #444;
+    cursor: not-allowed;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-btn-content {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-btn-content span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-flag {
+    width: 14px;
+    height: 10px;
+    border-radius: 2px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #6f7785;
+    font-size: 10px;
+    transition: transform 0.18s ease;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-btn.open .cp-dd-chevron {
+    transform: rotate(180deg);
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    min-width: 100%;
+    width: max-content;
+    max-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid #d5dbe4;
+    border-radius: 4px;
+    box-shadow: 0 8px 18px rgba(15, 28, 48, 0.14);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(4px);
+    transition: opacity 0.16s ease, transform 0.16s ease, max-height 0.16s ease;
+    z-index: 20;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-menu.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-search {
+    padding: 6px 8px;
+    border-bottom: 1px solid #edf1f6;
+    background: #fff;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-search input {
+    width: 100%;
+    height: 28px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font: inherit;
+    font-size: 13px;
+    box-sizing: border-box;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-option {
+    all: unset;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    border-top: 1px solid #edf1f6;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #2f3947;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-option:first-child {
+    border-top: none;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-option:hover {
+    background: #f5f5f5;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-option.active {
+    background: #e4f0fb;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-option.disabled {
+    color: #9aa3af;
+    cursor: not-allowed;
+    background: #fff;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-btn {
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-btn-primary {
+    background: #1a73b7;
+    color: #fff;
+    border-color: #1a73b7;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-btn-secondary {
+    background: #eef2f6;
+    color: #333;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-btn-danger {
+    background: #fff3f3;
+    border-color: #e6b4b4;
+    color: #a12a2a;
+    margin-left: auto;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.72;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-btn-danger:disabled {
+    background: #f3f4f6;
+    border-color: #d7dbe2;
+    color: #8c96a4;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-error {
+    color: #c62828;
+    font-size: 12px;
+    font-weight: 600;
+    grid-column: 1 / -1;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-action-status {
+    grid-column: 1 / -1;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #334155;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-action-status img {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-hidden {
+    display: none !important;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-panel {
+    display: grid;
+    gap: 10px;
+    margin-top: 4px;
+    margin-bottom: 7px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-games {
+    display: grid;
+    gap: 10px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-game {
+    display: grid;
+    gap: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-game-import {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-game-import-message {
+    margin-top: 5px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #b23a48;
+  }
+
+  .cp-game-info-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(24, 31, 41, 0.42);
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-game-info-dialog {
+    display: grid;
+    gap: 12px;
+    width: min(100%, 420px);
+    padding: 16px;
+    border: 1px solid #d8dee8;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 16px 36px rgba(15, 28, 48, 0.22);
+    box-sizing: border-box;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-game-info-title {
+    color: #222;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-game-info-text {
+    color: #4b5563;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-game-info-dialog .cp-btn {
+    justify-self: end;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-meta {
+    display: grid;
+    grid-template-columns: max-content max-content 1fr;
+    gap: 8px;
+    align-items: center;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-players {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-player {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #f8fafc;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-grid {
+    display: grid;
+    grid-template-columns: minmax(45px, 1fr) repeat(3, minmax(55px, 1fr));
+    gap: 8px;
+    align-items: end;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-grid .cp-duel-edit-field {
+    gap: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-grid .cp-duel-edit-field label {
+    margin: 0 0 2px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field.cp-duel-edit-field--inline {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field label {
+    font-size: 11px;
+    line-height: 12px;
+    font-weight: 600;
+    color: #475467;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--inline label {
+    flex: 0 0 auto;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-game-number {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #344054;
+    white-space: nowrap;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-table-field {
+    width: 145px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-table-field input {
+    width: 145px;
+    height: 25px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-meta .cp-duel-edit-field label {
+    margin: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-meta-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    justify-content: flex-end;
+    justify-self: end;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-move-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    padding: 0 8px;
+    margin-left: 0;
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-delete-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-left: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field input {
+    width: 100%;
+    height: 30px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    padding: 4px 8px;
+    box-sizing: border-box;
+    font: inherit;
+    font-size: 13px;
+    background: #fff;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field.cp-duel-edit-table-field input {
+    height: 25px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field input[readonly] {
+    background: #f3f4f6;
+    color: #444;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--score input {
+    min-width: 45px;
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--score input::-webkit-outer-spin-button,
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--score input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--compact {
+    min-width: 55px;
+    width: 100%;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--compact .cp-dd {
+    width: 100%;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--compact .cp-dd-btn {
+    width: 100%;
+    min-width: 55px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 600px) {
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-time-proposal-panel {
+      margin-right: 6px;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input[type="date"] {
+      max-width: 100%;
+      padding-right: 36px;
+      background: #fff;
+      color: #2f3947;
+      -webkit-text-fill-color: #2f3947;
+      opacity: 1;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input[type="datetime-local"] {
+      max-width: 100%;
+      padding-right: 36px;
+      background: #fff;
+      color: #2f3947;
+      -webkit-text-fill-color: #2f3947;
+      opacity: 1;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input.cp-readonly-input[type="date"],
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input.cp-readonly-input[type="datetime-local"] {
+      background: #f3f4f6;
+      color: #444;
+      -webkit-text-fill-color: #444;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input:not([type="checkbox"]) {
+      font-size: 16px;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row textarea,
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row select {
+      font-size: 16px;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-meta,
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-players {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-meta {
+      grid-template-columns: max-content minmax(0, 1fr) auto;
+      gap: 6px;
+      align-items: center;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field.cp-duel-edit-field--inline {
+      display: grid;
+      align-items: initial;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-meta .cp-duel-edit-field.cp-duel-edit-field--inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-meta .cp-duel-edit-field label,
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-meta .cp-duel-edit-game-number {
+      white-space: nowrap;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-table-field {
+      width: auto;
+      min-width: 0;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-table-field input {
+      width: 100%;
+      min-width: 0;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-meta-actions {
+      gap: 4px;
+      justify-self: end;
+      align-self: center;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-move-btn,
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-delete-btn {
+      width: 25px;
+      min-width: 25px;
+      height: 25px;
+      padding: 0;
+      border-radius: 4px;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--compact,
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--compact .cp-dd,
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--compact .cp-dd-btn,
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field--score input {
+      width: 100%;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field input,
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field.cp-duel-edit-table-field input {
+      font-size: 16px !important;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-edit-row input:not([type="checkbox"]) {
+      font-size: 16px !important;
+    }
+
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-search input,
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-search input[type="text"] {
+      font-size: 16px !important;
+    }
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-flag {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+    flex: 0 0 auto;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-modal-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 17px;
+    font-weight: 600;
+    color: #1d2939;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-modal-title .cp-ccl-vs {
+    font-weight: 400;
+    color: #667286;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-local-times {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin-top: 4px;
+    font-size: 11px;
+    color: #666;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-local-times:empty {
+    display: none;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-flag-sm {
+    width: 14px;
+    height: 14px;
+    object-fit: contain;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-meta {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #667286;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-left: 8px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-team-modal.cp-ccl-results-modal {
+    width: min(100%, 640px);
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-result-note {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #8a5a00;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-split {
+    position: relative;
+    display: inline-flex;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-split > .cp-btn:not(:last-of-type) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-split > .cp-ccl-split-toggle {
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-split > .cp-btn + .cp-ccl-split-toggle {
+    border-left-width: 0;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-split .cp-dd-option.cp-dd-option-report {
+    background: #fff3f3;
+    color: #a12a2a;
+    font-weight: 600;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-split .cp-dd-option.cp-dd-option-report:hover {
+    background: #fde8e8;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-split-toggle.open {
+    filter: brightness(0.95);
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-split .cp-dd-menu {
+    left: auto;
+    right: 0;
+    min-width: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-dd-btn-content.cp-dd-placeholder {
+    color: #8c96a4;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-actions .cp-status-badge {
+    margin-right: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-case-hint {
+    margin-top: 6px;
+    padding: 9px 10px;
+    border: 1px solid #f3dc9a;
+    border-radius: 6px;
+    background: #fff8e1;
+    color: #5c4300;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+    white-space: pre-line;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-case-hint:empty {
+    display: none;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-case-sent {
+    font-size: 14px;
+    line-height: 1.5;
+    color: #344054;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-case-sent a {
+    color: #1a73b7;
+    font-weight: 600;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-case-note {
+    font-size: 12px;
+    color: #8c96a4;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-case-note a {
+    color: #1a73b7;
+    font-weight: 600;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-grid.cp-ccl-games-grid {
+    grid-template-columns: minmax(55px, 1fr) repeat(2, minmax(55px, 1fr));
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-game-player-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: #344054;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-game-player-name span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-duel-edit-field select {
+    width: 100%;
+    height: 30px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    padding: 4px 6px;
+    box-sizing: border-box;
+    font: inherit;
+    font-size: 13px;
+    background: #fff;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-game-mode {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-proposal-in-modal {
+    margin: 0;
+  }
+
+  @media (max-width: 520px) {
+    :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-ccl-actions {
+      width: 100%;
+      margin: 6px 0 0;
+    }
+  }
+
+  /* The Dashboard has its own cp-dd dropdown: undo what the rules above do not set. */
+  :is(.gg-ccl, .cp-team-modal-overlay) .cp-dd-menu {
+    max-width: none;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay) .cp-dd-btn,
+  :is(.gg-ccl, .cp-team-modal-overlay) .cp-dd-option {
+    font-weight: 400;
+  }
+
+  :is(.gg-ccl, .cp-team-modal-overlay, .cp-game-info-overlay) .cp-btn {
+    font-family: inherit;
+  }
+
+  .gg-ccl .cp-ccl-split .cp-dd-option.cp-dd-option-report {
+    font-weight: 600;
+  }
+</style>
+
+<script>
+(function () {
+  // The code below calls initCaptainPage after a change, to reload the page: here, the Dashboard.
+  let onChange = () => {};
+  const initCaptainPage = () => onChange();
+
+  // SHARED BEGIN
+  const AUTH_BASE = window.AUTH_BASE_URL || "https://api.carcassonne.gg";
+  const DUELS_URL = `${AUTH_BASE}/duels`;
+  const DUEL_GAMES_SAVE_URL = (duelId) => `${DUELS_URL}/${encodeURIComponent(duelId)}/games/save`;
+  const DUEL_GAME_BGA_RESULT_URL = (duelId) => `${DUELS_URL}/${encodeURIComponent(duelId)}/games/bga-result`;
+
+  function esc(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+  }
+
+  function toDatetimeLocalFromUtc(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const d = new Date(s);
+    if (!Number.isFinite(d.getTime())) return "";
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const hh = String(d.getUTCHours()).padStart(2, "0");
+    const mi = String(d.getUTCMinutes()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
+  }
+
+  function toUtcIsoFromDatetimeLocal(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
+    if (!m) return null;
+    const yyyy = Number(m[1]);
+    const mm = Number(m[2]);
+    const dd = Number(m[3]);
+    const hh = Number(m[4]);
+    const mi = Number(m[5]);
+    return new Date(Date.UTC(yyyy, mm - 1, dd, hh, mi, 0)).toISOString();
+  } 
+
+  function parseNullableInt(value) {
+    const raw = String(value ?? "").trim();
+    if (!raw) return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return null;
+    return Math.trunc(n);
+  }
+
+  function getDuelWinsLimit(duelFormat) {
+    const raw = String(duelFormat || "").trim().toLowerCase();
+    const match = raw.match(/^bo(\d+)$/);
+    const bestOf = match ? Number(match[1]) : NaN;
+    if (!Number.isFinite(bestOf) || bestOf <= 0) return 2;
+    return Math.max(1, Math.ceil(bestOf / 2));
+  }
+
+  function getEditableDuelCompletion(games, duelFormat) {
+    const winsToFinish = getDuelWinsLimit(duelFormat);
+    let wins1 = 0;
+    let wins2 = 0;
+    (Array.isArray(games) ? games : []).forEach((game) => {
+      const won1 = parseNullableInt(game?.player_1_rank) === 1;
+      const won2 = parseNullableInt(game?.player_2_rank) === 1;
+      if (won1 && !won2) wins1 += 1;
+      if (won2 && !won1) wins2 += 1;
+    });
+    return { complete: wins1 >= winsToFinish || wins2 >= winsToFinish, wins1, wins2, winsToFinish };
+  }
+
+  function showDuelGameInfoDialog(titleText, messageText) {
+    const previousFocus = document.activeElement;
+    const overlay = document.createElement("div");
+    overlay.className = "cp-game-info-overlay";
+    const dialog = document.createElement("div");
+    dialog.className = "cp-game-info-dialog";
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-label", titleText);
+    const title = document.createElement("div");
+    title.className = "cp-game-info-title";
+    title.textContent = titleText;
+    const message = document.createElement("div");
+    message.className = "cp-game-info-text";
+    message.textContent = messageText;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cp-btn cp-btn-primary";
+    button.textContent = "OK";
+    const close = () => {
+      document.removeEventListener("keydown", onKeydown);
+      overlay.remove();
+      previousFocus?.focus();
+    };
+    const onKeydown = (event) => {
+      if (event.key === "Escape") close();
+      if (event.key === "Tab") { event.preventDefault(); button.focus(); }
+    };
+    button.addEventListener("click", close);
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) close(); });
+    document.addEventListener("keydown", onKeydown);
+    dialog.append(title, message, button);
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+    button.focus();
+  }
+
+  function hasValue(value) {
+    return value !== null && value !== undefined && String(value).trim() !== "";
+  }
+
+  function formatTeamLocalTime(teamTimezone, timeUtc) {
+    const tz = String(teamTimezone || "").trim();
+    const ts = Date.parse(String(timeUtc || "").trim());
+    if (!tz || !Number.isFinite(ts)) return "--:--";
+    try {
+      return new Intl.DateTimeFormat("en-GB", {
+        timeZone: tz,
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(ts));
+    } catch (_error) {
+      return "--:--";
+    }
+  }
+
+  function formatTeamLocalDateTime(teamTimezone, timeUtc) {
+    const timezone = String(teamTimezone || "").trim() || "UTC";
+    const ts = Date.parse(String(timeUtc || "").trim());
+    if (!Number.isFinite(ts)) return "-";
+    try {
+      return new Intl.DateTimeFormat("en-GB", {
+        timeZone: timezone,
+        weekday: "short",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(ts));
+    } catch (_error) {
+      return "-";
+    }
+  }
+
+  function formatProposalTimeUtc(timeUtc) {
+    const ts = Date.parse(String(timeUtc || "").trim());
+    if (!Number.isFinite(ts)) return "-";
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "UTC",
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date(ts)) + " UTC";
+  }
+
+  function openMatchTimeLineupResetWarning({ message, confirmLabel, onConfirm }) {
+    const overlay = document.createElement("div");
+    overlay.className = "cp-team-modal-overlay";
+    const modal = document.createElement("div");
+    modal.className = "cp-team-modal";
+    const title = document.createElement("div");
+    title.className = "cp-team-modal-title";
+    title.textContent = "Warning";
+    const warning = document.createElement("div");
+    warning.className = "cp-lineup-reset-warning";
+    warning.textContent = String(message || "");
+    const actions = document.createElement("div");
+    actions.className = "cp-team-modal-actions";
+    const cancelButton = document.createElement("button");
+    cancelButton.type = "button";
+    cancelButton.className = "cp-btn cp-btn-secondary";
+    cancelButton.textContent = "Cancel";
+    const confirmButton = document.createElement("button");
+    confirmButton.type = "button";
+    confirmButton.className = "cp-btn cp-btn-danger";
+    confirmButton.textContent = String(confirmLabel || "Continue");
+    actions.appendChild(cancelButton);
+    actions.appendChild(confirmButton);
+    modal.appendChild(title);
+    modal.appendChild(warning);
+    modal.appendChild(actions);
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+
+    const controller = new AbortController();
+    const close = () => {
+      controller.abort();
+      overlay.remove();
+    };
+    cancelButton.addEventListener("click", close, { signal: controller.signal });
+    confirmButton.addEventListener("click", () => {
+      close();
+      Promise.resolve(typeof onConfirm === "function" ? onConfirm() : null);
+    }, { signal: controller.signal });
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) close();
+    }, { signal: controller.signal });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") close();
+    }, { signal: controller.signal });
+  }
+
+  // "Case #N · In review" links of the active cases about a match (match.cases from the server: a player
+  // gets the cases they sent, an admin every case of the match); null when there are none.
+  function createMatchCaseBadges(cases, className = "") {
+    const list = Array.isArray(cases) ? cases.filter((item) => item && item.id) : [];
+    if (!list.length) return null;
+    const wrap = document.createElement("span");
+    if (className) wrap.className = className;
+    list.forEach((item) => {
+      const link = document.createElement("a");
+      link.className = "cp-status-badge cp-status-badge-case";
+      link.href = item.link || `/player-hub/cases?id=${encodeURIComponent(String(item.id))}`;
+      link.textContent = `Case #${item.id} · In review`;
+      link.title = [item.type_label, item.category_label].filter(Boolean).join(" · ") || "Case";
+      wrap.appendChild(link);
+    });
+    return wrap;
+  }
+
+  const CCL_MATCH_URL = (matchId) => `${AUTH_BASE}/ccl/matches/${encodeURIComponent(matchId)}`;
+
+  function cclPlayerName(player) {
+    return String(player?.bga_nickname || player?.name || player?.id || "TBD").trim();
+  }
+
+  function cclOpponent(match) {
+    return match.my_side === 1 ? match.player_2 : match.player_1;
+  }
+
+  function isCclActiveProposal(match) {
+    return ["pending", "change_pending"].includes(String(match?.proposed_time_status || "").toLowerCase())
+      && hasValue(match?.proposed_time_utc)
+      && hasValue(match?.proposed_time_by_player_id);
+  }
+
+  // "Sun, 22 Nov, 8:00" in the given timezone (no year, no leading zero on the hour).
+  function formatCclLocalDayTime(timezone, timeUtc) {
+    const ts = Date.parse(String(timeUtc || "").trim());
+    if (!Number.isFinite(ts)) return "-";
+    try {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+        timeZone: String(timezone || "").trim() || "UTC",
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(new Date(ts)).map((part) => [part.type, part.value]));
+      return `${parts.weekday}, ${parts.day} ${parts.month}, ${Number(parts.hour)}:${parts.minute}`;
+    } catch (_error) {
+      return "-";
+    }
+  }
+
+  // One line per player (player 1 first): association flag + text from `formatTime(timezone)`.
+  function cclPlayerTimeLinesHtml(match, formatTime) {
+    return [match.player_1, match.player_2].filter(Boolean).map((player) => {
+      const flag = player.association_flag ? `<img class="cp-ccl-flag-sm" src="${esc(player.association_flag)}" alt="">` : "";
+      const timezone = String(player.timezone || "").trim() || "UTC";
+      return `<div class="cp-time-local-line">${flag}<span>${esc(formatTime(timezone))}</span></div>`;
+    }).join("");
+  }
+
+  // Each player's local day and time, from the timezone of their association's team.
+  function cclLocalTimeHtml(match, timeUtc) {
+    return cclPlayerTimeLinesHtml(match, (timezone) => formatCclLocalDayTime(timezone, timeUtc));
+  }
+
+  // Short "Local time: HH:MM" per player.
+  function cclShortLocalTimeHtml(match, timeUtc) {
+    return cclPlayerTimeLinesHtml(match, (timezone) => `Local time: ${formatTeamLocalTime(timezone, timeUtc)}`);
+  }
+
+  // The viewer's own timezone in this match (UTC when not a participant).
+  function cclViewerTimezone(match) {
+    const me = match.my_side === 1 ? match.player_1 : match.my_side === 2 ? match.player_2 : null;
+    return String(me?.timezone || "").trim() || "UTC";
+  }
+
+  // Deadline in the viewer's timezone; a 23:59 UTC deadline is shown as the following 0:00.
+  function formatCclDeadline(match) {
+    let ts = Date.parse(String(match.deadline_utc || "").trim());
+    if (!Number.isFinite(ts)) return "-";
+    if (new Date(ts).getUTCMinutes() === 59) ts = Math.ceil((ts + 1) / 60000) * 60000;
+    return formatCclViewerTime(match, new Date(ts).toISOString());
+  }
+
+  // A time in the viewer's timezone, e.g. "Mon, 23 Nov 2026, 08:00 (Asia/Hong_Kong)".
+  function formatCclViewerTime(match, timeUtc) {
+    const timezone = cclViewerTimezone(match);
+    const text = formatTeamLocalDateTime(timezone, timeUtc);
+    return timezone === "UTC" ? `${text} UTC` : `${text} (${timezone})`;
+  }
+
+  async function cclRequest(url, method, body) {
+    const response = await fetch(url, {
+      method,
+      credentials: "include",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result?.ok) throw new Error(result?.message || "Request failed.");
+    return result;
+  }
+
+  function createCclModal(titleText) {
+    const overlay = document.createElement("div");
+    overlay.className = "cp-team-modal-overlay";
+    const modal = document.createElement("div");
+    modal.className = "cp-team-modal";
+    const title = document.createElement("div");
+    title.className = "cp-team-modal-title";
+    title.textContent = titleText;
+    const fields = document.createElement("div");
+    fields.className = "cp-team-modal-fields";
+    const error = document.createElement("div");
+    error.className = "cp-edit-error cp-hidden";
+    const actions = document.createElement("div");
+    actions.className = "cp-team-modal-actions";
+    modal.append(title, fields, error, actions);
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+
+    const controller = new AbortController();
+    const close = () => {
+      controller.abort();
+      overlay.remove();
+    };
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) close();
+    }, { signal: controller.signal });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") close();
+    }, { signal: controller.signal });
+
+    const addField = (labelText, control, parent = fields) => {
+      const row = document.createElement("div");
+      row.className = "cp-edit-row";
+      const label = document.createElement("label");
+      label.textContent = labelText;
+      row.append(label, control);
+      parent.appendChild(row);
+      return row;
+    };
+    const addButton = (text, className, onClick) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `cp-btn ${className}`;
+      button.textContent = text;
+      button.addEventListener("click", onClick, { signal: controller.signal });
+      actions.appendChild(button);
+      return button;
+    };
+    const setError = (message) => {
+      error.textContent = String(message || "");
+      error.classList.toggle("cp-hidden", !message);
+    };
+    // Runs a request with the buttons disabled; closes the modal and runs `after` (reloads the page) on success.
+    const submit = async (work, after = initCaptainPage) => {
+      setError("");
+      const buttons = Array.from(modal.querySelectorAll("button"));
+      buttons.forEach((button) => { button.disabled = true; });
+      try {
+        await work();
+        close();
+        after();
+      } catch (requestError) {
+        setError(requestError?.message || "Request failed.");
+      } finally {
+        buttons.forEach((button) => { button.disabled = false; });
+      }
+    };
+    return { modal, fields, addField, addButton, setError, submit, close, signal: controller.signal };
+  }
+
+  function createCclDatetimeInput(value) {
+    const input = document.createElement("input");
+    input.type = "datetime-local";
+    input.value = toDatetimeLocalFromUtc(value);
+    return input;
+  }
+
+  // "[flag1] Player 1 vs Player 2 [flag2]" heading of the CCL modals.
+  function createCclMatchTitle(match) {
+    const summary = document.createElement("div");
+    summary.className = "cp-ccl-modal-title";
+    const appendFlag = (player) => {
+      if (!player?.association_flag) return;
+      const flag = document.createElement("img");
+      flag.className = "cp-ccl-flag";
+      flag.src = player.association_flag;
+      flag.alt = "";
+      summary.appendChild(flag);
+    };
+    const appendText = (text, className = "") => {
+      const span = document.createElement("span");
+      span.textContent = text;
+      if (className) span.className = className;
+      summary.appendChild(span);
+    };
+    appendFlag(match.player_1);
+    appendText(cclPlayerName(match.player_1));
+    appendText("vs", "cp-ccl-vs");
+    appendText(cclPlayerName(match.player_2));
+    appendFlag(match.player_2);
+    return summary;
+  }
+
+  // Players propose a time, counter the opponent's proposal or accept it.
+  function openCclTimeProposalModal(match) {
+    const hasActiveProposal = isCclActiveProposal(match);
+    const myPlayerId = String((match.my_side === 1 ? match.player_1 : match.player_2)?.id || "");
+    const isIncoming = hasActiveProposal && match.proposed_time_by_player_id !== myPlayerId;
+    const isOwn = hasActiveProposal && match.proposed_time_by_player_id === myPlayerId;
+    const ui = createCclModal(isIncoming
+      ? "Review match time proposal"
+      : isOwn ? "Edit match time proposal" : hasValue(match.time_utc) ? "Propose another match time" : "Propose match time");
+
+    ui.fields.appendChild(createCclMatchTitle(match));
+    if (hasValue(match.time_utc)) {
+      const current = document.createElement("div");
+      current.className = "cp-time-modal-current";
+      current.textContent = `Current match time: ${formatProposalTimeUtc(match.time_utc)}`;
+      ui.fields.appendChild(current);
+    }
+    if (hasValue(match.deadline_utc)) {
+      const deadline = document.createElement("div");
+      deadline.className = "cp-time-modal-current";
+      deadline.textContent = `Play before: ${formatCclDeadline(match)}`;
+      ui.fields.appendChild(deadline);
+    }
+    if (isIncoming) {
+      const proposed = document.createElement("div");
+      proposed.className = "cp-time-proposal-panel is-incoming cp-ccl-proposal-in-modal";
+      proposed.innerHTML = `<div class="cp-time-proposal-title">${esc(cclPlayerName(cclOpponent(match)))} proposes</div>
+        <div>${esc(formatProposalTimeUtc(match.proposed_time_utc))}</div>
+        ${cclLocalTimeHtml(match, match.proposed_time_utc)}`;
+      ui.fields.appendChild(proposed);
+    }
+
+    const timeInput = createCclDatetimeInput(isOwn ? match.proposed_time_utc : "");
+    const timeRow = ui.addField(isIncoming ? "Another time, UTC" : "Proposed time, UTC", timeInput);
+    const localPreview = document.createElement("div");
+    localPreview.className = "cp-ccl-local-times";
+    timeRow.appendChild(localPreview);
+    const refreshPreview = () => {
+      const timeUtc = toUtcIsoFromDatetimeLocal(timeInput.value);
+      localPreview.innerHTML = timeUtc ? cclShortLocalTimeHtml(match, timeUtc) : "";
+    };
+    refreshPreview();
+    timeInput.addEventListener("input", refreshPreview, { signal: ui.signal });
+    timeInput.addEventListener("change", refreshPreview, { signal: ui.signal });
+
+    const snapshot = {
+      expected_proposed_time_utc: match.proposed_time_utc || null,
+      expected_proposed_time_by_player_id: match.proposed_time_by_player_id || null,
+      expected_proposed_time_status: match.proposed_time_status || null,
+    };
+    // A time in the past is allowed (e.g. a match already played) after the player confirms it.
+    const confirmPastTime = (timeUtc, confirmLabel, onConfirm) => {
+      if (Date.parse(timeUtc) > Date.now()) return false;
+      openMatchTimeLineupResetWarning({
+        message: `The match time ${formatProposalTimeUtc(timeUtc)} is in the past. Are you sure you want to continue?`,
+        confirmLabel,
+        onConfirm,
+      });
+      return true;
+    };
+    const sendProposal = (pastConfirmed = false) => {
+      ui.setError("");
+      const proposedTimeUtc = toUtcIsoFromDatetimeLocal(timeInput.value);
+      if (!proposedTimeUtc) {
+        ui.setError("Choose a match time.");
+        return;
+      }
+      if (!pastConfirmed && confirmPastTime(proposedTimeUtc, "Yes, send", () => sendProposal(true))) return;
+      ui.submit(() => (
+        cclRequest(`${CCL_MATCH_URL(match.id)}/time-proposal`, "POST", { proposed_time_utc: proposedTimeUtc, ...snapshot })
+      ));
+    };
+    const acceptProposal = (pastConfirmed = false) => {
+      ui.setError("");
+      if (!pastConfirmed && confirmPastTime(match.proposed_time_utc, "Yes, accept", () => acceptProposal(true))) return;
+      ui.submit(() => cclRequest(`${CCL_MATCH_URL(match.id)}/time-proposal/accept`, "PATCH", snapshot));
+    };
+
+    // Withdraws the own proposal; the match keeps its current time.
+    if (isOwn) {
+      ui.addButton("Delete", "cp-btn-danger", () => ui.submit(() => (
+        cclRequest(`${CCL_MATCH_URL(match.id)}/time-proposal`, "DELETE", snapshot)
+      )));
+    }
+    ui.addButton("Cancel", "cp-btn-secondary", ui.close);
+    ui.addButton(isIncoming ? "Send another time" : isOwn ? "Update proposal" : "Send proposal", isIncoming ? "cp-btn-secondary" : "cp-btn-primary", () => sendProposal());
+    if (isIncoming) ui.addButton("Accept time", "cp-btn-primary", () => acceptProposal());
+  }
+
+  const isCclResultEditableStatus = (status) => ["done", "error"].includes(String(status || "").trim().toLowerCase());
+  // Forfeit Win: a player conceded before any game (duels.result_type, auth-server/src/ccl-bracket.js).
+  const isCclForfeit = (match) => String(match?.result_type || "").trim().toLowerCase() === "forfeit";
+  const isCclNoShowGame = (game) => String(game?.status || "").trim().toLowerCase() === "no show";
+  const isCclPendingGame = (game) => !!game?.isNewLocal && !game.bgaResultLoaded && !isCclNoShowGame(game);
+  // A game with a score, a rank or a No show (isCclGamePlayed in auth-server/src/ccl-cases.js).
+  const isCclGamePlayed = (game) => (
+    [game?.player_1_score, game?.player_2_score, game?.player_1_rank, game?.player_2_rank].some(hasValue)
+    || isCclNoShowGame(game)
+  );
+
+  function createCclPendingGame(duelId, gameNumber) {
+    return {
+      id: `${duelId}-game-${gameNumber}-${Date.now()}`,
+      bga_table_id: "",
+      game_number: gameNumber,
+      player_1_score: null,
+      player_2_score: null,
+      player_1_rank: null,
+      player_2_rank: null,
+      player_1_clock: 0,
+      player_2_clock: 0,
+      status: "",
+      isNewLocal: true,
+      addMode: "",
+      bgaResultLoaded: false,
+    };
+  }
+
+  // Game-by-game result editor of a CCL match; mirrors the Challenge result editor.
+  // `readOnly` shows the saved games with every control locked and no add, move or delete.
+  function createCclGamesEditor(match, { readOnly = false } = {}) {
+    const duelId = String(match.id || "");
+    const root = document.createElement("div");
+    root.className = "cp-duel-edit-panel";
+    const savedGames = (Array.isArray(match.games) ? match.games : []).map((game, index) => ({
+      id: String(game?.id || `${duelId}-${index + 1}`),
+      bga_table_id: String(game?.bga_table_id || "").trim(),
+      game_number: index + 1,
+      player_1_score: parseNullableInt(game?.player_1_score),
+      player_2_score: parseNullableInt(game?.player_2_score),
+      player_1_rank: parseNullableInt(game?.player_1_rank),
+      player_2_rank: parseNullableInt(game?.player_2_rank),
+      player_1_clock: parseNullableInt(game?.player_1_clock) === 1 ? 1 : 0,
+      player_2_clock: parseNullableInt(game?.player_2_clock) === 1 ? 1 : 0,
+      status: String(game?.status || "").trim(),
+      isNewLocal: false,
+    }));
+    const state = {
+      games: savedGames.length || readOnly ? savedGames : [createCclPendingGame(duelId, 1)],
+      saving: false,
+      error: "",
+    };
+    const players = { player1: match.player_1, player2: match.player_2 };
+    const isBusy = () => state.saving || state.games.some((game) => game.fetchingBgaResult);
+    const renumber = () => state.games.forEach((game, index) => { game.game_number = index + 1; });
+    const setWinner = (game, side) => {
+      game.player_1_rank = side === "player1" ? 1 : 0;
+      game.player_2_rank = side === "player2" ? 1 : 0;
+    };
+    const applyNoShow = (game, side) => {
+      const isPlayer1 = side === "player1";
+      Object.assign(game, {
+        status: "No show",
+        bga_table_id: "",
+        player_1_score: isPlayer1 ? 0 : 1,
+        player_2_score: isPlayer1 ? 1 : 0,
+        player_1_clock: 0,
+        player_2_clock: 0,
+        bgaResultError: "",
+      });
+      setWinner(game, isPlayer1 ? "player2" : "player1");
+    };
+    // Our dropdown (cp-dd) in place of a native select; `disabled` also locks it.
+    const createSelect = (value, options, onChange, disabled = false) => createCclDropdown(
+      options.map(([optionValue, label]) => ({ value: optionValue, label })),
+      { value, onChange, disabled: isBusy() || disabled || readOnly }
+    ).root;
+    const createButton = (text, className, onClick, disabled = false) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `cp-btn ${className}`;
+      button.textContent = text;
+      button.disabled = isBusy() || disabled;
+      button.addEventListener("click", onClick);
+      return button;
+    };
+    const createInlineField = (labelText, control) => {
+      const field = document.createElement("div");
+      field.className = "cp-duel-edit-field cp-duel-edit-field--inline";
+      const label = document.createElement("label");
+      label.textContent = labelText;
+      field.append(label, control);
+      return field;
+    };
+    const createValue = (text) => {
+      const value = document.createElement("div");
+      value.className = "cp-duel-edit-game-number";
+      value.textContent = text;
+      return value;
+    };
+    const createDeleteButton = (index) => createButton("Delete", "cp-btn-danger cp-duel-edit-delete-btn", () => {
+      state.games.splice(index, 1);
+      renumber();
+      state.error = "";
+      render();
+    });
+
+    const createPendingGame = (game, index) => {
+      const wrap = document.createElement("div");
+      wrap.className = "cp-duel-edit-game";
+      const meta = document.createElement("div");
+      meta.className = "cp-duel-edit-meta";
+      const mode = createSelect(game.addMode || "", [
+        ["", "Select how to add the game"],
+        ["table", "BGA Table ID"],
+        ["player1", `${cclPlayerName(players.player1)} - No show`],
+        ["player2", `${cclPlayerName(players.player2)} - No show`],
+      ], (nextValue) => {
+        game.addMode = nextValue;
+        game.bgaResultError = "";
+        if (nextValue === "player1" || nextValue === "player2") applyNoShow(game, nextValue);
+        state.error = "";
+        render();
+      });
+      mode.classList.add("cp-ccl-game-mode");
+      const modeField = document.createElement("div");
+      modeField.className = "cp-duel-edit-field";
+      modeField.appendChild(mode);
+      const actions = document.createElement("div");
+      actions.className = "cp-duel-edit-meta-actions";
+      actions.appendChild(createDeleteButton(index));
+      meta.append(createInlineField("Game #", createValue(String(game.game_number))), modeField, actions);
+      wrap.appendChild(meta);
+      if (game.addMode !== "table") return wrap;
+
+      const importRow = document.createElement("div");
+      importRow.className = "cp-duel-game-import";
+      const input = document.createElement("input");
+      input.id = `ccl-bga-table-${game.id}`;
+      input.type = "text";
+      input.inputMode = "numeric";
+      input.maxLength = 10;
+      input.value = game.bga_table_id || "";
+      input.disabled = isBusy();
+      const tableField = createInlineField("Table ID", input);
+      tableField.classList.add("cp-duel-edit-table-field");
+      tableField.querySelector("label").htmlFor = input.id;
+      const message = document.createElement("div");
+      message.className = "cp-duel-game-import-message";
+      message.setAttribute("role", "status");
+      const fetchButton = createButton(game.fetchingBgaResult ? "Getting..." : "Get BGA result", "cp-btn-secondary", async () => {
+        const tableId = game.bga_table_id;
+        if (state.games.some((other) => other !== game && other.bga_table_id === tableId)) {
+          game.bgaResultError = "This Table ID is already included in the match.";
+          updateValidation();
+          return;
+        }
+        game.fetchingBgaResult = true;
+        game.bgaResultError = "";
+        render();
+        try {
+          const result = await cclRequest(DUEL_GAME_BGA_RESULT_URL(duelId), "POST", { bga_table_id: tableId });
+          if (!result.game) throw new Error("Could not load the BGA result. Please try again.");
+          Object.assign(game, result.game, { status: "" });
+          game.bgaResultLoaded = true;
+        } catch (error) {
+          game.bgaResultError = error?.message || "Could not load the BGA result. Please try again.";
+        } finally {
+          game.fetchingBgaResult = false;
+          render();
+        }
+      });
+      const updateValidation = () => {
+        const value = input.value.trim();
+        const valid = /^\d{9,10}$/.test(value);
+        input.setAttribute("aria-invalid", String(!!value && !valid));
+        message.textContent = value && !valid ? "Table ID must contain 9 or 10 digits." : game.bgaResultError || "";
+        fetchButton.disabled = !valid || isBusy();
+      };
+      input.addEventListener("input", () => {
+        game.bga_table_id = input.value.trim();
+        game.bgaResultError = "";
+        updateValidation();
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        fetchButton.click();
+      });
+      importRow.append(tableField, fetchButton);
+      wrap.append(importRow, message);
+      updateValidation();
+      return wrap;
+    };
+
+    const createGame = (game, index) => {
+      const isNoShow = isCclNoShowGame(game);
+      const wrap = document.createElement("div");
+      wrap.className = "cp-duel-edit-game";
+      const meta = document.createElement("div");
+      meta.className = "cp-duel-edit-meta";
+      let tableField;
+      if (isNoShow) {
+        const side = parseNullableInt(game.player_1_rank) === 0 ? "player1" : "player2";
+        tableField = createInlineField("No show", createValue(cclPlayerName(players[side])));
+      } else {
+        tableField = createInlineField("Table ID", createValue(game.bga_table_id || "-"));
+      }
+      tableField.classList.add("cp-duel-edit-table-field");
+      const move = (offset) => {
+        const [moved] = state.games.splice(index, 1);
+        state.games.splice(index + offset, 0, moved);
+        renumber();
+        state.error = "";
+        render();
+      };
+      const actions = document.createElement("div");
+      actions.className = "cp-duel-edit-meta-actions";
+      if (readOnly) actions.classList.add("cp-hidden");
+      const up = createButton("↑", "cp-btn-secondary cp-duel-edit-move-btn", () => move(-1), index === 0);
+      up.title = "Move up";
+      up.setAttribute("aria-label", "Move up");
+      const down = createButton("↓", "cp-btn-secondary cp-duel-edit-move-btn", () => move(1), index === state.games.length - 1);
+      down.title = "Move down";
+      down.setAttribute("aria-label", "Move down");
+      actions.append(up, down, createDeleteButton(index));
+      meta.append(createInlineField("Game #", createValue(String(game.game_number))), tableField, actions);
+      wrap.appendChild(meta);
+
+      const playersRow = document.createElement("div");
+      playersRow.className = "cp-duel-edit-players";
+      [["player1", "player_1"], ["player2", "player_2"]].forEach(([side, prefix]) => {
+        const card = document.createElement("div");
+        card.className = "cp-duel-edit-player";
+        const name = document.createElement("div");
+        name.className = "cp-ccl-game-player-name";
+        if (players[side]?.association_flag) {
+          const flag = document.createElement("img");
+          flag.className = "cp-ccl-flag-sm";
+          flag.src = players[side].association_flag;
+          flag.alt = "";
+          name.appendChild(flag);
+        }
+        const nameText = document.createElement("span");
+        nameText.textContent = cclPlayerName(players[side]);
+        name.appendChild(nameText);
+
+        const grid = document.createElement("div");
+        grid.className = "cp-duel-edit-grid cp-ccl-games-grid";
+        const addCell = (labelText, control, extraClass) => {
+          const field = document.createElement("div");
+          field.className = `cp-duel-edit-field ${extraClass}`;
+          const label = document.createElement("label");
+          label.textContent = labelText;
+          field.append(label, control);
+          grid.appendChild(field);
+        };
+        const score = document.createElement("input");
+        score.type = "number";
+        score.step = "1";
+        score.value = hasValue(game[`${prefix}_score`]) ? String(game[`${prefix}_score`]) : "";
+        score.readOnly = isNoShow || readOnly;
+        score.disabled = isBusy();
+        score.addEventListener("input", () => { game[`${prefix}_score`] = parseNullableInt(score.value); });
+        addCell("Score", score, "cp-duel-edit-field--score");
+
+        const won = createSelect(hasValue(game[`${prefix}_rank`]) ? String(game[`${prefix}_rank`]) : "",
+          [["", ""], ["1", "Yes"], ["0", "No"]], (nextValue) => {
+            if (nextValue === "1") setWinner(game, side);
+            else if (nextValue === "0") setWinner(game, side === "player1" ? "player2" : "player1");
+            else game[`${prefix}_rank`] = null;
+            render();
+          }, isNoShow);
+        addCell("Won", won, "cp-duel-edit-field--compact");
+
+        const clock = createSelect(game[`${prefix}_clock`] === 1 ? "1" : "", [["", ""], ["1", "Yes"]], (nextValue) => {
+          game[`${prefix}_clock`] = nextValue === "1" ? 1 : 0;
+        }, isNoShow);
+        addCell("Time loss", clock, "cp-duel-edit-field--compact");
+
+        card.append(name, grid);
+        playersRow.appendChild(card);
+      });
+      wrap.appendChild(playersRow);
+      return wrap;
+    };
+
+    const render = () => {
+      root.innerHTML = "";
+      const gamesWrap = document.createElement("div");
+      gamesWrap.className = "cp-duel-edit-games";
+      state.games.forEach((game, index) => {
+        gamesWrap.appendChild(isCclPendingGame(game) ? createPendingGame(game, index) : createGame(game, index));
+      });
+      if (readOnly) {
+        if (!state.games.length) {
+          const empty = document.createElement("div");
+          empty.className = "cp-ccl-meta";
+          empty.textContent = "No games saved for this match.";
+          gamesWrap.appendChild(empty);
+        }
+        root.appendChild(gamesWrap);
+        return;
+      }
+      const actions = document.createElement("div");
+      actions.className = "cp-duel-edit-actions";
+      actions.appendChild(createButton("Add Game", "cp-btn-secondary", () => {
+        const format = String(match.duel_format || "Bo3");
+        const completion = getEditableDuelCompletion(state.games, format);
+        if (completion.complete) {
+          showDuelGameInfoDialog("Match already complete",
+            `This ${format} match already has a deciding result (${completion.wins1}–${completion.wins2}). You cannot add another game after a player has reached ${completion.winsToFinish} ${completion.winsToFinish === 1 ? "win" : "wins"}. To correct the result, edit or delete an existing game first.`);
+          return;
+        }
+        if (state.games.some(isCclPendingGame)) {
+          showDuelGameInfoDialog("Finish adding the current game",
+            "Get the BGA result by Table ID or choose a No show for the current game before adding another one.");
+          return;
+        }
+        state.games.push(createCclPendingGame(duelId, state.games.length + 1));
+        state.error = "";
+        render();
+      }));
+      const error = document.createElement("div");
+      error.className = `cp-edit-error${state.error ? "" : " cp-hidden"}`;
+      error.textContent = state.error;
+      root.append(gamesWrap, actions, error);
+    };
+    render();
+
+    const validate = () => {
+      for (const game of state.games) {
+        if (isCclPendingGame(game)) return "Get the BGA result or choose a No show for each new game before saving.";
+        if (!isCclNoShowGame(game) && !/^\d{9,10}$/.test(String(game.bga_table_id || ""))) {
+          return "Table ID must contain 9 or 10 digits.";
+        }
+        if ((parseNullableInt(game.player_1_rank) === 1) === (parseNullableInt(game.player_2_rank) === 1)) {
+          return "Select the player who won each game.";
+        }
+      }
+      return "";
+    };
+
+    return {
+      root,
+      isBusy,
+      validate() {
+        state.error = validate();
+        render();
+        return state.error;
+      },
+      payload() {
+        renumber();
+        return state.games.map((game) => ({
+          id: game.id,
+          duel_id: duelId,
+          bga_table_id: String(game.bga_table_id || "").trim(),
+          game_number: game.game_number,
+          player_1_score: parseNullableInt(game.player_1_score),
+          player_2_score: parseNullableInt(game.player_2_score),
+          player_1_rank: parseNullableInt(game.player_1_rank),
+          player_2_rank: parseNullableInt(game.player_2_rank),
+          player_1_clock: game.player_1_clock === 1 ? 1 : 0,
+          player_2_clock: game.player_2_clock === 1 ? 1 : 0,
+          status: isCclNoShowGame(game) ? "No show" : "",
+        }));
+      },
+    };
+  }
+
+  function openCclResultsModal(match) {
+    const ui = createCclModal("Edit match results");
+    ui.modal.classList.add("cp-ccl-results-modal");
+    ui.fields.appendChild(createCclMatchTitle(match));
+    if (match.result_edit_until && match.my_side) {
+      const note = document.createElement("div");
+      note.className = "cp-time-modal-current";
+      note.textContent = `Result editing is available until ${formatCclViewerTime(match, match.result_edit_until)}.`;
+      ui.fields.appendChild(note);
+    }
+    const editor = createCclGamesEditor(match);
+    ui.fields.appendChild(editor.root);
+    ui.addButton("Cancel", "cp-btn-secondary", ui.close);
+    ui.addButton("Save", "cp-btn-primary", () => {
+      if (editor.isBusy() || editor.validate()) return;
+      ui.submit(() => cclRequest(DUEL_GAMES_SAVE_URL(match.id), "POST", { games: editor.payload() }));
+    });
+  }
+
+  function cclProposalSides(match) {
+    const proposer = match.player_1?.id === match.proposed_time_by_player_id ? match.player_1 : match.player_2;
+    const awaiting = proposer === match.player_1 ? match.player_2 : match.player_1;
+    return { proposer, awaiting };
+  }
+
+  // `canAcceptForPlayer`: a global admin may accept the time for the awaiting player
+  // (e.g. that player cannot create an account on the site).
+  // `cancelAs`: "admin" (tournament admin) or "player" shows Cancel request, e.g. for a match played
+  // before the proposal was answered.
+  function createCclProposalPanel(match, { canAcceptForPlayer = false, cancelAs = "" } = {}) {
+    if (!isCclActiveProposal(match)) return null;
+    const { proposer, awaiting } = cclProposalSides(match);
+    const panel = document.createElement("div");
+    panel.className = "cp-time-proposal-panel";
+    panel.classList.toggle("is-incoming", !!match.my_side && awaiting?.id === (match.my_side === 1 ? match.player_1 : match.player_2)?.id);
+    panel.innerHTML = `<div class="cp-time-proposal-title">${esc(
+      match.proposed_time_status === "change_pending" ? "New time proposed by " : "Match time proposed by "
+    )}${esc(cclPlayerName(proposer))}</div>
+      <div>${esc(formatProposalTimeUtc(match.proposed_time_utc))}</div>
+      ${cclLocalTimeHtml(match, match.proposed_time_utc)}
+      <div class="cp-time-proposal-footer">
+        <span class="cp-time-proposal-meta">Waiting for ${esc(cclPlayerName(awaiting))}</span>
+      </div>`;
+    if (canAcceptForPlayer) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "cp-edit-btn";
+      button.textContent = `Accept for ${cclPlayerName(awaiting)}`;
+      button.addEventListener("click", () => openCclAdminAcceptTimeModal(match));
+      panel.querySelector(".cp-time-proposal-footer").appendChild(button);
+    }
+    if (cancelAs) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "cp-edit-btn";
+      button.textContent = "Cancel request";
+      button.addEventListener("click", () => openCclCancelProposalModal(match, cancelAs === "admin"));
+      panel.querySelector(".cp-time-proposal-footer").appendChild(button);
+    }
+    return panel;
+  }
+
+  // Cancels the pending time proposal; the match keeps its current time.
+  function openCclCancelProposalModal(match, asAdmin) {
+    const { proposer } = cclProposalSides(match);
+    const ui = createCclModal("Cancel time request");
+    ui.fields.appendChild(createCclMatchTitle(match));
+    const note = document.createElement("div");
+    note.className = "cp-time-modal-current";
+    note.textContent = `${cclPlayerName(proposer)} proposed ${formatProposalTimeUtc(match.proposed_time_utc)}. `
+      + (hasValue(match.time_utc)
+        ? `The request is cancelled; the match keeps its time ${formatProposalTimeUtc(match.time_utc)}.`
+        : "The request is cancelled; the match stays without a time.");
+    ui.fields.appendChild(note);
+    ui.addButton("Back", "cp-btn-secondary", ui.close);
+    ui.addButton("Cancel request", "cp-btn-danger", () => ui.submit(() => (
+      cclRequest(`${CCL_MATCH_URL(match.id)}/time-proposal`, "DELETE", {
+        ...(asAdmin ? { as_admin: true } : {}),
+        expected_proposed_time_utc: match.proposed_time_utc || null,
+        expected_proposed_time_by_player_id: match.proposed_time_by_player_id || null,
+        expected_proposed_time_status: match.proposed_time_status || null,
+      })
+    )));
+  }
+
+  // Global admin: accepts the pending proposal on behalf of the player it waits for.
+  function openCclAdminAcceptTimeModal(match) {
+    const { proposer, awaiting } = cclProposalSides(match);
+    const ui = createCclModal("Accept match time for a player");
+    ui.fields.appendChild(createCclMatchTitle(match));
+    if (hasValue(match.time_utc)) {
+      const current = document.createElement("div");
+      current.className = "cp-time-modal-current";
+      current.textContent = `Current match time: ${formatProposalTimeUtc(match.time_utc)}`;
+      ui.fields.appendChild(current);
+    }
+    const proposed = document.createElement("div");
+    proposed.className = "cp-time-proposal-panel is-incoming cp-ccl-proposal-in-modal";
+    proposed.innerHTML = `<div class="cp-time-proposal-title">${esc(cclPlayerName(proposer))} proposes</div>
+      <div>${esc(formatProposalTimeUtc(match.proposed_time_utc))}</div>
+      ${cclLocalTimeHtml(match, match.proposed_time_utc)}`;
+    ui.fields.appendChild(proposed);
+    const note = document.createElement("div");
+    note.className = "cp-time-modal-current";
+    note.textContent = `You accept this time on behalf of ${cclPlayerName(awaiting)}. It becomes the match time.`;
+    ui.fields.appendChild(note);
+    ui.addButton("Cancel", "cp-btn-secondary", ui.close);
+    ui.addButton(`Accept for ${cclPlayerName(awaiting)}`, "cp-btn-primary", () => ui.submit(() => (
+      cclRequest(`${CCL_MATCH_URL(match.id)}/time-proposal/accept`, "PATCH", {
+        as_admin: true,
+        expected_proposed_time_utc: match.proposed_time_utc || null,
+        expected_proposed_time_by_player_id: match.proposed_time_by_player_id || null,
+        expected_proposed_time_status: match.proposed_time_status || null,
+      })
+    )));
+  }
+
+  // ---- CCL cases: a player reports a problem with a match (auth-server/src/ccl-cases.js) ----
+  const CCL_DASHBOARD_URL = "https://carcassonne.gg/player-hub/dashboard/";
+  const CCL_CASE_TYPE_LABELS = {
+    problem: "Match problem", complaint: "Complaint", request: "Request", feedback: "Feedback",
+  };
+  const CCL_CASE_CATEGORY_LABELS = {
+    scheduling: "Scheduling the match time",
+    not_played: "Match was not played",
+    incomplete: "Match not finished",
+    result_dispute: "Wrong match result",
+    no_show: "No-show",
+    conduct: "Rule violation or opponent's behaviour",
+    general: "Other question for admins",
+  };
+  let cclSplitMenusBound = false;
+
+  function closeCclSplitMenus(except = null) {
+    document.querySelectorAll(".cp-ccl-split .cp-dd-menu.open").forEach((menu) => {
+      if (menu === except) return;
+      menu.classList.remove("open");
+      menu.style.maxHeight = "0px";
+      menu.parentElement?.querySelector(".cp-ccl-split-toggle")?.classList.remove("open");
+    });
+  }
+
+  // `mainButton` (optional) with an arrow that opens a menu of { label, onClick, className? } items.
+  function createCclSplitAction(mainButton, items) {
+    if (!cclSplitMenusBound) {
+      cclSplitMenusBound = true;
+      document.addEventListener("click", (event) => {
+        if (!event.target.closest?.(".cp-ccl-split")) closeCclSplitMenus();
+      });
+    }
+    const root = document.createElement("div");
+    root.className = "cp-ccl-split";
+    if (mainButton) root.appendChild(mainButton);
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "cp-btn cp-btn-secondary cp-ccl-split-toggle";
+    toggle.textContent = "▾";
+    toggle.setAttribute("aria-haspopup", "menu");
+    toggle.setAttribute("aria-label", "More actions");
+    const menu = document.createElement("div");
+    menu.className = "cp-dd-menu";
+    menu.setAttribute("role", "menu");
+    items.forEach((item) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = `cp-dd-option ${item.className || ""}`.trim();
+      option.textContent = item.label;
+      option.addEventListener("click", (event) => {
+        event.stopPropagation();
+        closeCclSplitMenus();
+        item.onClick();
+      });
+      menu.appendChild(option);
+    });
+    toggle.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const isOpen = menu.classList.contains("open");
+      closeCclSplitMenus(menu);
+      menu.classList.toggle("open", !isOpen);
+      menu.style.maxHeight = isOpen ? "0px" : `${menu.scrollHeight}px`;
+      toggle.classList.toggle("open", !isOpen);
+    });
+    root.append(toggle, menu);
+    return root;
+  }
+
+  function createCclCaseTextarea() {
+    const textarea = document.createElement("textarea");
+    textarea.maxLength = 5000;
+    textarea.placeholder = "Describe what happened";
+    return textarea;
+  }
+
+  function createCclReadonlyInput(value) {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = value;
+    input.readOnly = true;
+    input.className = "cp-readonly-input";
+    return input;
+  }
+
+  // Shown once the case is saved; the page reloads underneath.
+  function showCclCaseSent(result) {
+    const ui = createCclModal(result?.appended ? "Case updated" : "Case sent");
+    const message = document.createElement("div");
+    message.className = "cp-ccl-case-sent";
+    const link = document.createElement("a");
+    link.href = CCL_DASHBOARD_URL;
+    link.target = "_top";
+    link.textContent = "Dashboard";
+    message.append(
+      result?.appended
+        ? "You already had an open case about this match; your details were added to it. "
+        : "Your case was sent. ",
+      "The admins will review it. You can follow your cases on the ",
+      link,
+      "."
+    );
+    ui.fields.appendChild(message);
+    ui.addButton("OK", "cp-btn-primary", ui.close);
+  }
+
+  // Sends `work()` from the modal; on success the page reloads and the confirmation opens.
+  async function submitCclCase(ui, work) {
+    let result = null;
+    await ui.submit(async () => {
+      result = await work();
+    });
+    if (result?.case) showCclCaseSent(result);
+  }
+
+  const CCL_RULES_URL = "https://carcassonne.gg/ccl-2027-rules/";
+
+  // Under a match case form: other questions go through Contact admins on the Rules page.
+  function createCclOtherQuestionsNote() {
+    const note = document.createElement("div");
+    note.className = "cp-ccl-case-note";
+    const link = document.createElement("a");
+    link.href = CCL_RULES_URL;
+    link.target = "_top";
+    link.textContent = "Rules";
+    note.append("Other questions can be sent to the admins in the ", link, " section.");
+    return note;
+  }
+
+  // Report a problem: the scenario sets the type and category, the player writes the details.
+  function openCclReportProblemModal(match, scenario) {
+    const ui = createCclModal("Report a problem");
+    ui.fields.appendChild(createCclMatchTitle(match));
+    ui.addField("Type", createCclReadonlyInput(CCL_CASE_TYPE_LABELS.problem));
+    ui.addField("Category", createCclReadonlyInput(CCL_CASE_CATEGORY_LABELS[scenario] || scenario));
+    const details = createCclCaseTextarea();
+    ui.addField("Details", details);
+    ui.fields.appendChild(createCclOtherQuestionsNote());
+    ui.addButton("Cancel", "cp-btn-secondary", ui.close);
+    ui.addButton("Send", "cp-btn-primary", () => submitCclCase(ui, () => {
+      if (!details.value.trim()) throw new Error("Describe the problem in Details.");
+      return cclRequest(`${CCL_MATCH_URL(match.id)}/cases`, "POST", { category: scenario, details: details.value.trim() });
+    }));
+    details.focus();
+  }
+
+  // Our dropdown (cp-dd) in place of a native select: { value, label, logo?, search? } options,
+  // onChange(value) after a pick; `searchable` adds a filter field. One document listener closes
+  // the open ones on an outside click.
+  let cclDropdownsBound = false;
+
+  function createCclDropdown(options, {
+    value: initialValue = "", placeholder = "", onChange = () => {}, disabled = false, searchable = false,
+  } = {}) {
+    if (!cclDropdownsBound) {
+      cclDropdownsBound = true;
+      document.addEventListener("click", (event) => {
+        document.querySelectorAll(".cp-ccl-dd").forEach((node) => {
+          if (!node.contains(event.target)) node.cclClose?.();
+        });
+      });
+    }
+    let value = String(initialValue ?? "");
+    let query = "";
+    const root = document.createElement("div");
+    root.className = "cp-dd cp-ccl-dd";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cp-dd-btn";
+    const buttonText = document.createElement("span");
+    buttonText.className = "cp-dd-btn-content";
+    const chevron = document.createElement("span");
+    chevron.className = "cp-dd-chevron";
+    chevron.textContent = "▾";
+    button.append(buttonText, chevron);
+    const menu = document.createElement("div");
+    menu.className = "cp-dd-menu";
+    let searchInput = null;
+    const close = () => {
+      menu.classList.remove("open");
+      menu.style.maxHeight = "0px";
+      button.classList.remove("open");
+    };
+    root.cclClose = close;
+    const appendLabel = (parent, option) => {
+      if (option.logo) {
+        const flag = document.createElement("img");
+        flag.className = "cp-dd-flag";
+        flag.src = option.logo;
+        flag.alt = "";
+        parent.appendChild(flag);
+      }
+      const label = document.createElement("span");
+      label.textContent = option.label || " ";
+      parent.appendChild(label);
+    };
+    const renderButton = () => {
+      const selected = options.find((option) => option.value === value) || null;
+      buttonText.innerHTML = "";
+      if (selected?.label) appendLabel(buttonText, selected);
+      else buttonText.textContent = placeholder || " ";
+      buttonText.classList.toggle("cp-dd-placeholder", !selected?.label);
+    };
+    const renderOptions = () => {
+      menu.querySelectorAll(".cp-dd-option").forEach((node) => node.remove());
+      options
+        .filter((option) => !query || String(option.search || option.label || "").toLowerCase().includes(query))
+        .forEach((option) => {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = "cp-dd-option";
+          item.classList.toggle("active", option.value === value);
+          appendLabel(item, option);
+          item.addEventListener("click", (event) => {
+            event.stopPropagation();
+            close();
+            if (option.value === value) return;
+            value = option.value;
+            renderButton();
+            renderOptions();
+            onChange(value);
+          });
+          menu.appendChild(item);
+        });
+    };
+    if (searchable) {
+      const searchWrap = document.createElement("div");
+      searchWrap.className = "cp-dd-search";
+      searchInput = document.createElement("input");
+      searchInput.type = "text";
+      searchInput.placeholder = "Type to filter...";
+      searchInput.addEventListener("click", (event) => event.stopPropagation());
+      searchInput.addEventListener("keydown", (event) => event.stopPropagation());
+      searchInput.addEventListener("input", () => {
+        query = searchInput.value.trim().toLowerCase();
+        renderOptions();
+        menu.style.maxHeight = `${Math.min(menu.scrollHeight, 280)}px`;
+      });
+      searchWrap.appendChild(searchInput);
+      menu.appendChild(searchWrap);
+    }
+    const setDisabled = (isDisabled) => {
+      button.disabled = !!isDisabled;
+      button.classList.toggle("disabled", !!isDisabled);
+      if (isDisabled) close();
+    };
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (menu.classList.contains("open")) {
+        close();
+        return;
+      }
+      document.querySelectorAll(".cp-ccl-dd").forEach((node) => {
+        if (node !== root) node.cclClose?.();
+      });
+      if (searchInput) {
+        query = "";
+        searchInput.value = "";
+        renderOptions();
+      }
+      menu.classList.add("open");
+      menu.style.maxHeight = `${Math.min(menu.scrollHeight, 280)}px`;
+      button.classList.add("open");
+      searchInput?.focus({ preventScroll: true });
+    });
+    renderButton();
+    renderOptions();
+    setDisabled(disabled);
+    root.append(button, menu);
+    return {
+      root,
+      close,
+      getValue: () => value,
+      setDisabled,
+      setTitle: (title) => { button.title = String(title || ""); },
+      // New options (e.g. the players of another stage); keeps the value unless one is given.
+      setOptions: (nextOptions, nextValue = value) => {
+        options = nextOptions;
+        value = String(nextValue ?? "");
+        renderButton();
+        renderOptions();
+      },
+    };
+  }
+
+  // Resolve a match in Error without games: a no-show, an agreed reschedule, or another problem.
+  // A no-show is a Complaint / No-show case about that player, Other is Match problem / Match was not played.
+  function openCclResolveModal(match) {
+    const ui = createCclModal("Resolve match");
+    ui.fields.appendChild(createCclMatchTitle(match));
+    // The scheduled match time (before the reset) as "DD.MM.YYYY HH:MM UTC".
+    const scheduledTs = Date.parse(String(match.time_utc || "").trim());
+    const pad = (value) => String(value).padStart(2, "0");
+    const scheduledText = Number.isFinite(scheduledTs)
+      ? (() => {
+        const date = new Date(scheduledTs);
+        return ` scheduled for ${pad(date.getUTCDate())}.${pad(date.getUTCMonth() + 1)}.${date.getUTCFullYear()} `
+          + `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
+      })()
+      : "";
+    const outcomes = [
+      ...[match.player_1, match.player_2].filter((player) => player?.id).map((player) => ({
+        value: `no_show:${player.id}`,
+        label: `Player ${cclPlayerName(player)} did not show up for the match`,
+        details: `Player ${cclPlayerName(player)} did not show up for the match${scheduledText}.`,
+        hint: "The admins will review the case.\nThe match time will be reset. You can already agree on a new time with your opponent.",
+        button: "Submit",
+      })),
+      {
+        value: "reschedule",
+        label: "We agreed to reschedule the match",
+        hint: "The match time will be reset — agree on a new time with your opponent.",
+        button: "Confirm",
+      },
+      {
+        value: "other",
+        label: "Other",
+        hint: "",
+        button: "Submit",
+        type: CCL_CASE_TYPE_LABELS.problem,
+        category: CCL_CASE_CATEGORY_LABELS.not_played,
+      },
+    ];
+    const hint = document.createElement("div");
+    hint.className = "cp-ccl-case-hint";
+    const details = createCclCaseTextarea();
+    const typeInput = createCclReadonlyInput(CCL_CASE_TYPE_LABELS.complaint);
+    const categoryInput = createCclReadonlyInput(CCL_CASE_CATEGORY_LABELS.no_show);
+    let caseRows = [];
+    let detailsRow = null;
+    let submitButton = null;
+    let presetDetails = "";
+    const syncOutcome = (value) => {
+      const outcome = outcomes.find((entry) => entry.value === value) || null;
+      hint.textContent = outcome?.hint || "";
+      if (submitButton) {
+        submitButton.textContent = outcome?.button || "Submit";
+        submitButton.disabled = !outcome;
+      }
+      // A no-show and Other create a case: its read-only Type and Category are shown.
+      const createsCase = !!outcome && outcome.value !== "reschedule";
+      typeInput.value = outcome?.type || CCL_CASE_TYPE_LABELS.complaint;
+      categoryInput.value = outcome?.category || CCL_CASE_CATEGORY_LABELS.no_show;
+      caseRows.forEach((row) => row.classList.toggle("cp-hidden", !createsCase));
+      detailsRow?.classList.toggle("cp-hidden", !createsCase);
+      // The hint sits under Details when the outcome creates a case, otherwise under the outcome.
+      (createsCase ? detailsRow : outcomeRow)?.appendChild(hint);
+      // A no-show fills Details with its text; the player may change it. Own text is kept.
+      const nextPreset = outcome?.details || "";
+      if (!details.value.trim() || details.value === presetDetails) details.value = nextPreset;
+      presetDetails = nextPreset;
+      if (createsCase) details.focus();
+    };
+    const outcome = createCclDropdown(outcomes, { placeholder: "Choose what happened", onChange: syncOutcome });
+    const outcomeRow = ui.addField("Match outcome", outcome.root);
+    caseRows = [ui.addField("Type", typeInput), ui.addField("Category", categoryInput)];
+    detailsRow = ui.addField("Details", details);
+
+    ui.addButton("Cancel", "cp-btn-secondary", ui.close);
+    submitButton = ui.addButton("Submit", "cp-btn-primary", () => {
+      const value = outcome.getValue();
+      if (value === "other") {
+        return submitCclCase(ui, () => {
+          if (!details.value.trim()) throw new Error("Describe the problem in Details.");
+          return cclRequest(`${CCL_MATCH_URL(match.id)}/cases`, "POST", { category: "not_played", details: details.value.trim() });
+        });
+      }
+      const [action, playerId] = value.split(":");
+      return submitCclCase(ui, () => {
+        if (action === "no_show" && !details.value.trim()) throw new Error("Describe the problem in Details.");
+        return cclRequest(`${CCL_MATCH_URL(match.id)}/resolve`, "POST", {
+          action,
+          no_show_player_id: playerId || null,
+          details: action === "no_show" ? details.value.trim() : null,
+        });
+      });
+    });
+    syncOutcome("");
+  }
+
+  const CCL_TIME_ADJUST_MAX_MINUTES = 60;
+
+  // Resolve a partly played match (Error with games): move the match time by up to an hour and get the
+  // results from BGA again, edit the results by hand, or report a problem (Match not finished).
+  function openCclIncompleteResolveModal(match) {
+    const ui = createCclModal("Resolve match");
+    ui.modal.classList.add("cp-ccl-results-modal");
+    ui.fields.appendChild(createCclMatchTitle(match));
+    const choices = [
+      { value: "time", label: "Adjust the match time" },
+      // Players edit the result by hand only in the editing window (24 hours after the match start).
+      ...(match.can_edit_result ? [{ value: "edit", label: "Edit the results manually" }] : []),
+      { value: "report", label: "Report a problem" },
+    ];
+    const panel = document.createElement("div");
+    panel.className = "cp-team-modal-fields";
+    let editor = null;
+    let details = null;
+    let timeInput = null;
+
+    const cancelButton = ui.addButton("Cancel", "cp-btn-secondary", ui.close);
+    const getResultsButton = ui.addButton("Get results", "cp-btn-primary", () => getResults());
+    const saveButton = ui.addButton("Save", "cp-btn-primary", () => {
+      if (!editor || editor.isBusy() || editor.validate()) return;
+      ui.submit(() => cclRequest(DUEL_GAMES_SAVE_URL(match.id), "POST", { games: editor.payload() }));
+    });
+    const sendButton = ui.addButton("Send", "cp-btn-primary", () => submitCclCase(ui, () => {
+      if (!details?.value.trim()) throw new Error("Describe the problem in Details.");
+      return cclRequest(`${CCL_MATCH_URL(match.id)}/cases`, "POST", { category: "incomplete", details: details.value.trim() });
+    }));
+    const closeButton = ui.addButton("Close", "cp-btn-primary", ui.close);
+    const showButtons = (visible) => {
+      [getResultsButton, saveButton, sendButton, closeButton].forEach((button) => {
+        button.classList.toggle("cp-hidden", !visible.includes(button));
+      });
+    };
+
+    const renderTime = () => {
+      const current = document.createElement("div");
+      current.className = "cp-time-modal-current";
+      current.textContent = `Current match time: ${formatProposalTimeUtc(match.time_utc)}`;
+      const hint = document.createElement("div");
+      hint.className = "cp-ccl-case-hint";
+      hint.textContent = "Move the agreed match time by up to 1 hour to get the results from BGA again.\n"
+        + "If you played more than 1 hour earlier or later, choose Report a problem.";
+      panel.append(current, hint);
+      timeInput = createCclDatetimeInput(match.time_utc);
+      const startTs = Date.parse(String(match.time_utc || ""));
+      if (Number.isFinite(startTs)) {
+        const limit = CCL_TIME_ADJUST_MAX_MINUTES * 60 * 1000;
+        timeInput.min = toDatetimeLocalFromUtc(new Date(startTs - limit).toISOString());
+        timeInput.max = toDatetimeLocalFromUtc(new Date(startTs + limit).toISOString());
+      }
+      const timeRow = ui.addField("Corrected match time, UTC", timeInput, panel);
+      const localPreview = document.createElement("div");
+      localPreview.className = "cp-ccl-local-times";
+      timeRow.appendChild(localPreview);
+      const refreshPreview = () => {
+        const timeUtc = toUtcIsoFromDatetimeLocal(timeInput.value);
+        localPreview.innerHTML = timeUtc ? cclShortLocalTimeHtml(match, timeUtc) : "";
+      };
+      refreshPreview();
+      timeInput.addEventListener("input", refreshPreview, { signal: ui.signal });
+      timeInput.addEventListener("change", refreshPreview, { signal: ui.signal });
+    };
+
+    const renderEdit = () => {
+      if (match.result_edit_until) {
+        const note = document.createElement("div");
+        note.className = "cp-time-modal-current";
+        note.textContent = `Result editing is available until ${formatCclViewerTime(match, match.result_edit_until)}.`;
+        panel.appendChild(note);
+      }
+      editor = createCclGamesEditor(match);
+      panel.appendChild(editor.root);
+    };
+
+    const renderReport = () => {
+      ui.addField("Type", createCclReadonlyInput(CCL_CASE_TYPE_LABELS.problem), panel);
+      ui.addField("Category", createCclReadonlyInput(CCL_CASE_CATEGORY_LABELS.incomplete), panel);
+      details = createCclCaseTextarea();
+      ui.addField("Details", details, panel);
+      details.focus();
+    };
+
+    const show = (value) => {
+      panel.innerHTML = "";
+      editor = null;
+      details = null;
+      timeInput = null;
+      ui.setError("");
+      if (value === "time") renderTime();
+      if (value === "edit") renderEdit();
+      if (value === "report") renderReport();
+      showButtons({ time: [getResultsButton], edit: [saveButton], report: [sendButton] }[value] || []);
+    };
+
+    const choice = createCclDropdown(choices, { placeholder: "Choose what to do", onChange: show });
+    ui.addField("What do you want to do?", choice.root);
+    ui.fields.appendChild(panel);
+    show("");
+
+    // Moves the match time and gets the results; the server puts everything back when there is still no winner.
+    async function getResults() {
+      const timeUtc = toUtcIsoFromDatetimeLocal(timeInput?.value);
+      const minutes = Math.abs(Date.parse(timeUtc || "") - Date.parse(String(match.time_utc || ""))) / 60000;
+      if (!timeUtc) return ui.setError("Choose the corrected match time.");
+      if (!(minutes >= 1)) return ui.setError("Choose a time different from the current match time.");
+      if (minutes > CCL_TIME_ADJUST_MAX_MINUTES) return ui.setError("The match time can be moved by 1 hour at most. Otherwise, choose Report a problem and add the details.");
+      ui.setError("");
+      const status = document.createElement("div");
+      status.className = "cp-action-status";
+      const spinner = document.createElement("img");
+      spinner.src = "https://carcassonne.gg/gallery/loading-red.gif";
+      spinner.alt = "";
+      status.append(spinner, "Getting the match results from BGA...");
+      panel.appendChild(status);
+      const controls = [cancelButton, getResultsButton, choice.root.querySelector("button"), timeInput];
+      controls.forEach((control) => { control.disabled = true; });
+      try {
+        const result = await cclRequest(`${CCL_MATCH_URL(match.id)}/adjust-time`, "POST", { time_utc: timeUtc });
+        panel.innerHTML = "";
+        const message = document.createElement("div");
+        message.className = "cp-ccl-case-sent";
+        message.textContent = `The results were found: ${cclPlayerName(match.player_1)} ${result.match?.dw1 ?? 0}–${result.match?.dw2 ?? 0} `
+          + `${cclPlayerName(match.player_2)}. The match time is now ${formatProposalTimeUtc(result.match?.time_utc)}.`;
+        panel.appendChild(message);
+        choice.root.closest(".cp-edit-row")?.classList.add("cp-hidden");
+        cancelButton.classList.add("cp-hidden");
+        showButtons([closeButton]);
+        initCaptainPage();
+      } catch (requestError) {
+        status.remove();
+        ui.setError(requestError?.message || "Failed to get the match results.");
+      } finally {
+        controls.forEach((control) => { control.disabled = false; });
+      }
+    }
+  }
+
+  // Players resolve a match in Error (Resolve) instead of editing it; admins still edit it.
+  function canCclPlayerEditResult(match) {
+    return !!match.my_side && match.can_edit_result === true
+      && isCclResultEditableStatus(match.status) && String(match.status || "").toLowerCase() !== "error";
+  }
+
+  // "Result editing is available until ...", while the player may still edit the result; null otherwise.
+  function createCclResultNote(match) {
+    const editUntilTs = Date.parse(String(match.result_edit_until || ""));
+    if (!canCclPlayerEditResult(match) || !Number.isFinite(editUntilTs) || editUntilTs <= Date.now()) return null;
+    const note = document.createElement("div");
+    note.className = "cp-ccl-result-note";
+    note.textContent = `Result editing is available until ${formatCclViewerTime(match, match.result_edit_until)}`;
+    return note;
+  }
+
+  // The buttons of a player's own match: the match time, Resolve, Edit results and Report a problem.
+  function addCclPlayerActions(actions, match) {
+    const createAction = (text, className, onClick) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `cp-btn ${className}`;
+      button.textContent = text;
+      button.addEventListener("click", onClick);
+      return button;
+    };
+    const addAction = (text, className, onClick) => actions.appendChild(createAction(text, className, onClick));
+    const isPlanned = String(match.status || "Planned").toLowerCase() === "planned";
+    // The case the player may send now (case_scenario from the server, ccl-cases.js).
+    const scenario = match.my_side ? match.case_scenario : null;
+    const reportProblem = {
+      label: "Report a problem",
+      className: "cp-dd-option-report",
+      onClick: () => openCclReportProblemModal(match, scenario),
+    };
+    if (match.my_side && isPlanned) {
+      const myId = (match.my_side === 1 ? match.player_1 : match.player_2)?.id;
+      const incoming = isCclActiveProposal(match) && match.proposed_time_by_player_id !== myId;
+      const timeButton = createAction(
+        incoming ? "Review time" : isCclActiveProposal(match) ? "Edit proposal" : hasValue(match.time_utc) ? "Change time" : "Propose time",
+        incoming ? "cp-btn-primary" : "cp-btn-secondary",
+        () => openCclTimeProposalModal(match)
+      );
+      actions.prepend(scenario === "scheduling" ? createCclSplitAction(timeButton, [reportProblem]) : timeButton);
+    }
+    if (scenario === "no_show") {
+      addAction("Resolve", "cp-btn-primary", () => openCclResolveModal(match));
+    }
+    if (scenario === "incomplete") {
+      addAction("Resolve", "cp-btn-primary", () => openCclIncompleteResolveModal(match));
+    }
+    if (canCclPlayerEditResult(match)) {
+      addAction("Edit results", "cp-btn-secondary", () => openCclResultsModal(match));
+    }
+    if (scenario === "result_dispute") {
+      actions.appendChild(createCclSplitAction(null, [reportProblem]));
+    }
+  }
+  // SHARED END
+
+  const statusOf = (match) => String(match.status || "Planned").trim().toLowerCase();
+
+  window.GGCclMatch = {
+    // `handler` runs after each change of a match.
+    setOnChange(handler) {
+      onChange = handler;
+    },
+    isForfeit: isCclForfeit,
+    // [games won by player 1, by player 2] of a played or partly played match, else null.
+    score(match) {
+      const played = (match.games || []).some(isCclGamePlayed);
+      const shown = statusOf(match) === "done" || (["error", "planned"].includes(statusOf(match)) && played);
+      return shown ? [match.dw1 ?? 0, match.dw2 ?? 0] : null;
+    },
+    resultNote: createCclResultNote,
+    actions(match) {
+      const actions = document.createElement("div");
+      actions.className = "cp-ccl-actions";
+      const caseBadges = createMatchCaseBadges(match.cases);
+      if (caseBadges) actions.appendChild(caseBadges);
+      addCclPlayerActions(actions, match);
+      return actions;
+    },
+    // The proposed time in both players' time zones; null without an active proposal. Once the match is
+    // no longer planned, the player cancels a stale request here.
+    proposalPanel: (match) => createCclProposalPanel(match, {
+      cancelAs: match.my_side && statusOf(match) !== "planned" ? "player" : "",
+    }),
+  };
+})();
+</script>
+<!-- CCL MATCH ACTIONS END -->
+
 <script>
 (function () {
   const AUTH_BASE = window.AUTH_BASE_URL || "https://api.carcassonne.gg";
@@ -3932,14 +6639,16 @@
   const PLAYER_PROFILE_URL = "https://carcassonne.gg/player/?id=";
   const CHALLENGES_URL = "https://carcassonne.gg/player-hub/challenges/";
 
-  const PLAYER_ACTION = {
-    accept_time: { label: "Accept or counter the proposed time", tone: "attention" },
-    propose_time: { label: "Propose a time", tone: "attention" },
+  // The status badge of My matches, by `action` (getPlayerDuelAction on the server).
+  const MY_MATCH_STATUS = {
+    accept_time: { label: "Time proposed", tone: "warn" },
+    propose_time: { label: "No time proposed", tone: "attention" },
     deadline_passed: { label: "Deadline passed", tone: "attention" },
-    result_error: { label: "Result check failed", tone: "attention" },
+    result_error: { label: "Error", tone: "attention" },
     waiting_opponent: { label: "Waiting for opponent", tone: "warn" },
     time_not_set: { label: "Captains are agreeing the time", tone: "" },
     planned: { label: "Planned", tone: "ok" },
+    done: { label: "Done", tone: "ok" },
   };
 
   // Block order on the page and in the counter tiles.
@@ -4019,23 +6728,6 @@
     return /^https?:\/\//i.test(link) ? link : `${SITE_BASE}${link}`;
   }
 
-  function formatUtc(iso) {
-    const ts = Date.parse(iso || "");
-    if (!Number.isFinite(ts)) return "";
-    return new Intl.DateTimeFormat("en-GB", {
-      weekday: "short", day: "numeric", month: "short", year: "numeric",
-      hour: "2-digit", minute: "2-digit", timeZone: "UTC",
-    }).format(new Date(ts)) + " UTC";
-  }
-
-  // Deadlines are stored as Sunday 23:59 UTC; the tournament page shows them as Monday 00:00.
-  function formatDeadline(iso) {
-    let ts = Date.parse(iso || "");
-    if (!Number.isFinite(ts)) return "";
-    if (new Date(ts).getUTCMinutes() === 59) ts = Math.ceil((ts + 1) / 60000) * 60000;
-    return formatUtc(new Date(ts).toISOString());
-  }
-
   function formatDate(iso) {
     const ts = Date.parse(iso || "");
     if (!Number.isFinite(ts)) return "";
@@ -4058,10 +6750,6 @@
       anchor.rel = "noopener noreferrer";
     }
     return anchor;
-  }
-
-  function duelContext(item) {
-    return [item.tournament?.name, item.stage, item.round, item.group].filter(Boolean).join(" · ");
   }
 
   function playerName(player) {
@@ -4111,7 +6799,7 @@
     return plural(totalMinutes, "minute");
   }
 
-  // Time left until the stage deadline (shown as Monday 00:00, see formatDeadline).
+  // Time left until the stage deadline (stored as Sunday 23:59 UTC, shown as Monday 00:00).
   function deadlineText(item) {
     let ts = Date.parse(item.deadline_utc || "");
     if (!Number.isFinite(ts)) return "";
@@ -4177,13 +6865,10 @@
     return line;
   }
 
-  // A row of team-official-matches.html: time | tournament logo | players | status and View.
-  function renderUnplannedDuel(item) {
+  // The start of a match row of team-official-matches.html: time | tournament logo |
+  function matchRow(item, timeText) {
     const row = el("div", "dash-om-row");
-    // The time column shows the proposed time, the match time of a Deadline passed match, or nothing.
-    const timeIso = hasActiveProposal(item) ? item.proposed_time_utc
-      : (item.planning_status === "deadline_passed" ? item.time_utc : "");
-    row.appendChild(el("div", "dash-om-time", timeIso ? formatMatchTime(timeIso) : ""));
+    row.appendChild(el("div", "dash-om-time", timeText));
     row.appendChild(el("div", "dash-om-divider"));
     const logo = el("div", "dash-om-logo");
     if (item.tournament?.logo) {
@@ -4195,6 +6880,15 @@
     }
     row.appendChild(logo);
     row.appendChild(el("div", "dash-om-divider"));
+    return row;
+  }
+
+  // A row of team-official-matches.html: time | tournament logo | players | status and View.
+  function renderUnplannedDuel(item) {
+    // The time column shows the proposed time, the match time of a Deadline passed match, or nothing.
+    const timeIso = hasActiveProposal(item) ? item.proposed_time_utc
+      : (item.planning_status === "deadline_passed" ? item.time_utc : "");
+    const row = matchRow(item, timeIso ? formatMatchTime(timeIso) : "");
 
     const proposerId = hasActiveProposal(item) ? item.proposed_by_player_id : null;
     const players = el("div", "dash-om-players");
@@ -4289,8 +6983,8 @@
   }
 
   // Title with the count, then a card with the paging row and the rows (team-official-matches.html);
-  // the paging row goes above the rows unless it was made with `bottom`.
-  function renderListSection(key, titleText, block, { rows = [], emptyText, pager }) {
+  // the paging row goes above the rows unless it was made with `bottom`; a list without `pager` has no paging row.
+  function renderListSection(key, titleText, block, { rows = [], emptyText, pager = null }) {
     const section = el("section", "dash-om");
     section.id = `dash-${key}`;
     const title = el("h2", "dash-om-title");
@@ -4298,11 +6992,11 @@
     title.appendChild(el("span", "dash-om-count", Number(block?.count || 0)));
     section.appendChild(title);
     const card = el("div", "dash-om-card");
-    const pagerOnTop = !pager.classList.contains("is-bottom");
-    if (pagerOnTop) card.appendChild(pager);
+    const pagerOnTop = !pager?.classList.contains("is-bottom");
+    if (pager && pagerOnTop) card.appendChild(pager);
     if (rows.length) rows.forEach((rowEl) => card.appendChild(rowEl));
     else card.appendChild(el("div", "dash-om-row is-empty", emptyText));
-    if (!pagerOnTop) card.appendChild(pager);
+    if (pager && !pagerOnTop) card.appendChild(pager);
     section.appendChild(card);
     return section;
   }
@@ -4933,17 +7627,61 @@
   }
 
 
+  // My matches, like Unplanned matches: the agreed time or Time TBD | tournament logo | players | status, the
+  // player's buttons and View; under the row, the proposed time in both players' time zones.
+  // `item.ccl`: the match as player-hub/tournaments gets it; only CCL matches have buttons (GGCclMatch).
   function renderMyDuel(item) {
-    const lines = [duelContext(item)];
-    if (item.time_utc) lines.push(`Time: ${formatUtc(item.time_utc)}`);
-    if (item.proposed_time_utc && (item.action === "accept_time" || item.action === "waiting_opponent")) {
-      lines.push(`Proposed time: ${formatUtc(item.proposed_time_utc)}`);
+    const ccl = item.ccl && window.GGCclMatch ? window.GGCclMatch : null;
+    const wrap = el("div", "dash-om-match gg-ccl");
+    const isForfeit = Boolean(ccl?.isForfeit(item.ccl));
+    const row = matchRow(item, isForfeit ? "Forfeit\nWin" : item.time_utc ? formatMatchTime(item.time_utc) : "Time\nTBD");
+    if (isForfeit) row.querySelector(".dash-om-time").classList.add("is-forfeit");
+
+    const proposerId = hasActiveProposal(item) ? item.proposed_by_player_id : null;
+    const score = ccl?.score(item.ccl);
+    const players = el("div", "dash-om-players");
+    [item.player_1, item.player_2].forEach((player, index) => {
+      const line = matchPlayerLine(player, !!proposerId && player?.id === proposerId);
+      if (score) line.appendChild(el("b", "dash-om-score", score[index]));
+      players.appendChild(line);
+    });
+    const context = [item.tournament?.logo ? "" : item.tournament?.name, item.stage === "Main" ? "League Stage" : item.stage,
+      item.round, item.group ? `Group ${item.group}` : "", item.duel_format].filter(Boolean).join(" · ");
+    if (context) players.appendChild(el("div", "dash-om-meta", context));
+    const isPlayed = item.action === "result_error" || item.action === "done";
+    if (!isPlayed) {
+      const deadline = deadlineText(item);
+      if (deadline) players.appendChild(el("div", "dash-om-meta", deadline));
+      const left = Date.parse(item.time_utc || "") - Date.now();
+      if (left > 0) players.appendChild(el("div", "dash-om-meta is-scheduled", `Match in: ${durationText(left)}`));
+      // With an agreed time, only a proposal whose time has passed gets its own line.
+      const proposedTime = proposedTimeLine(item);
+      if (proposedTime && (!item.time_utc || proposedTime.classList.contains("is-overdue"))) players.appendChild(proposedTime);
     }
-    if (item.deadline_utc) lines.push(`Play before ${formatDeadline(item.deadline_utc)}`);
-    return row({
-      title: `vs ${playerName(item.opponent)}`,
-      lines,
-      side: [badge(PLAYER_ACTION[item.action]), linkTo(item.link)],
+    const resultNote = ccl?.resultNote(item.ccl);
+    if (resultNote) players.appendChild(resultNote);
+    row.appendChild(players);
+
+    const right = el("div", "dash-om-right");
+    const status = item.action === "accept_time" && item.proposed_time_status === "change_pending"
+      ? PLANNING_STATUS.change_pending
+      : MY_MATCH_STATUS[item.action];
+    if (status) right.appendChild(statusPill(status.label, status.tone));
+    if (ccl) right.appendChild(ccl.actions(item.ccl));
+    const view = linkTo(item.link);
+    if (view) right.appendChild(view);
+    row.appendChild(right);
+    wrap.appendChild(row);
+
+    const proposal = ccl?.proposalPanel(item.ccl);
+    if (proposal) wrap.appendChild(proposal);
+    return wrap;
+  }
+
+  function renderMyDuelsSection(config, block) {
+    return renderListSection(config.key, config.title, block, {
+      rows: (block?.items || []).map(renderMyDuel),
+      emptyText: "You have no active matches.",
     });
   }
 
@@ -5047,7 +7785,6 @@
   }
 
   function blockMeta(block, config) {
-    if (config.key === "my_duels") return `${block.action_count} need action · ${block.count} active`;
     return `${block.count}`;
   }
 
@@ -5281,6 +8018,7 @@
       const special = {
         unplanned_duels: renderUnplannedSection, error_duels: renderErrorSection, new_users: renderNewUsersSection,
         my_challenge_requests: renderChallengeRequestsSection, cases: renderCasesSection, my_cases: renderMyCasesSection,
+        my_duels: renderMyDuelsSection,
         cases_about_me: renderCasesAboutMeSection,
       }[config.key];
       wrap.appendChild(special ? special(config, block) : renderSection(config, block));
@@ -5339,6 +8077,7 @@
   }
 
   window.addEventListener("gg-auth-state-change", load);
+  window.GGCclMatch?.setOnChange(() => onFilterChange("my_duels", { keepPage: true }));
 
   showLoading();
   load();

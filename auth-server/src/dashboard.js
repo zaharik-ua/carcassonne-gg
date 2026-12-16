@@ -7,6 +7,9 @@
 // - Fantasy league admins (fantasy_league_admins): open cases of their leagues (Feedback from the Fantasy page).
 // - Players with a linked profile: their own active duels, the cases they submitted (all tournaments)
 //   and their open Challenge requests, sent and received.
+//   My matches lists all of them (no paging); a CCL match carries `ccl`, the match as the tournament page
+//   gets it, so that the player can act on it from the Dashboard. A Done CCL match stays in the list while
+//   its players may still edit the result.
 // - The other side of a case (cases_about_me): cases about the player that an admin asked them about
 //   or that have a resolution; paged with the Closed filter, like My cases.
 // My cases and Cases about me keep a resolved case in the open list, with its resolution, until the reporter
@@ -15,6 +18,9 @@
 // Blocks list records with a link; a case opens on its case page (/player-hub/cases?id=N), where global
 // admins can also close or delete it (tournament-cases.js).
 
+import { loadCclPlayerMatches } from "./ccl-match-routes.js";
+import { CCL_MATCH_SOURCE_TYPE } from "./ccl-matches.js";
+import { CCL_RESULT_EDIT_HOURS } from "./ccl-result-edit.js";
 import {
   CASE_COMMENT_ENTITY,
   CASE_RESOLUTION_CODE_LABELS,
@@ -888,6 +894,7 @@ export async function loadCasesAboutMe(db, {
 // What the player has to do about one of their duels.
 export function getPlayerDuelAction(row, playerId, nowIso) {
   if (text(row.status).toLowerCase() === "error") return "result_error";
+  if (text(row.status).toLowerCase() === "done") return "done";
   // Team match duels take the match time, which the captains agree on.
   if (text(row.match_id)) return text(row.time_utc) || text(row.match_time_utc) ? "planned" : "time_not_set";
   const proposal = text(row.proposed_time_status).toLowerCase();
@@ -903,7 +910,7 @@ export function getPlayerDuelAction(row, playerId, nowIso) {
 }
 
 const PLAYER_ACTION_ORDER = [
-  "accept_time", "propose_time", "deadline_passed", "result_error", "waiting_opponent", "time_not_set", "planned",
+  "accept_time", "propose_time", "deadline_passed", "result_error", "waiting_opponent", "time_not_set", "planned", "done",
 ];
 
 export async function loadMyDuels(db, { playerId, nowIso }) {
@@ -916,18 +923,35 @@ export async function loadMyDuels(db, { playerId, nowIso }) {
         AND (d.player_1_id = ? OR d.player_2_id = ?)
         AND trim(COALESCE(d.player_1_id, '')) <> ''
         AND trim(COALESCE(d.player_2_id, '')) <> ''
-        AND lower(trim(COALESCE(d.status, ''))) IN (${sqlList(PLAYER_DUEL_STATUSES)})
+        AND (
+          lower(trim(COALESCE(d.status, ''))) IN (${sqlList(PLAYER_DUEL_STATUSES)})
+          OR (
+            d.source_type = '${CCL_MATCH_SOURCE_TYPE}'
+            AND lower(trim(COALESCE(d.status, ''))) = 'done'
+            AND julianday(d.time_utc) > julianday(?)
+          )
+        )
     `,
-    [playerId, playerId]
+    [playerId, playerId, new Date(Date.parse(nowIso) - CCL_RESULT_EDIT_HOURS * 60 * 60 * 1000).toISOString()]
   );
+  const [flagOf, cclMatches] = rows.length
+    ? await Promise.all([
+      loadFlagResolver(db, [...new Set(rows.map((row) => text(row.tournament_id)).filter(Boolean))]),
+      loadCclPlayerMatches(db, { duelIds: rows.map((row) => row.id), playerId, now: new Date(nowIso) }),
+    ])
+    : [null, new Map()];
   const items = rows.map((row) => {
     const opponentPrefix = text(row.player_1_id) === playerId ? "player_2" : "player_1";
-    const summary = duelSummary(row);
+    const summary = duelSummary(row, flagOf);
     return {
       ...summary,
+      duel_format: text(row.duel_format) || null,
+      ccl: cclMatches.get(String(row.id)) || null,
       opponent: playerOf(row, opponentPrefix),
       action: getPlayerDuelAction(row, playerId, nowIso),
+      proposed_time_status: text(row.proposed_time_status).toLowerCase() || null,
       proposed_time_utc: toIso(row.proposed_time_utc),
+      proposed_by_player_id: text(row.proposed_time_by_player_id) || null,
     };
   });
   const sortKey = (item) => item.time_utc || item.deadline_utc || "9999";
@@ -939,7 +963,7 @@ export async function loadMyDuels(db, { playerId, nowIso }) {
   return {
     count: items.length,
     action_count: items.filter((item) => needsAction.has(item.action)).length,
-    items: items.slice(0, DASHBOARD_BLOCK_LIMIT),
+    items,
   };
 }
 

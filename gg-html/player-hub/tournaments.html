@@ -11035,6 +11035,65 @@
     }
   }
 
+  // Players resolve a match in Error (Resolve) instead of editing it; admins still edit it.
+  function canCclPlayerEditResult(match) {
+    return !!match.my_side && match.can_edit_result === true
+      && isCclResultEditableStatus(match.status) && String(match.status || "").toLowerCase() !== "error";
+  }
+
+  // "Result editing is available until ...", while the player may still edit the result; null otherwise.
+  function createCclResultNote(match) {
+    const editUntilTs = Date.parse(String(match.result_edit_until || ""));
+    if (!canCclPlayerEditResult(match) || !Number.isFinite(editUntilTs) || editUntilTs <= Date.now()) return null;
+    const note = document.createElement("div");
+    note.className = "cp-ccl-result-note";
+    note.textContent = `Result editing is available until ${formatCclViewerTime(match, match.result_edit_until)}`;
+    return note;
+  }
+
+  // The buttons of a player's own match: the match time, Resolve, Edit results and Report a problem.
+  function addCclPlayerActions(actions, match) {
+    const createAction = (text, className, onClick) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `cp-btn ${className}`;
+      button.textContent = text;
+      button.addEventListener("click", onClick);
+      return button;
+    };
+    const addAction = (text, className, onClick) => actions.appendChild(createAction(text, className, onClick));
+    const isPlanned = String(match.status || "Planned").toLowerCase() === "planned";
+    // The case the player may send now (case_scenario from the server, ccl-cases.js).
+    const scenario = match.my_side ? match.case_scenario : null;
+    const reportProblem = {
+      label: "Report a problem",
+      className: "cp-dd-option-report",
+      onClick: () => openCclReportProblemModal(match, scenario),
+    };
+    if (match.my_side && isPlanned) {
+      const myId = (match.my_side === 1 ? match.player_1 : match.player_2)?.id;
+      const incoming = isCclActiveProposal(match) && match.proposed_time_by_player_id !== myId;
+      const timeButton = createAction(
+        incoming ? "Review time" : isCclActiveProposal(match) ? "Edit proposal" : hasValue(match.time_utc) ? "Change time" : "Propose time",
+        incoming ? "cp-btn-primary" : "cp-btn-secondary",
+        () => openCclTimeProposalModal(match)
+      );
+      actions.prepend(scenario === "scheduling" ? createCclSplitAction(timeButton, [reportProblem]) : timeButton);
+    }
+    if (scenario === "no_show") {
+      addAction("Resolve", "cp-btn-primary", () => openCclResolveModal(match));
+    }
+    if (scenario === "incomplete") {
+      addAction("Resolve", "cp-btn-primary", () => openCclIncompleteResolveModal(match));
+    }
+    if (canCclPlayerEditResult(match)) {
+      addAction("Edit results", "cp-btn-secondary", () => openCclResultsModal(match));
+    }
+    if (scenario === "result_dispute") {
+      actions.appendChild(createCclSplitAction(null, [reportProblem]));
+    }
+  }
+
   function createCclMatchRow(match, data, options) {
     const wrap = document.createElement("div");
     wrap.className = "cp-ccl-match";
@@ -11074,35 +11133,11 @@
         match.status !== "Planned" ? match.status : "",
       ].filter(Boolean).join(" · ");
     if (meta.textContent) players.appendChild(meta);
-    // Players resolve a match in Error (Resolve) instead of editing it; admins still edit it.
-    const canEditResult = isPlayed && match.can_edit_result === true && (!!match.my_side || options.manage)
-      && (options.manage || !isError);
-    const editUntilTs = Date.parse(String(match.result_edit_until || ""));
-    if (canEditResult && match.my_side && !options.manage && Number.isFinite(editUntilTs) && editUntilTs > Date.now()) {
-      const note = document.createElement("div");
-      note.className = "cp-ccl-result-note";
-      note.textContent = `Result editing is available until ${formatCclViewerTime(match, match.result_edit_until)}`;
-      players.appendChild(note);
-    }
+    const resultNote = options.manage ? null : createCclResultNote(match);
+    if (resultNote) players.appendChild(resultNote);
 
     const actions = document.createElement("div");
     actions.className = "cp-ccl-actions";
-    const createAction = (text, className, onClick) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = `cp-btn ${className}`;
-      button.textContent = text;
-      button.addEventListener("click", onClick);
-      return button;
-    };
-    const addAction = (text, className, onClick) => actions.appendChild(createAction(text, className, onClick));
-    // The case the player may send now (case_scenario from the server, ccl-cases.js).
-    const scenario = match.my_side ? match.case_scenario : null;
-    const reportProblem = {
-      label: "Report a problem",
-      className: "cp-dd-option-report",
-      onClick: () => openCclReportProblemModal(match, scenario),
-    };
     const caseBadges = createMatchCaseBadges(match.cases);
     if (caseBadges) actions.appendChild(caseBadges);
     if (isError) {
@@ -11120,28 +11155,7 @@
       viewButton.addEventListener("click", () => openCaptainEdit(CAPTAIN_VIEWS.MATCHES, { matchId: String(match.id || "") }));
       actions.appendChild(viewButton);
     } else {
-      if (match.my_side && isPlanned) {
-        const myId = (match.my_side === 1 ? match.player_1 : match.player_2)?.id;
-        const incoming = isCclActiveProposal(match) && match.proposed_time_by_player_id !== myId;
-        const timeButton = createAction(
-          incoming ? "Review time" : isCclActiveProposal(match) ? "Edit proposal" : hasValue(match.time_utc) ? "Change time" : "Propose time",
-          incoming ? "cp-btn-primary" : "cp-btn-secondary",
-          () => openCclTimeProposalModal(match)
-        );
-        actions.prepend(scenario === "scheduling" ? createCclSplitAction(timeButton, [reportProblem]) : timeButton);
-      }
-      if (scenario === "no_show") {
-        addAction("Resolve", "cp-btn-primary", () => openCclResolveModal(match));
-      }
-      if (scenario === "incomplete") {
-        addAction("Resolve", "cp-btn-primary", () => openCclIncompleteResolveModal(match));
-      }
-      if (canEditResult) {
-        addAction("Edit results", "cp-btn-secondary", () => openCclResultsModal(match));
-      }
-      if (scenario === "result_dispute") {
-        actions.appendChild(createCclSplitAction(null, [reportProblem]));
-      }
+      addCclPlayerActions(actions, match);
     }
 
     row.append(time, divider, players, actions);
