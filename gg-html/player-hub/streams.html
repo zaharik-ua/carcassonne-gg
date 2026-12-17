@@ -592,7 +592,84 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .cp-stream-match-option.is-disabled {
+    background: #f3f4f6;
+    opacity: 0.7;
+  }
+
+  .cp-stream-row .cp-stream-caption {
+    margin-top: 2px;
+    font-size: 11px;
+    font-weight: 400;
+    color: #667286;
+    overflow-wrap: anywhere;
+  }
+
+  .cp-stream-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+
+  .cp-stream-tab {
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    background: #fff;
+    color: #2f3947;
+    padding: 7px 10px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .cp-stream-tab:hover {
+    border-color: #9ea7b3;
+  }
+
+  .cp-stream-tab.is-active {
+    background: #e4f0fb;
+    border-color: #1a73b7;
+    color: #1a73b7;
+  }
+
+  .cp-stream-finished {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .cp-stream-finished .cp-stream-tabs {
+    margin-bottom: 0;
+  }
+
+  .cp-stream-finished .cp-stream-row .cp-match-time {
+    width: 52px;
+    min-width: 52px;
+  }
+
+  .cp-stream-finished-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .cp-stream-finished-list.is-loading {
+    opacity: 0.5;
+  }
+
+  .cp-stream-finished .results-controls {
+    border: 1px solid #d6dbe3;
+    border-radius: 6px;
+  }
+
   @media (max-width: 600px) {
+    .cp-stream-finished-filters {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
     .cp-team-row {
       font-size: 14px;
     }
@@ -635,6 +712,7 @@
   const TOURNAMENTS_URL = `${AUTH_BASE}/tournaments`;
   const STREAMERS_URL = `${AUTH_BASE}/streamers`;
   const STREAMS_URL = `${AUTH_BASE}/streams`;
+  const FINISHED_TARGETS_URL = `${STREAMS_URL}/finished-targets`;
 
   const contentEl = document.getElementById("captainContent");
   const countEl = document.getElementById("captainCount");
@@ -1146,6 +1224,13 @@
       teamRow.appendChild(nameEl);
       teamsWrap.appendChild(teamRow);
     });
+    const caption = String(options.caption || "").trim();
+    if (caption) {
+      const captionEl = document.createElement("div");
+      captionEl.className = "cp-stream-caption";
+      captionEl.textContent = caption;
+      teamsWrap.appendChild(captionEl);
+    }
     row.appendChild(teamsWrap);
 
     const right = document.createElement("div");
@@ -1341,6 +1426,311 @@
     }
   }
 
+  function createStreamTargetOption(match, teamsById, tournamentsById, options = {}) {
+    const option = document.createElement("label");
+    option.className = "cp-stream-match-option";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = readStreamEntityId(match);
+    checkbox.checked = options.checked === true;
+    checkbox.disabled = options.disabled === true;
+    option.classList.toggle("is-disabled", checkbox.disabled);
+    const syncSelectedState = () => {
+      option.classList.toggle("is-selected", checkbox.checked);
+    };
+    checkbox.addEventListener("change", () => {
+      syncSelectedState();
+      if (typeof options.onChange === "function") options.onChange(checkbox.checked);
+    });
+    syncSelectedState();
+    option.appendChild(checkbox);
+    option.appendChild(createStreamMatchRow(match, teamsById, tournamentsById, { caption: options.caption }));
+    return { option, checkbox };
+  }
+
+  function createStreamTabs(items, activeKey, onSelect) {
+    const root = document.createElement("div");
+    root.className = "cp-stream-tabs";
+    const buttons = new Map();
+    const setActive = (key) => {
+      buttons.forEach((button, buttonKey) => {
+        button.classList.toggle("is-active", buttonKey === key);
+        button.setAttribute("aria-pressed", String(buttonKey === key));
+      });
+    };
+    items.forEach(({ key, label }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "cp-stream-tab";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        setActive(key);
+        onSelect(key);
+      });
+      buttons.set(key, button);
+      root.appendChild(button);
+    });
+    setActive(activeKey);
+    return {
+      root,
+      setLabel: (key, label) => { buttons.get(key).textContent = label; },
+    };
+  }
+
+  // Admin-only search over matches and duels that already left the upcoming list.
+  function createFinishedTargetPicker(teamsById, tournamentsById, options = {}) {
+    const SEARCH_DELAY_MS = 300;
+    const state = { type: "match", contestId: "", query: "", page: 1, totalPages: 1 };
+    const selected = new Map();
+    let targets = [];
+    let requestId = 0;
+    let searchTimer = null;
+    let isLoaded = false;
+
+    const root = document.createElement("div");
+    root.className = "cp-stream-finished";
+
+    const selectedWrap = document.createElement("div");
+    selectedWrap.className = "cp-stream-match-picker cp-hidden";
+    root.appendChild(selectedWrap);
+
+    const typeTabs = createStreamTabs([
+      { key: "match", label: "Matches" },
+      { key: "challenge", label: "Challenge duels" },
+      { key: "ccl", label: "CCL duels" },
+    ], state.type, (type) => {
+      if (state.type === type) return;
+      state.type = type;
+      state.contestId = "";
+      state.page = 1;
+      targets = [];
+      syncTypeControls();
+      load({ includeContests: true });
+    });
+    root.appendChild(typeTabs.root);
+
+    const filters = document.createElement("div");
+    filters.className = "cp-stream-finished-filters";
+    const contestSelect = document.createElement("select");
+    const searchInput = document.createElement("input");
+    searchInput.type = "search";
+    searchInput.autocomplete = "off";
+    filters.appendChild(contestSelect);
+    filters.appendChild(searchInput);
+    root.appendChild(filters);
+
+    const list = document.createElement("div");
+    list.className = "cp-stream-match-picker cp-stream-finished-list";
+    root.appendChild(list);
+
+    const controls = document.createElement("div");
+    controls.className = "results-controls cp-hidden";
+    const totalEl = document.createElement("span");
+    totalEl.className = "results-pagesize";
+    const pagination = document.createElement("div");
+    pagination.className = "results-pagination";
+    const createPageButton = (label, step) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "results-pagebtn";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        state.page = Math.min(Math.max(1, state.page + step), state.totalPages);
+        load();
+      });
+      return button;
+    };
+    const prevBtn = createPageButton("Prev", -1);
+    const pageInfo = document.createElement("span");
+    pageInfo.className = "results-pageinfo";
+    const nextBtn = createPageButton("Next", 1);
+    pagination.append(prevBtn, pageInfo, nextBtn);
+    controls.append(totalEl, pagination);
+    root.appendChild(controls);
+
+    const targetKey = (target) => `${target.entity_type}:${target.entity_id}`;
+
+    const hasStreamForCurrentStreamer = (target) => (
+      (Array.isArray(target?.streamer_ids) ? target.streamer_ids : []).includes(Number(options.getStreamerId?.()))
+    );
+
+    const buildCaption = (target) => {
+      const hasScore = target.dw1 !== null && target.dw1 !== undefined
+        && target.dw2 !== null && target.dw2 !== undefined;
+      return [
+        target.contest_name,
+        target.round_name || target.stage,
+        hasScore ? `${target.dw1}:${target.dw2}` : "",
+        hasStreamForCurrentStreamer(target) ? "Already has a stream by this streamer" : "",
+      ].map((part) => String(part || "").trim()).filter(Boolean).join(" · ");
+    };
+
+    const setContestOptions = (contests) => {
+      contestSelect.innerHTML = "";
+      const allOption = document.createElement("option");
+      allOption.value = "";
+      allOption.textContent = state.type === "challenge" ? "All challenge periods" : "All tournaments";
+      contestSelect.appendChild(allOption);
+      contests.forEach((contest) => {
+        const option = document.createElement("option");
+        option.value = String(contest?.id || "");
+        option.textContent = `${contest?.name || contest?.id} (${Number(contest?.total) || 0})`;
+        contestSelect.appendChild(option);
+      });
+      contestSelect.value = state.contestId;
+    };
+
+    function syncTypeControls() {
+      setContestOptions([]);
+      contestSelect.setAttribute("aria-label", state.type === "challenge" ? "Challenge period" : "Tournament");
+      searchInput.placeholder = state.type === "match"
+        ? "Search: teams, tournament, round"
+        : "Search: players, BGA ID, event";
+      searchInput.setAttribute("aria-label", searchInput.placeholder);
+    }
+
+    const toggleTarget = (target, isChecked) => {
+      if (isChecked) selected.set(targetKey(target), target);
+      else selected.delete(targetKey(target));
+      renderSelected();
+      renderList();
+      options.onSelectionChange?.(selected.size);
+    };
+
+    function renderSelected() {
+      selectedWrap.innerHTML = "";
+      selectedWrap.classList.toggle("cp-hidden", !selected.size);
+      if (!selected.size) return;
+      selectedWrap.appendChild(renderSectionTitle(`Selected (${selected.size})`));
+      selected.forEach((target) => {
+        selectedWrap.appendChild(createStreamTargetOption(target, teamsById, tournamentsById, {
+          checked: true,
+          caption: buildCaption(target),
+          onChange: (isChecked) => toggleTarget(target, isChecked),
+        }).option);
+      });
+    }
+
+    // Selected targets live in the block above, so they never vanish with a new search or page.
+    function renderList() {
+      list.innerHTML = "";
+      const rows = targets.filter((target) => !selected.has(targetKey(target)));
+      rows.forEach((target) => {
+        list.appendChild(createStreamTargetOption(target, teamsById, tournamentsById, {
+          disabled: hasStreamForCurrentStreamer(target),
+          caption: buildCaption(target),
+          onChange: (isChecked) => toggleTarget(target, isChecked),
+        }).option);
+      });
+      if (!rows.length) {
+        showListMessage(targets.length ? "Everything on this page is selected." : "Nothing found.");
+      }
+    }
+
+    function showListMessage(text) {
+      list.innerHTML = "";
+      const message = document.createElement("div");
+      message.className = "cp-stream-empty";
+      message.textContent = text;
+      list.appendChild(message);
+      return message;
+    }
+
+    async function load({ includeContests = false } = {}) {
+      clearTimeout(searchTimer);
+      requestId += 1;
+      const currentRequestId = requestId;
+      const needsContests = includeContests || !isLoaded;
+      list.classList.add("is-loading");
+      prevBtn.disabled = true;
+      nextBtn.disabled = true;
+      if (!targets.length) {
+        controls.classList.add("cp-hidden");
+        showListMessage("Loading...");
+      }
+
+      try {
+        const url = new URL(FINISHED_TARGETS_URL);
+        url.searchParams.set("type", state.type);
+        url.searchParams.set("page", String(state.page));
+        url.searchParams.set("today_start", new Date(getStartOfTodayLocal()).toISOString());
+        if (state.contestId) url.searchParams.set("contest_id", state.contestId);
+        if (state.query) url.searchParams.set("q", state.query);
+        if (needsContests) url.searchParams.set("include_contests", "1");
+        const response = await fetch(url.toString(), { method: "GET", credentials: "include" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.ok) throw new Error(data?.message || `HTTP ${response.status}`);
+        if (currentRequestId !== requestId) return;
+
+        isLoaded = true;
+        targets = Array.isArray(data.targets) ? data.targets : [];
+        state.page = Number(data.pagination?.page) || 1;
+        state.totalPages = Number(data.pagination?.total_pages) || 1;
+        if (needsContests) setContestOptions(Array.isArray(data.contests) ? data.contests : []);
+        renderList();
+        totalEl.textContent = `Found: ${Number(data.pagination?.total) || 0}`;
+        pageInfo.textContent = `Page ${state.page} of ${state.totalPages}`;
+        prevBtn.disabled = state.page <= 1;
+        nextBtn.disabled = state.page >= state.totalPages;
+        controls.classList.toggle("cp-hidden", !targets.length);
+      } catch (error) {
+        if (currentRequestId !== requestId) return;
+        console.error("Failed to load finished matches:", error);
+        targets = [];
+        controls.classList.add("cp-hidden");
+        const message = showListMessage("Failed to load finished matches. ");
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "cp-btn cp-btn-secondary";
+        retryBtn.textContent = "Retry";
+        retryBtn.addEventListener("click", () => load({ includeContests: needsContests }));
+        message.appendChild(retryBtn);
+      } finally {
+        if (currentRequestId === requestId) list.classList.remove("is-loading");
+      }
+    }
+
+    contestSelect.addEventListener("change", () => {
+      state.contestId = contestSelect.value;
+      state.page = 1;
+      load();
+    });
+    const applySearch = () => {
+      const query = searchInput.value.trim();
+      if (query === state.query) return;
+      state.query = query;
+      state.page = 1;
+      // A type switch may still be waiting for its tournaments when the search supersedes it.
+      load({ includeContests: contestSelect.options.length <= 1 });
+    };
+    searchInput.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(applySearch, SEARCH_DELAY_MS);
+    });
+    searchInput.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault(); // Enter searches instead of submitting the stream form.
+      clearTimeout(searchTimer);
+      applySearch();
+    });
+
+    syncTypeControls();
+
+    return {
+      root,
+      open: () => { if (!isLoaded) load(); },
+      refreshStreamer: () => {
+        renderSelected();
+        if (isLoaded && targets.length) renderList();
+      },
+      hasStreamedSelection: () => Array.from(selected.values()).some(hasStreamForCurrentStreamer),
+      getSelectedEntries: () => Array.from(selected.values()).map((target) => ({
+        entityType: target.entity_type === "duel" ? "duels" : "matches",
+        entityId: target.entity_id,
+      })),
+    };
+  }
+
   function renderStreamEditForm(streamer, teamsById, tournamentsById, formContext = {}, formMode = "create") {
     const isCreateMode = formMode === "create";
     const source = formContext?.stream && typeof formContext.stream === "object" ? formContext.stream : {};
@@ -1349,7 +1739,14 @@
     const ongoingCclDuels = Array.isArray(formContext?.ongoingCclDuels) ? formContext.ongoingCclDuels : [];
     const availableStreamers = Array.isArray(formContext?.availableStreamers) ? formContext.availableStreamers : [];
     const allowStreamerSelect = isCreateMode && formContext?.allowStreamerSelect === true;
+    let syncTargetTabLabels = () => {};
     let selectedStreamer = streamer || null;
+    const finishedPicker = isCreateMode && formContext?.allowFinishedTargets === true
+      ? createFinishedTargetPicker(teamsById, tournamentsById, {
+        getStreamerId: () => selectedStreamer?.id,
+        onSelectionChange: () => syncTargetTabLabels(),
+      })
+      : null;
     setPageHeading(isCreateMode ? "Create stream" : "Edit stream");
     countEl.textContent = isCreateMode ? "Creating stream entries" : `Editing stream: ${String(source?.id || "")}`;
     hintEl.textContent = "";
@@ -1437,6 +1834,7 @@
         selectedStreamer = availableStreamers.find((entry) => String(entry?.id || "").trim() === selectedId) || null;
         previewWrap.innerHTML = "";
         previewWrap.appendChild(createStreamerStaticField(selectedStreamer));
+        finishedPicker?.refreshStreamer();
       };
 
       const initialStreamerId = String(selectedStreamer?.id || availableStreamers[0]?.id || "").trim();
@@ -1467,19 +1865,10 @@
       const appendEntryPickerSection = (titleText, rows, entityType, emptyText) => {
         matchesWrap.appendChild(renderSectionTitle(titleText));
         rows.forEach((match) => {
-          const option = document.createElement("label");
-          option.className = "cp-stream-match-option";
-          const checkbox = document.createElement("input");
-          checkbox.type = "checkbox";
-          checkbox.value = readStreamEntityId(match);
+          const { option, checkbox } = createStreamTargetOption(match, teamsById, tournamentsById, {
+            onChange: () => syncTargetTabLabels(),
+          });
           checkbox.dataset.entityType = entityType;
-          const syncSelectedState = () => {
-            option.classList.toggle("is-selected", checkbox.checked);
-          };
-          checkbox.addEventListener("change", syncSelectedState);
-          syncSelectedState();
-          option.appendChild(checkbox);
-          option.appendChild(createStreamMatchRow(match, teamsById, tournamentsById));
           matchesWrap.appendChild(option);
           checkboxes.push(checkbox);
         });
@@ -1505,7 +1894,28 @@
         "No upcoming CCL duels with an agreed time."
       );
 
-      addRow("Stream target", matchesWrap);
+      if (finishedPicker) {
+        const targetWrap = document.createElement("div");
+        finishedPicker.root.classList.add("cp-hidden");
+        const targetTabs = createStreamTabs([
+          { key: "upcoming", label: "Upcoming" },
+          { key: "finished", label: "Finished" },
+        ], "upcoming", (key) => {
+          matchesWrap.classList.toggle("cp-hidden", key !== "upcoming");
+          finishedPicker.root.classList.toggle("cp-hidden", key !== "finished");
+          if (key === "finished") finishedPicker.open();
+        });
+        // Both tabs are saved together, so each label shows what is selected behind it.
+        syncTargetTabLabels = () => {
+          const withCount = (label, count) => (count ? `${label} (${count})` : label);
+          targetTabs.setLabel("upcoming", withCount("Upcoming", checkboxes.filter((input) => input.checked).length));
+          targetTabs.setLabel("finished", withCount("Finished", finishedPicker.getSelectedEntries().length));
+        };
+        targetWrap.append(targetTabs.root, matchesWrap, finishedPicker.root);
+        addRow("Stream target", targetWrap);
+      } else {
+        addRow("Stream target", matchesWrap);
+      }
 
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -1516,7 +1926,8 @@
           .map((input) => ({
             entityType: String(input.dataset.entityType || "matches").trim(),
             entityId: input.value,
-          }));
+          }))
+          .concat(finishedPicker ? finishedPicker.getSelectedEntries() : []);
         if (!link) {
           setError("Link is required.");
           return;
@@ -1528,6 +1939,10 @@
         }
         if (!selectedEntries.length) {
           setError("Select at least one match, Challenge duel or CCL duel.");
+          return;
+        }
+        if (finishedPicker?.hasStreamedSelection()) {
+          setError("Some selected finished matches already have a stream by this streamer. Uncheck them first.");
           return;
         }
 
@@ -1914,6 +2329,7 @@
             ongoingCclDuels,
             availableStreamers: streamers,
             allowStreamerSelect: isAdminUser,
+            allowFinishedTargets: isAdminUser,
           },
           "create"
         );
