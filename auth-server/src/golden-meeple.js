@@ -224,10 +224,62 @@ export function registerGoldenMeepleRoutes(app, {
     return { year: Number(year), season: GOLDEN_MEEPLE_SEASONS[year] };
   };
 
-  // Public: the voting window and what the viewer may do. Only the viewer's own ballot is ever returned.
+  // Team Captains who cast their association's vote: those without a role of their own this year.
+  const loadVotingCaptains = (year) => dbAll(
+    db,
+    `
+      SELECT p.id, p.bga_nickname, p.name, p.association
+      FROM profiles p
+      WHERE COALESCE(p.team_captain, 0) = 1 AND p.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM golden_meeple_voters v WHERE v.award_year = ? AND v.player_id = trim(p.id))
+      ORDER BY p.bga_nickname COLLATE NOCASE
+    `,
+    [year]
+  );
+
+  // Who has voted, the earliest first vote on top: a changed vote keeps its place. Never the choice.
+  const loadVoted = async (year, associations) => {
+    const rows = await dbAll(
+      db,
+      `
+        SELECT b.association_id, b.created_at, v.player_id, v.role, v.details, p.bga_nickname, p.name, p.association
+        FROM golden_meeple_votes b
+        LEFT JOIN golden_meeple_voters v ON v.id = b.voter_id
+        LEFT JOIN profiles p ON p.id = v.player_id AND p.deleted_at IS NULL
+        WHERE b.award_year = ?
+        ORDER BY b.created_at, b.id
+      `,
+      [year]
+    );
+    const captains = await loadVotingCaptains(year);
+    return rows.map((row) => {
+      if (!row.association_id) {
+        return {
+          type: "personal",
+          role: row.role,
+          details: row.details,
+          association: associations.find(row.association),
+          players: [displayName(row)],
+          voted_at: row.created_at,
+        };
+      }
+      const association = associations.find(row.association_id) || { id: row.association_id, name: row.association_id, flag: null };
+      return {
+        type: "association",
+        role: "captain",
+        details: null,
+        association,
+        players: captains.filter((captain) => associations.find(captain.association)?.id === association.id).map(displayName),
+        voted_at: row.created_at,
+      };
+    });
+  };
+
+  // Public: the voting window, who has voted and what the viewer may do. Only the viewer's own ballot is ever returned.
   app.get("/public/golden-meeple/:year", handle("Failed to load Golden Meeple", async (req, res) => {
     const { year, season } = loadSeason(req);
-    const ballot = req.user ? await resolveBallot(db, year, req.user, await loadAssociations(db)) : null;
+    const associations = await loadAssociations(db);
+    const ballot = req.user ? await resolveBallot(db, year, req.user, associations) : null;
     return res.json({
       ok: true,
       year,
@@ -236,6 +288,7 @@ export function registerGoldenMeepleRoutes(app, {
         closes_at: season.closesAt,
         status: getGoldenMeepleVotingStatus(season, now()),
       },
+      voted: await loadVoted(year, associations),
       viewer: {
         authenticated: Boolean(req.user),
         admin: Number(req.user?.admin) === 1,
@@ -341,16 +394,7 @@ export function registerGoldenMeepleRoutes(app, {
       [year]
     );
     // Associations with a captain who is not in this list and so can cast the association's vote.
-    const captains = await dbAll(
-      db,
-      `
-        SELECT p.association
-        FROM profiles p
-        WHERE COALESCE(p.team_captain, 0) = 1 AND p.deleted_at IS NULL
-          AND NOT EXISTS (SELECT 1 FROM golden_meeple_voters v WHERE v.award_year = ? AND v.player_id = trim(p.id))
-      `,
-      [year]
-    );
+    const captains = await loadVotingCaptains(year);
     const withCaptain = new Set(captains.map((row) => associations.find(row.association)?.id));
     return rows.map((row) => {
       const association = associations.find(row.association);

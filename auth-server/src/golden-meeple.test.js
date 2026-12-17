@@ -141,6 +141,34 @@ test("captains of one association share one ballot", async (t) => {
   assert.deepEqual(audit[1].changes.player_ids, { old: BALLOT, new: changed });
 });
 
+test("everyone sees who has voted, from the earliest vote, but not the choice", async (t) => {
+  const { db, call, vote, addVoter } = await createApi(t);
+  const voted = async () => (await call("GET /public/golden-meeple/:year", null)).body.voted;
+  assert.deepEqual(await voted(), []);
+
+  await addVoter("es1", { details: "Twitch, CCL" });
+  await vote(USERS.streamer, ["jp1", "jp2", "lv1", "ua1", "pl1"]);
+  await vote(USERS.captainUa, BALLOT);
+  await vote(USERS.captainPl, BALLOT);
+  await exec(db, `
+    UPDATE golden_meeple_votes SET created_at = '2026-12-19 10:00:00' WHERE association_id = 'POL';
+    UPDATE golden_meeple_votes SET created_at = '2026-12-20 10:00:00' WHERE voter_id IS NOT NULL;
+    UPDATE golden_meeple_votes SET created_at = '2026-12-21 10:00:00' WHERE association_id = 'UKR';
+  `);
+  // A changed vote keeps its place.
+  await vote(USERS.captainPl, ["jp2", "jp1", "lv1", "es1", "es2"]);
+
+  assert.deepEqual(await voted(), [
+    { type: "association", role: "captain", details: null, association: { id: "POL", name: "Poland", flag: "pl.png" }, players: ["Jan"], voted_at: "2026-12-19 10:00:00" },
+    { type: "personal", role: "streamer", details: "Twitch, CCL", association: { id: "ESP", name: "Spain", flag: "es.png" }, players: ["Ana"], voted_at: "2026-12-20 10:00:00" },
+    { type: "association", role: "captain", details: null, association: { id: "UKR", name: "Ukraine", flag: "ua.png" }, players: ["Olha", "Taras"], voted_at: "2026-12-21 10:00:00" },
+  ]);
+
+  // A captain who gets a role of their own no longer votes for the association.
+  await addVoter("ua1", { role: "organizer" });
+  assert.deepEqual((await voted())[2].players, ["Olha"]);
+});
+
 test("own association, unknown and deleted players are refused", async (t) => {
   const { vote, db } = await createApi(t);
   const own = await vote(USERS.captainUa, ["ua2", "jp1", "jp2", "es1", "es2"]);

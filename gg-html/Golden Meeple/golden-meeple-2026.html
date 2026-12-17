@@ -12,6 +12,9 @@
     --gold-dark: #8a5f00;
     --line: #d5dbe4;
     --tint: #f5f8fc;
+    /* Build your ranking: between the site's blue and red. */
+    --rank: #7d2a5c;
+    --rank-hover: #641f49;
   }
 
   body {
@@ -46,6 +49,8 @@
   }
 
   .gm-page {
+    /* The site's background is light grey: lines are darker here than in the white voting window. */
+    --line: #bcc4cf;
     max-width: 960px;
     margin: 0 auto;
     padding: 8px 12px 24px;
@@ -128,16 +133,17 @@
     flex: 0 0 auto;
     width: 24px;
     height: 24px;
+    border: 1px solid #8d99a9;
     border-radius: 50%;
-    background: #e3e9f1;
+    background: #fff;
     color: #1d1418;
     font-size: 13px;
     font-weight: 700;
   }
 
-  .gm-place-1 { background: var(--gold); }
-  .gm-place-2 { background: #c4c8ce; }
-  .gm-place-3 { background: #d79a63; }
+  .gm-place-1 { background: var(--gold); border-color: var(--gold); }
+  .gm-place-2 { background: #b3b9c2; border-color: #b3b9c2; }
+  .gm-place-3 { background: #d79a63; border-color: #d79a63; }
 
   .gm-btn {
     display: inline-flex;
@@ -166,6 +172,15 @@
   }
 
   .gm-btn-primary:hover { background: var(--hover-bg-color); border-color: var(--hover-bg-color); }
+
+  .gm-btn-rank {
+    background: var(--rank);
+    border-color: var(--rank);
+    color: #fff;
+    font-weight: 700;
+  }
+
+  .gm-btn-rank:hover { background: var(--rank-hover); border-color: var(--rank-hover); }
 
   .gm-btn:disabled { cursor: not-allowed; opacity: 0.6; }
 
@@ -277,12 +292,31 @@
     gap: 10px;
     align-items: center;
     padding: 6px 0;
-    border-top: 1px solid #edf1f6;
+    border-top: 1px solid var(--line);
   }
 
   .gm-voter-row > span { min-width: 0; overflow-wrap: anywhere; }
   .gm-row-actions { display: flex; justify-content: flex-end; }
   .gm-voter-name { font-weight: 600; }
+
+  /* Who has voted */
+  .gm-voted { width: 100%; border-collapse: collapse; }
+  .gm-voted th,
+  .gm-voted td {
+    padding: 7px 10px 7px 0;
+    border-top: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  .gm-voted th { border-top: 0; font-size: 12px; }
+  .gm-voted th:first-child { width: 42%; }
+  .gm-voted td:first-child { font-weight: 600; }
+  .gm-voted th:last-child,
+  .gm-voted td:last-child { width: 1%; padding-right: 0; white-space: nowrap; }
+  .gm-voted .gm-flag { margin-top: 3px; }
+  .gm-voted .gm-inline { align-items: flex-start; }
 
   /* Player dropdown, as in Invite to match in the player hub */
   .cp-dd { position: relative; width: 100%; min-width: 0; }
@@ -440,7 +474,8 @@
   .gm-ballot-actions .gm-btn { min-width: 120px; }
 
   .gm-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
-  .gm-tools .gm-input { flex: 1 1 200px; width: auto; max-width: 320px; }
+  .gm-tools > .gm-input,
+  .gm-tools > .cp-dd { flex: 1 1 200px; width: auto; max-width: 320px; }
   .gm-count { margin-left: auto; font-size: 13px; color: var(--muted); }
 
   .gm-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
@@ -497,9 +532,30 @@
   .gm-table tbody tr[data-id] { cursor: pointer; }
   .gm-table tbody tr[data-id]:hover td { background: #eef4fb; }
   .gm-table .gm-player { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
-  .gm-table .vs { display: none; }
-  .gm-table.is-ranked .vs { display: table-cell; }
+  .gm-table .vr { display: none; }
+  .gm-table.is-ranked .vr { display: table-cell; }
+  .gm-table td.vr,
   .gm-table td.vs { font-weight: 700; color: var(--gold-dark); }
+
+  /* Before the ranking is built, the Score column has no data and opens the weights. */
+  .gm-score-hint {
+    display: block;
+    width: 124px;
+    margin-top: 4px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    background: var(--rank);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: normal;
+  }
+
+  .gm-sort:hover .gm-score-hint { background: var(--rank-hover); }
+  .gm-table.is-ranked .gm-score-hint { display: none; }
+  .gm-table:not(.is-ranked) td.vs,
+  .gm-table:not(.is-ranked) tbody tr[data-id]:hover td.vs { background: #f5e9f1; color: var(--rank); }
 
   .gm-medal {
     display: inline-block;
@@ -590,6 +646,8 @@
   .gm-weight input { width: 100%; accent-color: var(--main-bg-color); }
   .gm-weight output { text-align: right; font-weight: 700; }
   .gm-weight small { display: block; font-weight: 500; color: var(--muted); }
+  .gm-weight.has-part .gm-weight-name { grid-row: 1 / span 2; }
+  .gm-weight .gm-weight-part { grid-column: 2 / -1; grid-row: 2; font-size: 12px; }
   .gm-weight p { grid-column: 1 / -1; margin: 0 0 6px; padding: 8px 10px; border-radius: 4px; background: var(--tint); font-size: 13px; }
 
   @media (max-width: 900px) {
@@ -654,7 +712,7 @@
         <li>Captains of national associations</li>
         <li>International streamers</li>
         <li>Organizers of international tournaments</li>
-        <li>Developers of Carcassonne resources <strong>(new this year)</strong></li>
+        <li>Developers of Carcassonne resources (new this year)</li>
       </ul>
     </section>
   </div>
@@ -681,7 +739,7 @@
 
   <section class="gm-admin" id="gmAdmin" hidden>
     <h2 class="gm-h2">Voters other than captains</h2>
-    <div class="gm-muted">Only global admins see this section. Team Captains vote automatically, by the Team Captain mark in their profile. A captain added here votes personally, so another captain has to vote for the association.</div>
+    <div class="gm-muted">Only global admins see this section. Team Captains vote automatically, by the Team Captain mark in their profile. A captain added here votes personally, so another captain has to vote for the association. Once a person has voted, everyone sees their name and Details on this page.</div>
     <form class="gm-admin-form" id="gmAdminForm" novalidate>
       <div class="gm-field"><span class="gm-label">Player</span><div id="gmAdminPlayer"></div></div>
       <div class="gm-field">
@@ -704,6 +762,11 @@
     <div class="gm-error" id="gmAdminError" role="alert"></div>
     <div class="gm-voters" id="gmVoters"></div>
   </section>
+
+  <section id="gmVoted" hidden>
+    <h2 class="gm-h2">Who has voted</h2>
+    <div id="gmVotedList"></div>
+  </section>
 </div>
 
 <div class="gm-vote" id="gmVote" role="dialog" aria-modal="true" aria-labelledby="gmVoteTitle" hidden>
@@ -717,9 +780,8 @@
     <section>
       <h2 class="gm-h2">2026 results of the 50 nominees</h2>
       <div class="gm-tools">
-        <button type="button" class="gm-btn gm-btn-primary" id="gmRankingOpen" aria-haspopup="dialog">Build your ranking</button>
+        <button type="button" class="gm-btn gm-btn-rank" id="gmRankingOpen" aria-haspopup="dialog">Build your ranking</button>
         <input class="gm-input" id="gmSearch" type="search" placeholder="Search player or association" aria-label="Search player or association">
-        <select class="gm-input" id="gmAssociation" aria-label="Association"><option value="">All associations</option></select>
         <span class="gm-count" id="gmCount" role="status"></span>
       </div>
       <div class="gm-table-wrap">
@@ -727,7 +789,7 @@
           <thead>
             <tr>
               <th class="p" rowspan="2" data-k="n">Player</th>
-              <th class="vs" rowspan="2" data-k="vr">#</th>
+              <th class="vr" rowspan="2" data-k="vr">#</th>
               <th class="vs" rowspan="2" data-k="vs">Score</th>
               <th colspan="3">CCL 2026</th>
               <th colspan="2">MSO 2026</th>
@@ -920,7 +982,10 @@
     if (!playersRequest) {
       playersRequest = request(`${PUBLIC_URL}/players`).then((result) => {
         const associations = new Map(result.associations.map((row) => [row.id, row]));
-        players = result.players.map((row) => ({ ...row, association: associations.get(row.association_id) || null }));
+        players = result.players.map((row) => {
+          const association = associations.get(row.association_id) || null;
+          return { ...row, association, flag: association?.flag };
+        });
         playerById = new Map(players.map((row) => [row.id, row]));
       }).catch((error) => {
         playersRequest = null;
@@ -941,10 +1006,11 @@
     `<span class="gm-inline">${flagHtml(player?.association?.flag)}<span>${esc(player?.name)}</span></span>`
   );
 
-  // ---------- Player dropdown ----------
+  // ---------- Dropdown with flags and search ----------
   let openDropdown = null;
 
-  function createPlayerDropdown({ label, getNote = () => null, onChange }) {
+  // getItems(query) returns all the options, [{ id, name, flag }]; minQuery: letters to type before they are shown.
+  function createDropdown({ label, emptyHtml, searchText, getItems, minQuery = 0, getNote = () => null, onChange }) {
     let value = "";
     const root = el("div", "cp-dd");
     const button = el("button", "cp-dd-btn");
@@ -960,55 +1026,53 @@
     const searchWrap = el("div", "cp-dd-search");
     const search = el("input", "gm-input");
     search.type = "text";
-    search.placeholder = "Search player...";
-    search.setAttribute("aria-label", "Search player");
+    search.placeholder = `${searchText}...`;
+    search.setAttribute("aria-label", searchText);
     searchWrap.appendChild(search);
     const options = el("div");
     menu.append(searchWrap, options);
     root.append(button, menu);
 
     const renderButton = () => {
-      const player = playerById.get(value);
-      const name = player?.name || value;
-      button.setAttribute("aria-label", `${label}: ${name || "not chosen"}`);
-      content.innerHTML = value
-        ? `${flagHtml(player?.association?.flag)}<span>${esc(name)}</span>`
-        : '<span class="cp-dd-placeholder">Select player</span>';
+      const item = value ? getItems("").find((row) => row.id === value) : null;
+      const name = item?.name || value;
+      content.innerHTML = value ? `${flagHtml(item?.flag)}<span>${esc(name)}</span>` : emptyHtml;
+      button.setAttribute("aria-label", `${label}: ${content.textContent}`);
     };
 
     const matches = () => {
       const query = search.value.trim().toLowerCase();
-      if (query.length < 2) return null;
+      if (query.length < minQuery) return null;
       // Names that start with the query come first, so short names are not lost.
-      return players
-        .filter((player) => player.name.toLowerCase().includes(query))
+      return getItems(query)
+        .filter((item) => item.name.toLowerCase().includes(query))
         .sort((a, b) => b.name.toLowerCase().startsWith(query) - a.name.toLowerCase().startsWith(query))
         .slice(0, 80);
     };
 
-    const choose = (player) => {
-      value = player.id;
+    const choose = (item) => {
+      value = item.id;
       renderButton();
       api.close();
       button.focus();
-      onChange?.(player.id);
+      onChange?.(item.id);
     };
 
     const renderOptions = () => {
       options.innerHTML = "";
       const rows = matches();
       if (!rows?.length) {
-        options.appendChild(el("div", "cp-dd-hint", rows ? "No players found." : "Type at least 2 characters to see players."));
+        options.appendChild(el("div", "cp-dd-hint", rows ? "Nothing found." : `Type at least ${minQuery} characters to see players.`));
         return;
       }
-      rows.forEach((player) => {
-        const note = getNote(player);
-        const option = el("button", `cp-dd-option${player.id === value ? " active" : ""}`);
+      rows.forEach((item) => {
+        const note = getNote(item);
+        const option = el("button", `cp-dd-option${item.id === value ? " active" : ""}`);
         option.type = "button";
         option.disabled = Boolean(note?.disabled);
-        option.innerHTML = `${flagHtml(player.association?.flag)}<span>${esc(player.name)}</span>`
+        option.innerHTML = `${flagHtml(item.flag)}<span>${esc(item.name)}</span>`
           + (note ? `<span class="cp-dd-note">${esc(note.text)}</span>` : "");
-        option.addEventListener("click", () => choose(player));
+        option.addEventListener("click", () => choose(item));
         options.appendChild(option);
       });
     };
@@ -1049,7 +1113,7 @@
     search.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
       event.preventDefault();
-      const first = matches()?.find((player) => !getNote(player)?.disabled);
+      const first = matches()?.find((item) => !getNote(item)?.disabled);
       if (first) choose(first);
     });
     root.addEventListener("keydown", (event) => {
@@ -1061,6 +1125,14 @@
     renderButton();
     return api;
   }
+
+  const createPlayerDropdown = (options) => createDropdown({
+    emptyHtml: '<span class="cp-dd-placeholder">Select player</span>',
+    searchText: "Search player",
+    getItems: () => players,
+    minQuery: 2,
+    ...options,
+  });
 
   document.addEventListener("click", (event) => {
     if (openDropdown && !openDropdown.contains(event.target)) openDropdown.close();
@@ -1076,6 +1148,7 @@
       : `Voting closes at ${formatTime(voting.closes_at)} UTC.`;
     deadline.hidden = false;
     renderVoterBox();
+    renderVoted();
     $("gmAdmin").hidden = !viewer.admin;
     if (viewer.admin) loadVoters();
   }
@@ -1128,6 +1201,25 @@
     button.id = "gmVoteOpen";
     button.addEventListener("click", openVoting);
     box.appendChild(button);
+  }
+
+  // The server sends the votes from the earliest to the latest.
+  function renderVoted() {
+    const { voted } = state;
+    $("gmVoted").hidden = !voted;
+    if (!voted) return;
+    const rows = voted.map((vote) => {
+      const flag = flagHtml(vote.association?.flag);
+      const names = esc(vote.players.join(", "));
+      const day = new Date(sqliteToIso(vote.voted_at)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+      const cells = vote.type === "association"
+        ? [`<span class="gm-inline">${flag}<span>${esc(vote.association.name)}</span></span>`, names]
+        : [esc(vote.details || ROLES[vote.role]), `<span class="gm-inline">${flag}<span>${names}</span></span>`];
+      return `<tr><td>${cells[0]}</td><td>${cells[1]}</td><td><span class="gm-ok">Voted</span><br><span class="gm-muted">${day}</span></td></tr>`;
+    });
+    $("gmVotedList").innerHTML = rows.length
+      ? `<table class="gm-voted"><thead><tr><th>Voter</th><th>Captains or player</th><th>Status</th></tr></thead><tbody>${rows.join("")}</tbody></table>`
+      : '<div class="gm-muted">No votes yet.</div>';
   }
 
   function lastSaved(ballot) {
@@ -1219,6 +1311,7 @@
       // Another captain may have saved the vote since the page was opened.
       await Promise.all([loadState(), loadPlayers()]);
       renderBallot();
+      associationFilter.setValue(associationFilter.getValue());
       renderRows();
     } catch (error) {
       console.error("❌ Failed to load the ballot", error);
@@ -1347,8 +1440,9 @@
 
   async function loadVoters() {
     try {
+      // The header can announce the sign-in several times, so a few loads may wait here together.
+      await loadPlayers();
       if (!adminDropdown) {
-        await loadPlayers();
         adminDropdown = createPlayerDropdown({ label: "Player", onChange: () => { $("gmAdminError").textContent = ""; } });
         $("gmAdminPlayer").appendChild(adminDropdown.root);
       }
@@ -1423,6 +1517,7 @@
   async function loadViewer() {
     state = await request(PUBLIC_URL).catch(() => state);
     renderVoterBox();
+    renderVoted();
   }
 
   $("gmAdminForm").addEventListener("submit", async (event) => {
@@ -1468,6 +1563,7 @@
   let sortDirection = 1;
   let ranked = false;
   let tableStarted = false;
+  let associationFilter = null;
 
   const king = (player, key) => (player[key] > KING_SHOWN[key] ? null : player[key]);
   const record = (value) => (value ? `${value[0]}/${value[1]}` : "");
@@ -1490,7 +1586,7 @@
 
   function visibleNominees() {
     const query = $("gmSearch").value.trim().toLowerCase();
-    const association = $("gmAssociation").value;
+    const association = associationFilter.getValue();
     return NOMINEES
       .filter((player) => (!association || player.a === association)
         && (!query || player.n.toLowerCase().includes(query) || player.a.toLowerCase().includes(query)))
@@ -1507,12 +1603,18 @@
   }
 
   // Flags come from the site's associations, once the players are loaded.
-  const nomineeFlag = (player) => flagHtml(playerById.get(player.id)?.association?.flag);
+  const nomineeFlag = (player) => flagHtml(playerById.get(player.id)?.flag);
+
+  function associationItems(query) {
+    const flags = new Map(NOMINEES.map((player) => [player.a, playerById.get(player.id)?.flag]));
+    const items = [...flags].map(([name, flag]) => ({ id: name, name, flag })).sort((a, b) => a.name.localeCompare(b.name));
+    return query ? items : [{ id: "", name: "All associations" }, ...items];
+  }
 
   function rowHtml(p) {
     return `<tr data-id="${esc(p.id)}">
       <td class="p"><span class="gm-inline">${nomineeFlag(p)}<button type="button" class="gm-player">${esc(p.n)}</button></span></td>
-      <td class="vs">${p.vr ?? ""}</td><td class="vs">${p.vs?.toFixed(2) ?? ""}</td>
+      <td class="vr">${p.vr ?? ""}</td><td class="vs"${ranked ? "" : ' title="Build your ranking to see the score"'}>${p.vs?.toFixed(2) ?? "–"}</td>
       <td class="g">${record(p.ccl_q)}</td><td>${record(p.ccl)}</td><td>${medal(p.ccl_r)}</td>
       <td class="g">${record(p.mso)}</td><td>${medal(p.mso_r)}</td>
       <td class="g">${record(p.wt)}</td><td>${medal(p.wt_r)}</td>
@@ -1540,23 +1642,36 @@
   function startTable() {
     if (tableStarted) return;
     tableStarted = true;
-    [...new Set(NOMINEES.map((player) => player.a))].sort().forEach((name) => {
-      $("gmAssociation").appendChild(el("option", "", name));
+    associationFilter = createDropdown({
+      label: "Association",
+      emptyHtml: "<span>All associations</span>",
+      searchText: "Search association",
+      getItems: associationItems,
+      onChange: renderRows,
     });
+    $("gmSearch").after(associationFilter.root);
     $("gmTable").querySelectorAll("th[data-k]").forEach((th) => {
       const button = el("button", "gm-sort", th.textContent);
       button.type = "button";
       th.textContent = "";
       th.appendChild(button);
+      if (th.dataset.k === "vs") button.appendChild(el("span", "gm-score-hint", "Build your ranking to see the score"));
       button.addEventListener("click", () => {
+        if (th.dataset.k === "vs" && !ranked) {
+          openWeights();
+          return;
+        }
         sortDirection = sortKey === th.dataset.k ? -sortDirection : 1;
         sortKey = th.dataset.k;
         renderRows();
       });
     });
     $("gmSearch").addEventListener("input", renderRows);
-    $("gmAssociation").addEventListener("change", renderRows);
     $("gmRows").addEventListener("click", (event) => {
+      if (!ranked && event.target.closest("td.vs")) {
+        openWeights();
+        return;
+      }
       const id = event.target.closest("tr[data-id]")?.dataset.id;
       if (id) openCard(NOMINEES.find((player) => player.id === id));
     });
@@ -1690,14 +1805,14 @@
     { key: "wc", name: "WC 2026", score: (p) => scale(p.wc, INDIVIDUAL), help: TEXT_INDIVIDUAL },
     { key: "rv", name: "GG Rivals S1", score: (p) => scale(p.rv, INDIVIDUAL), help: TEXT_INDIVIDUAL },
     {
-      key: "koc", name: "King of Carcassonne", note: "for each tournament",
+      key: "koc", name: "King of Carcassonne", note: "per tournament", parts: 3, partsName: "tournaments",
       score: (p) => kingScore(p, "k1") + kingScore(p, "k2") + kingScore(p, "k3"),
-      help: `Each of the three 2026 tournaments gives 0 to 1 point, multiplied by the weight, so up to 3 points in all. World Championship: ${TEXT_KING}20 0.3. World Cup: ${TEXT_KING}16 0.3. Tournament of Champions: ${TEXT_KING}10 0.3, places 11–15 give nothing (15 players took part).`,
+      help: `Each of the three 2026 tournaments gives 0 to 1 point, multiplied by the weight, so all the tournaments together give up to 3 times the weight. World Championship: ${TEXT_KING}20 0.3. World Cup: ${TEXT_KING}16 0.3. Tournament of Champions: ${TEXT_KING}10 0.3, places 11–15 give nothing (15 players took part).`,
     },
     {
-      key: "ar", name: "BGA Arena", note: "for each season",
+      key: "ar", name: "BGA Arena", note: "per season", parts: 4, partsName: "seasons",
       score: (p) => [p.a26, p.a25, p.a24, p.a23].reduce((sum, place) => sum + scale(place, ARENA), 0),
-      help: "Each of the four 2026 seasons (S23–S26) gives 0 to 1 point, multiplied by the weight, so up to 4 points in all. Each season: 1st 1 · 2nd 0.85 · 3rd 0.75 · 4–5 0.6 · 6–10 0.45 · 11–20 0.3.",
+      help: "Each of the four 2026 seasons (S23–S26) gives 0 to 1 point, multiplied by the weight, so all the seasons together give up to 4 times the weight. Each season: 1st 1 · 2nd 0.85 · 3rd 0.75 · 4–5 0.6 · 6–10 0.45 · 11–20 0.3.",
     },
     {
       key: "bp", name: "BGA Elo peak 2026",
@@ -1746,7 +1861,15 @@
     row.classList.toggle("is-unset", !value);
     row.classList.remove("is-missing");
     input.value = value || 1;
-    input.setAttribute("aria-valuetext", value || "Not set");
+    // The weight applies to each tournament or season: shows how much all of them give together.
+    const { parts, partsName } = CRITERIA.find((item) => item.key === key);
+    const total = value && parts ? `${value * parts} for all ${partsName}` : "";
+    if (parts) {
+      const partNode = row.querySelector(".gm-weight-part");
+      partNode.textContent = total;
+      partNode.hidden = !total;
+    }
+    input.setAttribute("aria-valuetext", value ? `${value}${total && `, ${total}`}` : "Not set");
     row.querySelector("output").textContent = value || "Not set";
     if (!$("gmWeightRows").querySelector(".is-missing")) $("gmWeightsError").textContent = "";
   }
@@ -1754,14 +1877,15 @@
   function openWeights() {
     draftWeights = {};
     $("gmWeightsError").textContent = "";
-    $("gmWeightRows").innerHTML = CRITERIA.map(({ key, name, note, help }) => `
-      <div class="gm-weight" id="gmWeight-${key}" data-key="${key}">
+    $("gmWeightRows").innerHTML = CRITERIA.map(({ key, name, note, parts, help }) => `
+      <div class="gm-weight${parts ? " has-part" : ""}" id="gmWeight-${key}" data-key="${key}">
         <div class="gm-weight-name">
           <label for="gmWeightInput-${key}">${esc(name)}${note ? `<small>${esc(note)}</small>` : ""}</label>
           <button type="button" class="gm-icon-btn" aria-expanded="false" aria-label="How ${esc(name)} is scored"><i class="fa-regular fa-circle-question" aria-hidden="true"></i></button>
         </div>
         <input type="range" id="gmWeightInput-${key}" min="1" max="10" step="1">
         <output></output>
+        ${parts ? '<small class="gm-weight-part" hidden></small>' : ""}
         <p hidden>${esc(help)}</p>
       </div>`).join("");
     CRITERIA.forEach(({ key }) => setWeight(key, weights[key]));
