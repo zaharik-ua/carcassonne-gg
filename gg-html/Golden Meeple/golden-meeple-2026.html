@@ -58,14 +58,12 @@
     gap: 20px;
   }
 
-  .gm-page a,
-  .gm-vote a {
+  .gm-page a {
     color: #0277BD;
     text-decoration: none;
   }
 
-  .gm-page a:hover,
-  .gm-vote a:hover { text-decoration: underline; }
+  .gm-page a:hover { text-decoration: underline; }
 
   .gm-lead {
     margin: 0;
@@ -245,6 +243,15 @@
     flex-shrink: 0;
   }
 
+  /* An icon from the site's catalog. */
+  .gm-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 2px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+
   .gm-inline {
     display: inline-flex;
     align-items: center;
@@ -260,7 +267,7 @@
 
   .gm-admin-form {
     display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.5fr) 152px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) 152px;
     gap: 10px;
     align-items: start;
     margin: 10px 0;
@@ -288,7 +295,7 @@
 
   .gm-voter-row {
     display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.5fr) 152px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) 152px;
     gap: 10px;
     align-items: center;
     padding: 6px 0;
@@ -662,7 +669,8 @@
     .gm-admin-actions { padding-top: 0; }
     .gm-voter-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
     .gm-voter-row > * { grid-column: 1; }
-    .gm-voter-row > .gm-row-actions { grid-column: 2; grid-row: 1 / span 3; }
+    .gm-voter-row > .gm-row-actions { grid-column: 2; grid-row: 1 / span 4; }
+    .gm-voter-row > span:empty { display: none; }
     .gm-btn-vote { width: 100%; }
     .gm-vote-head { padding: 8px 10px; }
     .gm-vote-head h1 { font-size: 16px; }
@@ -739,7 +747,7 @@
 
   <section class="gm-admin" id="gmAdmin" hidden>
     <h2 class="gm-h2">Voters other than captains</h2>
-    <div class="gm-muted">Only global admins see this section. Team Captains vote automatically, by the Team Captain mark in their profile. A captain added here votes personally, so another captain has to vote for the association. Once a person has voted, everyone sees their name and Details on this page.</div>
+    <div class="gm-muted">Only global admins see this section. Team Captains vote automatically, by the Team Captain mark in their profile. A captain added here votes personally, so another captain has to vote for the association. Once a person has voted, everyone sees their name, Icon and Details on this page.</div>
     <form class="gm-admin-form" id="gmAdminForm" novalidate>
       <div class="gm-field"><span class="gm-label">Player</span><div id="gmAdminPlayer"></div></div>
       <div class="gm-field">
@@ -750,6 +758,7 @@
           <option value="developer">Developer</option>
         </select>
       </div>
+      <div class="gm-field"><span class="gm-label">Icon</span><div id="gmAdminIcon"></div></div>
       <div class="gm-field">
         <label for="gmAdminDetails">Details</label>
         <input class="gm-input" id="gmAdminDetails" type="text" maxlength="300" autocomplete="off" placeholder="Channel, tournament or website">
@@ -822,20 +831,16 @@
     </section>
 
     <details class="gm-notes">
-      <summary>How each column was counted</summary>
+      <summary>How the Score is counted</summary>
       <div class="gm-columns">
-        <div><h3>Nominees</h3><p>The 50 nominees include the 2026 winners of the Champions League, MSO Grand Prix, World Championship and GG Rivals, and the best 2026 player of every association that played WTCOC, the Asian Cup or Copa America, if that player's overall score is at least 5 (37 of the 40 associations). The remaining places go to the strongest other players with a score of at least 5, with at most 4 players from one association.</p></div>
-        <div><h3>Your ranking</h3><p>Build your ranking orders the 50 nominees by your own priorities. Each tournament or criterion gives a player 0 to 1 point by place, multiplied by the weight you give it from 1 to 10; the Score is the sum. For King of Carcassonne and BGA Arena the weight applies to each tournament and each season. In team events the team's place is multiplied by the player's duel record; in CCL the place gives 70% and the duel record 30%. The duel record is half the share of duels won, (wins + 0.5) / (duels + 1), and half the player's wins compared with the most wins by any player in that event. In the Tournament of Champions only places 1–10 score. With the same weights, your ranking matches the overall score used to pick the nominees. Your weights are kept in this browser only and do not change your vote.</p></div>
-        <div><h3>CCL 2026</h3><p>Duels of the main event (league stage and playoffs), January to March 2026. Qualification duels were played in November–December 2025 and are shown apart. Source: <a href="https://carcassonne.gg/CCL-2026/" target="_blank" rel="noopener">carcassonne.gg/CCL-2026</a>.</p></div>
-        <div><h3>MSO 2026 Grand Prix</h3><p>Games of the two qualification playoffs and the final tournament; a Bo3 counts its games. The Swiss qualifiers on BGA are not included. Places 9–13 lost in round 2 of a qualification playoff, 14–21 in round 1. Source: <a href="https://carcassonne.gg/MSO-2026/" target="_blank" rel="noopener">carcassonne.gg/MSO-2026</a>.</p></div>
-        <div><h3>WTCOC 2026</h3><p>Duels from the carcassonne.gg match database. Team places 1–40 from the official <a href="https://www.wtcoc.net/finalresults.php" target="_blank" rel="noopener">final ranking</a>. Players are placed with the team they played for.</p></div>
-        <div><h3>Continental 2026</h3><p>ETCOC, Asian Cup or Copa America duels from the carcassonne.gg database; Copa America also matches the organisers' sheet duel for duel. ETCOC: places 1–4 from the playoffs, 5–8 quarter-finalists, 9–21 group stage. Asian Cup: official ranking 1–7. Copa America: 1–4 from the playoffs, 5–10 from the group tables.</p></div>
-        <div><h3>World Championship 2026</h3><p>Final place at the 20th Carcassonne World Championships, 24 October 2026: 1–4 from the playoff, 5–8 the quarter-finalists by Swiss rank, then Swiss rank. Source: <a href="https://carcassonne.gg/wc-2026/" target="_blank" rel="noopener">carcassonne.gg/wc-2026</a>.</p></div>
-        <div><h3>King of Carcassonne</h3><p>Places in the three 2026 BGA tournaments: <a href="https://boardgamearena.com/tournament?id=425566" target="_blank" rel="noopener">World Championship</a>, <a href="https://boardgamearena.com/tournament?id=519155" target="_blank" rel="noopener">World Cup</a>, <a href="https://boardgamearena.com/tournament?id=592773" target="_blank" rel="noopener">Tournament of Champions</a>. The top 3 of each match <a href="https://carcassonne.gg/King-of-Carcassonne/" target="_blank" rel="noopener">carcassonne.gg</a>; in the Tournament of Champions four players tied on 20 points and places 1–4 follow the organisers' decision.</p></div>
-        <div><h3>BGA Arena</h3><p>Top 20 of the four Arena seasons that ended in 2026: S23 (to 13 January), S24, S25 and S26 (to 13 October). Some players appear on BGA under an alias. Source: BGA Hall of Fame.</p></div>
-        <div><h3>GG Rivals Season 1</h3><p>Final standing of the 11-week season, 17 August – 1 November 2026, by Bounty points, with matches won and played.</p></div>
-        <div><h3>BGA Elo</h3><p>Highest Carcassonne Elo on Board Game Arena in 2026, from carcassonne.gg. It is filled for the 100 strongest players of the season and for the leading players of six smaller associations; for the others the cell is empty.</p></div>
-        <div><h3>GG Elo</h3><p>Current rating and position from carcassonne.gg. GG Elo is counted from 1 July 2026, so the peak is the highest value since that date.</p></div>
+        <div><h3>Score</h3><p>Each criterion gives a player from 0 to 1 point. The points are multiplied by the weight you give the criterion, from 1 to 10, and added up. An event the player missed gives 0. The full scales are in Build your ranking, under ?.</p></div>
+        <div><h3>WTCOC and Continental 2026</h3><p>Both the team and the player count: the points for the team's place are multiplied by the player's own duel record. The 1st place gives 1, the 2nd 0.85, the 3rd 0.75, and so on down. So 4/4 gives 0.78 in the winning team and 0.27 in the team in 16th place. Continental is ETCOC, the Asian Cup or Copa America.</p></div>
+        <div><h3>Duel record</h3><p>Both wins and losses count. Half is the share of duels won, half is the number of wins compared with the most wins by any nominee in the event. So 4/4 is better than 4/6, because there are fewer losses, and 6/7 is better than 1/1, because there are more wins. In WTCOC: 6/7 gives 0.91, 4/4 0.78, 4/6 0.65, 1/1 0.46.</p></div>
+        <div><h3>CCL 2026</h3><p>70% is the final place and 30% the duel record in the main event. So of two players who went out at the same stage, the one with the better record gets more. Qualification duels do not count.</p></div>
+        <div><h3>MSO, World Championship and GG Rivals</h3><p>Only the final place counts. Games in MSO and matches in GG Rivals are shown for information.</p></div>
+        <div><h3>King of Carcassonne and BGA Arena</h3><p>Only places count. Each of the 3 tournaments and each of the 4 seasons gives its own points, and they are added up, so good results in several of them are worth more than in one. Places that score: top 20 in the World Championship and in each Arena season, top 16 in the World Cup, top 10 in the Tournament of Champions.</p></div>
+        <div><h3>BGA Elo</h3><p>The highest rating of 2026. 650 or lower gives 0, the highest among the nominees gives 1, and the points rise evenly in between.</p></div>
+        <div><h3>GG Elo</h3><p>Half is the highest rating since 1 July 2026, from 0 at 1500 to 1 for the highest among the nominees. Half is the current position: the 1st gives 1, below the 100th gives 0.</p></div>
       </div>
     </details>
   </div>
@@ -879,6 +884,7 @@
   const YEAR = 2026;
   const PUBLIC_URL = `${API_BASE}/public/golden-meeple/${YEAR}`;
   const API_URL = `${API_BASE}/golden-meeple/${YEAR}`;
+  const ICONS_URL = `${API_BASE}/icons`;
   const SIGN_IN_URL = "https://carcassonne.gg/player/?id=noprofile";
   const VOTE_WINDOW = `golden-meeple-vote-${YEAR}`;
   const CLOSE_EVENT = "golden-meeple-close";
@@ -1002,6 +1008,10 @@
   const sqliteToIso = (value) => `${String(value).replace(" ", "T")}Z`;
 
   const flagHtml = (flag) => (flag ? `<img class="gm-flag" src="${esc(flag)}" alt="">` : "");
+  // Icon links may be relative to the API: "/uploads/...".
+  const iconHtml = (link) => (link
+    ? `<img class="gm-icon" src="${esc(/^(https?:|data:)/i.test(link) ? link : `${API_BASE}${link.startsWith("/") ? "" : "/"}${link}`)}" alt="" loading="lazy">`
+    : "");
   const playerHtml = (player) => (
     `<span class="gm-inline">${flagHtml(player?.association?.flag)}<span>${esc(player?.name)}</span></span>`
   );
@@ -1010,7 +1020,7 @@
   let openDropdown = null;
 
   // getItems(query) returns all the options, [{ id, name, flag }]; minQuery: letters to type before they are shown.
-  function createDropdown({ label, emptyHtml, searchText, getItems, minQuery = 0, getNote = () => null, onChange }) {
+  function createDropdown({ label, emptyHtml, searchText, getItems, minQuery = 0, limit = 80, imageHtml = flagHtml, getNote = () => null, onChange }) {
     let value = "";
     const root = el("div", "cp-dd");
     const button = el("button", "cp-dd-btn");
@@ -1036,7 +1046,7 @@
     const renderButton = () => {
       const item = value ? getItems("").find((row) => row.id === value) : null;
       const name = item?.name || value;
-      content.innerHTML = value ? `${flagHtml(item?.flag)}<span>${esc(name)}</span>` : emptyHtml;
+      content.innerHTML = value ? `${imageHtml(item?.flag)}<span>${esc(name)}</span>` : emptyHtml;
       button.setAttribute("aria-label", `${label}: ${content.textContent}`);
     };
 
@@ -1047,7 +1057,7 @@
       return getItems(query)
         .filter((item) => item.name.toLowerCase().includes(query))
         .sort((a, b) => b.name.toLowerCase().startsWith(query) - a.name.toLowerCase().startsWith(query))
-        .slice(0, 80);
+        .slice(0, limit);
     };
 
     const choose = (item) => {
@@ -1070,7 +1080,7 @@
         const option = el("button", `cp-dd-option${item.id === value ? " active" : ""}`);
         option.type = "button";
         option.disabled = Boolean(note?.disabled);
-        option.innerHTML = `${flagHtml(item.flag)}<span>${esc(item.name)}</span>`
+        option.innerHTML = `${imageHtml(item.flag)}<span>${esc(item.name)}</span>`
           + (note ? `<span class="cp-dd-note">${esc(note.text)}</span>` : "");
         option.addEventListener("click", () => choose(item));
         options.appendChild(option);
@@ -1211,11 +1221,10 @@
     const rows = voted.map((vote) => {
       const flag = flagHtml(vote.association?.flag);
       const names = esc(vote.players.join(", "));
-      const day = new Date(sqliteToIso(vote.voted_at)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
       const cells = vote.type === "association"
         ? [`<span class="gm-inline">${flag}<span>${esc(vote.association.name)}</span></span>`, names]
-        : [esc(vote.details || ROLES[vote.role]), `<span class="gm-inline">${flag}<span>${names}</span></span>`];
-      return `<tr><td>${cells[0]}</td><td>${cells[1]}</td><td><span class="gm-ok">Voted</span><br><span class="gm-muted">${day}</span></td></tr>`;
+        : [`<span class="gm-inline">${iconHtml(vote.icon)}<span>${esc(vote.details || ROLES[vote.role])}</span></span>`, `<span class="gm-inline">${flag}<span>${names}</span></span>`];
+      return `<tr><td>${cells[0]}</td><td>${cells[1]}</td><td><span class="gm-ok">Voted</span></td></tr>`;
     });
     $("gmVotedList").innerHTML = rows.length
       ? `<table class="gm-voted"><thead><tr><th>Voter</th><th>Captains or player</th><th>Status</th></tr></thead><tbody>${rows.join("")}</tbody></table>`
@@ -1437,14 +1446,43 @@
   let voters = [];
   let editedVoter = null;
   let adminDropdown = null;
+  let iconDropdown = null;
+  let icons = [];
+
+  // The catalog used for news and events. Without it voters can still be managed.
+  async function loadIcons() {
+    try {
+      icons = (await request(ICONS_URL)).icons
+        .map((row) => ({ id: String(row.icon_link || "").trim(), name: String(row.name || row.id), flag: String(row.icon_link || "").trim(), category: row.category }))
+        .filter((icon) => icon.id);
+    } catch (error) {
+      console.error("❌ Failed to load icons", error);
+    }
+  }
+
+  function iconItems(query) {
+    const saved = editedVoter?.icon;
+    const current = saved && !icons.some((icon) => icon.id === saved) ? [{ id: saved, name: "Current icon", flag: saved }] : [];
+    return query ? [...current, ...icons] : [{ id: "", name: "No icon" }, ...current, ...icons];
+  }
 
   async function loadVoters() {
     try {
       // The header can announce the sign-in several times, so a few loads may wait here together.
-      await loadPlayers();
+      await Promise.all([loadPlayers(), icons.length ? null : loadIcons()]);
       if (!adminDropdown) {
         adminDropdown = createPlayerDropdown({ label: "Player", onChange: () => { $("gmAdminError").textContent = ""; } });
         $("gmAdminPlayer").appendChild(adminDropdown.root);
+        iconDropdown = createDropdown({
+          label: "Icon",
+          emptyHtml: '<span class="cp-dd-placeholder">No icon</span>',
+          searchText: "Search icon",
+          getItems: iconItems,
+          limit: Infinity,
+          imageHtml: iconHtml,
+          getNote: (icon) => (icon.category ? { text: icon.category } : null),
+        });
+        $("gmAdminIcon").appendChild(iconDropdown.root);
       }
       voters = (await request(`${API_URL}/voters`)).voters;
       renderVoters();
@@ -1458,6 +1496,7 @@
     adminDropdown.setValue(voter?.player_id || "");
     adminDropdown.setDisabled(Boolean(voter));
     $("gmAdminRole").value = voter?.role || "streamer";
+    iconDropdown.setValue(voter?.icon);
     $("gmAdminDetails").value = voter?.details || "";
     $("gmAdminSave").textContent = voter ? "Save" : "Add";
     $("gmAdminCancel").hidden = !voter;
@@ -1479,6 +1518,7 @@
       }
       row.innerHTML = `<span class="gm-voter-name">${playerHtml(voter)}</span>`
         + `<span>${esc(ROLES[voter.role])}<br><span class="${voter.has_voted ? "gm-ok" : "gm-muted"}">${voter.has_voted ? "Voted" : "Has not voted yet"}</span>${captainNote}</span>`
+        + `<span>${iconHtml(voter.icon)}</span>`
         + `<span>${esc(voter.details)}</span>`;
       const actions = el("div", "gm-row-actions");
       const edit = el("button", "gm-icon-btn");
@@ -1523,7 +1563,7 @@
   $("gmAdminForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!adminDropdown) return;
-    const body = { role: $("gmAdminRole").value, details: $("gmAdminDetails").value };
+    const body = { role: $("gmAdminRole").value, icon: iconDropdown.getValue(), details: $("gmAdminDetails").value };
     if (!editedVoter) {
       body.player_id = adminDropdown.getValue();
       if (!body.player_id) {

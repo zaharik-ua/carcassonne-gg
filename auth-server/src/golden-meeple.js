@@ -28,6 +28,7 @@ const GOLDEN_MEEPLE_SQL = `
     player_id TEXT NOT NULL CHECK (trim(player_id) <> ''),
     role TEXT NOT NULL CHECK (role IN ('streamer', 'organizer', 'developer')),
     details TEXT,
+    icon TEXT,
     created_by_user_id INTEGER,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -94,10 +95,15 @@ function requestError(status, message) {
 
 const isUniqueViolation = (error) => String(error?.code) === "SQLITE_CONSTRAINT" && /UNIQUE/i.test(String(error?.message));
 
-export function ensureGoldenMeepleSchema(db) {
-  return new Promise((resolve, reject) => {
+export async function ensureGoldenMeepleSchema(db) {
+  await new Promise((resolve, reject) => {
     db.exec(GOLDEN_MEEPLE_SQL, (error) => (error ? reject(error) : resolve()));
   });
+  // Tables created before voters had icons.
+  const columns = await dbAll(db, "PRAGMA table_info(golden_meeple_voters)");
+  if (!columns.some((column) => column.name === "icon")) {
+    await dbRun(db, "ALTER TABLE golden_meeple_voters ADD COLUMN icon TEXT");
+  }
 }
 
 export function getGoldenMeepleVotingStatus(season, now) {
@@ -190,6 +196,17 @@ export function normalizeVoterInput(body) {
   return { value: { role, details: details || null } };
 }
 
+// A link from the icon catalog, as in news and events. The saved icon stays valid after it leaves the catalog.
+async function resolveIcon(db, body, before = null) {
+  const saved = text(before?.icon) || null;
+  if (body?.icon === undefined) return saved;
+  const icon = text(body.icon) || null;
+  if (icon && icon !== saved && !(await dbGet(db, "SELECT id FROM icons WHERE trim(icon_link) = ? LIMIT 1", [icon]))) {
+    throw requestError(400, "Choose an icon from the catalog");
+  }
+  return icon;
+}
+
 export function registerGoldenMeepleRoutes(app, {
   db,
   requireAuthenticated,
@@ -242,7 +259,7 @@ export function registerGoldenMeepleRoutes(app, {
     const rows = await dbAll(
       db,
       `
-        SELECT b.association_id, b.created_at, v.player_id, v.role, v.details, p.bga_nickname, p.name, p.association
+        SELECT b.association_id, b.created_at, v.player_id, v.role, v.details, v.icon, p.bga_nickname, p.name, p.association
         FROM golden_meeple_votes b
         LEFT JOIN golden_meeple_voters v ON v.id = b.voter_id
         LEFT JOIN profiles p ON p.id = v.player_id AND p.deleted_at IS NULL
@@ -258,6 +275,7 @@ export function registerGoldenMeepleRoutes(app, {
           type: "personal",
           role: row.role,
           details: row.details,
+          icon: row.icon,
           association: associations.find(row.association),
           players: [displayName(row)],
           voted_at: row.created_at,
@@ -268,6 +286,7 @@ export function registerGoldenMeepleRoutes(app, {
         type: "association",
         role: "captain",
         details: null,
+        icon: null,
         association,
         players: captains.filter((captain) => associations.find(captain.association)?.id === association.id).map(displayName),
         voted_at: row.created_at,
@@ -383,7 +402,7 @@ export function registerGoldenMeepleRoutes(app, {
     const rows = await dbAll(
       db,
       `
-        SELECT v.id, v.player_id, v.role, v.details, p.bga_nickname, p.name, p.association,
+        SELECT v.id, v.player_id, v.role, v.details, v.icon, p.bga_nickname, p.name, p.association,
                COALESCE(p.team_captain, 0) AS team_captain,
                EXISTS (SELECT 1 FROM golden_meeple_votes b WHERE b.voter_id = v.id) AS has_voted
         FROM golden_meeple_voters v
@@ -406,6 +425,7 @@ export function registerGoldenMeepleRoutes(app, {
         association,
         role: row.role,
         details: row.details,
+        icon: row.icon,
         has_voted: Number(row.has_voted) === 1,
         is_captain: isCaptain,
         // Nobody can vote for the association until the admin marks another Team Captain.
@@ -440,12 +460,13 @@ export function registerGoldenMeepleRoutes(app, {
       if (input.error) throw requestError(400, input.error);
       const profile = await loadProfile(db, req.body?.player_id);
       if (!profile) throw requestError(400, "Choose a player");
+      const icon = await resolveIcon(db, req.body);
       let result;
       try {
         result = await dbRun(
           db,
-          "INSERT INTO golden_meeple_voters (award_year, player_id, role, details, created_by_user_id) VALUES (?, ?, ?, ?, ?)",
-          [year, profile.id, input.value.role, input.value.details, req.user.id]
+          "INSERT INTO golden_meeple_voters (award_year, player_id, role, details, icon, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?)",
+          [year, profile.id, input.value.role, input.value.details, icon, req.user.id]
         );
       } catch (error) {
         if (isUniqueViolation(error)) throw requestError(409, `${displayName(profile)} is already in the list`);
@@ -456,7 +477,7 @@ export function registerGoldenMeepleRoutes(app, {
         entity_type: "golden_meeple_voter",
         action: "create",
         record_id: String(result.lastID),
-        metadata: { award_year: year, player_id: profile.id, ...input.value },
+        metadata: { award_year: year, player_id: profile.id, ...input.value, icon },
       });
       return res.status(201).json({ ok: true, voters: await loadVoters(year) });
     })
@@ -471,10 +492,11 @@ export function registerGoldenMeepleRoutes(app, {
       const voter = await loadVoter(req, year);
       const input = normalizeVoterInput(req.body);
       if (input.error) throw requestError(400, input.error);
+      const icon = await resolveIcon(db, req.body, voter);
       await dbRun(
         db,
-        "UPDATE golden_meeple_voters SET role = ?, details = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-        [input.value.role, input.value.details, voter.id]
+        "UPDATE golden_meeple_voters SET role = ?, details = ?, icon = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [input.value.role, input.value.details, icon, voter.id]
       );
       audit(req, {
         event_type: "golden_meeple.voter_updated",
@@ -484,6 +506,7 @@ export function registerGoldenMeepleRoutes(app, {
         changes: {
           role: { old: voter.role, new: input.value.role },
           details: { old: voter.details, new: input.value.details },
+          icon: { old: voter.icon, new: icon },
         },
         metadata: { award_year: year, player_id: voter.player_id },
       });

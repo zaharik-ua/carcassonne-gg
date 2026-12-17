@@ -39,6 +39,8 @@ async function createApi(t, now = OPEN) {
     INSERT INTO associations VALUES
       ('UKR', 'Ukraine', 'ua.png'), ('POL', 'Poland', 'pl.png'), ('ESP', 'Spain', 'es.png'),
       ('LVA', 'Latvia', 'lv.png'), ('JPN', 'Japan', 'jp.png');
+    CREATE TABLE icons (id INTEGER PRIMARY KEY, name TEXT, icon_link TEXT);
+    INSERT INTO icons (name, icon_link) VALUES ('Twitch', '/uploads/twitch.webp'), ('YouTube', '/uploads/youtube.webp');
     CREATE TABLE profiles (id TEXT, bga_nickname TEXT, name TEXT, association TEXT, team_captain INTEGER, deleted_at TEXT);
     INSERT INTO profiles VALUES
       ('ua1', 'Taras', NULL, 'UKR', 1, NULL), ('ua2', 'Olha', NULL, 'Ukraine', 1, NULL),
@@ -146,7 +148,7 @@ test("everyone sees who has voted, from the earliest vote, but not the choice", 
   const voted = async () => (await call("GET /public/golden-meeple/:year", null)).body.voted;
   assert.deepEqual(await voted(), []);
 
-  await addVoter("es1", { details: "Twitch, CCL" });
+  await addVoter("es1", { details: "Twitch, CCL", icon: "/uploads/twitch.webp" });
   await vote(USERS.streamer, ["jp1", "jp2", "lv1", "ua1", "pl1"]);
   await vote(USERS.captainUa, BALLOT);
   await vote(USERS.captainPl, BALLOT);
@@ -159,9 +161,9 @@ test("everyone sees who has voted, from the earliest vote, but not the choice", 
   await vote(USERS.captainPl, ["jp2", "jp1", "lv1", "es1", "es2"]);
 
   assert.deepEqual(await voted(), [
-    { type: "association", role: "captain", details: null, association: { id: "POL", name: "Poland", flag: "pl.png" }, players: ["Jan"], voted_at: "2026-12-19 10:00:00" },
-    { type: "personal", role: "streamer", details: "Twitch, CCL", association: { id: "ESP", name: "Spain", flag: "es.png" }, players: ["Ana"], voted_at: "2026-12-20 10:00:00" },
-    { type: "association", role: "captain", details: null, association: { id: "UKR", name: "Ukraine", flag: "ua.png" }, players: ["Olha", "Taras"], voted_at: "2026-12-21 10:00:00" },
+    { type: "association", role: "captain", details: null, icon: null, association: { id: "POL", name: "Poland", flag: "pl.png" }, players: ["Jan"], voted_at: "2026-12-19 10:00:00" },
+    { type: "personal", role: "streamer", details: "Twitch, CCL", icon: "/uploads/twitch.webp", association: { id: "ESP", name: "Spain", flag: "es.png" }, players: ["Ana"], voted_at: "2026-12-20 10:00:00" },
+    { type: "association", role: "captain", details: null, icon: null, association: { id: "UKR", name: "Ukraine", flag: "ua.png" }, players: ["Olha", "Taras"], voted_at: "2026-12-21 10:00:00" },
   ]);
 
   // A captain who gets a role of their own no longer votes for the association.
@@ -214,6 +216,34 @@ test("the admin adds, edits and removes voters", async (t) => {
   assert.equal((await view(USERS.streamer)).ballot, null);
   assert.deepEqual(audit.at(-1).metadata.deleted_vote, ["ua1", "jp1", "jp2", "lv1", "pl1"]);
   assert.equal((await call("DELETE /golden-meeple/:year/voters/:id", USERS.admin, { id })).status, 404);
+});
+
+test("a voter has an icon from the catalog", async (t) => {
+  const { db, call, addVoter } = await createApi(t);
+  assert.equal((await addVoter("es1", { icon: "https://example.com/other.png" })).status, 400);
+  const added = (await addVoter("es1", { icon: " /uploads/twitch.webp " })).body.voters[0];
+  assert.equal(added.icon, "/uploads/twitch.webp");
+
+  const edit = async (body) => call("PATCH /golden-meeple/:year/voters/:id", USERS.admin, { id: String(added.id), body: { role: "streamer", ...body } });
+  assert.equal((await edit({})).body.voters[0].icon, "/uploads/twitch.webp");
+  // The saved icon stays after it is deleted from the catalog.
+  await exec(db, "DELETE FROM icons WHERE name = 'Twitch'");
+  assert.equal((await edit({ icon: "/uploads/twitch.webp" })).body.voters[0].icon, "/uploads/twitch.webp");
+  assert.equal((await edit({ icon: "/uploads/none.webp" })).status, 400);
+  assert.equal((await edit({ icon: "/uploads/youtube.webp" })).body.voters[0].icon, "/uploads/youtube.webp");
+  assert.equal((await edit({ icon: "" })).body.voters[0].icon, null);
+  assert.equal((await addVoter("es2")).body.voters.find((row) => row.player_id === "es2").icon, null);
+});
+
+test("a voters table without icons gets the column and keeps its rows", async (t) => {
+  const { db } = await createApi(t);
+  await exec(db, `
+    INSERT INTO golden_meeple_voters (award_year, player_id, role, details) VALUES (2026, 'es1', 'streamer', 'Twitch');
+    ALTER TABLE golden_meeple_voters DROP COLUMN icon;
+  `);
+  await ensureGoldenMeepleSchema(db);
+  const rows = await all(db, "SELECT player_id, details, icon FROM golden_meeple_voters");
+  assert.deepEqual(rows, [{ player_id: "es1", details: "Twitch", icon: null }]);
 });
 
 test("a captain with another role votes personally, another captain votes for the association", async (t) => {
