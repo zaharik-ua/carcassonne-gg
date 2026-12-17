@@ -1,6 +1,6 @@
 # carcassonne.gg public data API (v1)
 
-Read-only access to the tournaments, matches, duels and games stored on carcassonne.gg, including BGA replay data where it has been fetched.
+Read-only access to the players and their ratings, tournaments, matches, duels and games stored on carcassonne.gg, including BGA replay data where it has been fetched.
 
 Base URL: `https://api.carcassonne.gg/public/api/v1`
 
@@ -29,6 +29,7 @@ If you need all the data, download the snapshots instead of paging through the l
 
 | Endpoint | Rows |
 | --- | --- |
+| `GET /players` | Players with their current GG Elo and BGA Elo |
 | `GET /tournaments` | Tournaments |
 | `GET /matches` | Team matches |
 | `GET /duels` | Duels: player vs player, inside a match or standalone, such as challenges |
@@ -48,19 +49,34 @@ Response:
 
 | Parameter | Applies to | Meaning |
 | --- | --- | --- |
-| `tournament_id` | all | Rows of one tournament |
+| `tournament_id` | tournaments, matches, duels, games | Rows of one tournament |
 | `match_id` | matches, duels, games | Rows of one match |
 | `duel_id` | duels, games | Rows of one duel |
-| `player_id` | duels, games | Either side is this player (BGA player id) |
+| `player_id` | players, duels, games | BGA player id. For duels and games, either side is this player. |
+| `association` | players | Association code, case-insensitive, e.g. `UKR` |
 | `stage` | matches, duels, games | Stage name, case-insensitive, e.g. `Q1` |
-| `status` | matches, duels, games | Status, case-insensitive, e.g. `Done` |
+| `status` | players, matches, duels, games | Status, case-insensitive, e.g. `Done`, or `Active` for players |
 | `source_type` | duels, games | e.g. `challenge` |
-| `updated_since` | tournaments, matches, duels, games | ISO date or date-time, UTC. For games, this is the time the replay data last changed. |
+| `updated_since` | tournaments, matches, duels, games | ISO date or date-time, UTC. For games, this is the time the replay data last changed. Not available for players: GG Elo is recalculated for everyone at once, so fetch the full list. |
 | `include=events` | games | Adds `players` and the raw replay `events`. The page limit drops to at most 50. |
 
 ### Fields
 
 Player ids are BGA player ids. Duels and games carry `player_1_id`, `player_1_name` and `player_1_bga_nickname`, and the same fields for player 2.
+
+Players:
+
+- `id` (BGA player id), `bga_nickname`, `name`, `association`.
+- `status`: `Active`, `Inactive` or `Removed`. All of them are returned; use `status=Active` to get active players only.
+- `gg_elo`: current GG Elo, with up to two decimals. A player with no rated duels normally has the starting value, 1500. `null` means it has not been calculated yet.
+- `gg_rating_position`: place in the GG Elo ranking. Only active players have one; for others it is `null`.
+- `gg_elo_period_delta`: GG Elo change over the current rating period.
+- `bga_elo`: the player's Elo on BGA, `null` if it has not been fetched.
+- `gg_elo_updated_at`, `bga_elo_updated_at`: when each rating was last updated, UTC.
+
+Duels:
+
+- `player_1_elo_before`, `player_1_elo_after`, `player_2_elo_before`, `player_2_elo_after`: each player's GG Elo (not BGA Elo) before and after the duel. Filled only for finished duels that count towards the GG rating, otherwise `null`. Use them for rating history. They can change if earlier results are corrected, because the rating is then recalculated.
 
 Games:
 
@@ -70,10 +86,10 @@ Games:
 - `carcassonne_lab_url`, `board_stats`, `meeple_stats`, `scoring`, `player_time`: replay-derived data.
 - With `include=events`: `players` and `events`, the replay move list in order. Each event has `type` (`playTile`, `playPartisan`, `cantPlay`, …) and `player_id`.
 
-### Example: how often each player started in every duel of a tournament
+### Example: GG Elo of all active players
 
 ```python
-import collections, requests
+import requests
 
 BASE = "https://api.carcassonne.gg/public/api/v1"
 HEADERS = {"Authorization": "Bearer cgg_..."}
@@ -82,11 +98,25 @@ def fetch_all(dataset, **params):
     cursor = None
     while True:
         query = dict(params, limit=500, **({"cursor": cursor} if cursor else {}))
-        page = requests.get(f"{BASE}/{dataset}", headers=HEADERS, params=query, timeout=60).json()
+        response = requests.get(f"{BASE}/{dataset}", headers=HEADERS, params=query, timeout=60)
+        response.raise_for_status()
+        page = response.json()
         yield from page["data"]
         if not page["has_more"]:
             return
         cursor = page["next_cursor"]
+
+gg_elo = {player["id"]: player["gg_elo"] for player in fetch_all("players", status="Active")}
+```
+
+For one player: `GET /players?player_id=<BGA player id>`.
+
+### Example: how often each player started in every duel of a tournament
+
+Uses `fetch_all` from the example above.
+
+```python
+import collections
 
 starts = collections.defaultdict(collections.Counter)
 for game in fetch_all("games", tournament_id="<tournament id>", stage="Q1"):
@@ -111,6 +141,7 @@ Download a file with the same key header. Each file is gzip-compressed, one JSON
 
 | File | Content | Rebuilt |
 | --- | --- | --- |
+| `players.ndjson.gz` | All players | Hourly |
 | `tournaments.ndjson.gz` | All tournaments | Hourly |
 | `matches.ndjson.gz` | All matches | Hourly |
 | `duels.ndjson.gz` | All duels | Hourly |
@@ -129,4 +160,4 @@ duels = pd.read_json("duels.ndjson.gz", lines=True)
 
 ## What is not included
 
-Test tournaments, deleted records, duels of blind-lineup matches before the lineups are published, internal admin fields, and player contact details.
+Test tournaments, deleted records (including deleted player profiles), duels of blind-lineup matches before the lineups are published, internal admin fields, and player contact details.

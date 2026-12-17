@@ -766,11 +766,11 @@ Error-записи та готові реплеї, що залишилися н�
 оновити негайно через manual budget, а bulk-дія ставить усі такі записи в due
 historical-чергу. Повторне оновлення не приховує вже готовий реплей.
 
-## 19) Публічний API даних (games, duels, matches)
+## 19) Публічний API даних (players, games, duels, matches)
 
 Код: `src/public-data-api.js`, тести: `src/public-data-api.test.js`. Опис для зовнішніх користувачів: `docs/public-data-api.md`.
 
-- Ендпоінти `GET /public/api/v1/{tournaments,matches,duels,games}`: сторінки з курсором, фільтри `tournament_id`, `match_id`, `duel_id`, `player_id`, `stage`, `status`, `source_type`, `updated_since`. Для games є `include=events` (сирі події реплею, до 50 рядків на сторінку).
+- Ендпоінти `GET /public/api/v1/{players,tournaments,matches,duels,games}`: сторінки з курсором, фільтри `tournament_id`, `match_id`, `duel_id`, `player_id`, `association`, `stage`, `status`, `source_type`, `updated_since`. `players` віддає профілі з GG Elo та BGA Elo; `updated_since` для нього не діє. Для games є `include=events` (сирі події реплею, до 50 рядків на сторінку).
 - Знімки: `GET /public/api/v1/snapshots` та `.../snapshots/<file>`. Це gzip NDJSON у `PUBLIC_API_SNAPSHOT_DIR`. Основні датасети перебудовуються кожні `PUBLIC_API_SNAPSHOT_INTERVAL_MINUTES`, файл із подіями раз на `PUBLIC_API_EVENTS_SNAPSHOT_INTERVAL_HOURS`. Перший запуск відбувається через 2 хвилини після старту сервера, якщо знімки застарілі.
 - Доступ є лише з ключем. Ключ видає адмін у розділі **Admin → Public API Keys**. Повний ключ показується один раз, у таблиці `api_keys` зберігається тільки SHA-256. Відкликання діє одразу.
 - Захист від навантаження: ліміт запитів на хвилину для кожного ключа (за замовчуванням 60, задається в адмінці), окремий ліміт завантажень знімків на годину, кеш однакових запитів на 30 секунд, не більше `PUBLIC_API_MAX_CONCURRENT_QUERIES` одночасних запитів до SQLite (черга до 50, далі 503).

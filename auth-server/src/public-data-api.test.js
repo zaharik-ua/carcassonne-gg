@@ -46,7 +46,10 @@ async function seed(db) {
     );
     CREATE TABLE teams (id TEXT PRIMARY KEY, name TEXT);
     CREATE TABLE profiles (
-      id TEXT PRIMARY KEY, name TEXT, bga_nickname TEXT, contact_email TEXT, telegram TEXT
+      id TEXT PRIMARY KEY, name TEXT, bga_nickname TEXT, contact_email TEXT, telegram TEXT,
+      email TEXT, association TEXT, status TEXT, gg_elo REAL, gg_rating_position INTEGER,
+      gg_elo_period_delta REAL, gg_elo_updated_at TEXT, bga_elo INTEGER, bga_elo_updated_at TEXT,
+      created_by TEXT, deleted_at TEXT
     );
     CREATE TABLE matches (
       id TEXT PRIMARY KEY, tournament_id TEXT, time_utc TEXT, team_1 TEXT, team_2 TEXT,
@@ -77,7 +80,14 @@ async function seed(db) {
     INSERT INTO teams (id, name) VALUES ('UKR', 'Ukraine'), ('POL', 'Poland');
     INSERT INTO profiles (id, name, bga_nickname, contact_email, telegram) VALUES
       ('1001', 'Anna', 'anna_bga', 'anna@example.com', '@anna'),
-      ('2002', 'Boris', 'boris_bga', 'boris@example.com', '@boris');
+      ('2002', 'Boris', 'boris_bga', 'boris@example.com', '@boris'),
+      ('3003', 'Deleted', 'deleted_bga', 'deleted@example.com', NULL);
+    UPDATE profiles SET association = 'UKR', status = 'Active', gg_elo = 1612.35, gg_rating_position = 1,
+      gg_elo_period_delta = 12.5, gg_elo_updated_at = '2026-12-10 10:00:00', bga_elo = 720,
+      bga_elo_updated_at = '2026-12-10 01:00:00', email = 'login@example.com', created_by = 'admin@example.com'
+      WHERE id = '1001';
+    UPDATE profiles SET association = 'POL', status = 'Inactive', gg_elo = 1500 WHERE id = '2002';
+    UPDATE profiles SET deleted_at = '2026-12-03' WHERE id = '3003';
     INSERT INTO matches (id, tournament_id, team_1, team_2, status, stage, "group", lineup_type, lineups_published_at, is_test, created_by, deleted_at, updated_at) VALUES
       ('m-open', 't-ccl', 'UKR', 'POL', 'Done', 'Q1', 'A', NULL, NULL, 0, 'admin@example.com', NULL, '2026-12-02 10:00:00'),
       ('m-blind', 't-ccl', 'UKR', 'POL', 'Planned', 'Q1', 'A', 'Blind', NULL, 0, NULL, NULL, '2026-12-02 10:00:00'),
@@ -229,6 +239,48 @@ test("only public rows are returned: no test, deleted or unpublished Blind lineu
   assert.deepEqual(games.body.data.map((row) => row.id), ["g-1", "g-2"]);
 });
 
+test("players carry ratings without contacts or admin fields", async (t) => {
+  const { call, createKey } = await startApi(t);
+  const key = await createKey();
+  assert.equal((await call(`${PUBLIC_API_PREFIX}/players`)).status, 401);
+
+  const players = await call(`${PUBLIC_API_PREFIX}/players`, { key });
+  assert.equal(players.status, 200);
+  assert.deepEqual(players.body.data.map((row) => row.id), ["1001", "2002"]);
+  // Exact match: a new profile column must not become public by accident.
+  assert.deepEqual(players.body.data[0], {
+    id: "1001",
+    bga_nickname: "anna_bga",
+    name: "Anna",
+    association: "UKR",
+    status: "Active",
+    gg_elo: 1612.35,
+    gg_rating_position: 1,
+    gg_elo_period_delta: 12.5,
+    gg_elo_updated_at: "2026-12-10 10:00:00",
+    bga_elo: 720,
+    bga_elo_updated_at: "2026-12-10 01:00:00",
+  });
+});
+
+test("players can be filtered and paged", async (t) => {
+  const { call, createKey } = await startApi(t);
+  const key = await createKey();
+  const ids = async (query) => {
+    const result = await call(`${PUBLIC_API_PREFIX}/players?${query}`, { key });
+    assert.equal(result.status, 200);
+    return result.body.data.map((row) => row.id);
+  };
+  assert.deepEqual(await ids("player_id=2002"), ["2002"]);
+  assert.deepEqual(await ids("player_id=3003"), []);
+  assert.deepEqual(await ids("association=ukr"), ["1001"]);
+  assert.deepEqual(await ids("status=inactive"), ["2002"]);
+
+  const first = await call(`${PUBLIC_API_PREFIX}/players?limit=1`, { key });
+  assert.equal(first.body.has_more, true);
+  assert.deepEqual(await ids(`limit=1&cursor=${first.body.next_cursor}`), ["2002"]);
+});
+
 test("games carry the starting player from the replay", async (t) => {
   const { call, createKey } = await startApi(t);
   const key = await createKey();
@@ -312,6 +364,7 @@ test("snapshots are built as gzip NDJSON and served to key holders", async (t) =
 
   const manifest = await api.buildSnapshots({ includeEvents: true });
   assert.equal(manifest.files.duels.rows, 2);
+  assert.equal(manifest.files.players.rows, 2);
   assert.equal(manifest.files["games-with-events"].rows, 1);
 
   const listing = await call(`${PUBLIC_API_PREFIX}/snapshots`, { key });

@@ -1,4 +1,4 @@
-// Public read-only data API: tournaments, matches, duels and games for API-key holders.
+// Public read-only data API: players, tournaments, matches, duels and games for API-key holders.
 //
 // Load protection, in order of the request path:
 //   1. API key (hashed in api_keys; looked up through a short in-memory cache),
@@ -21,7 +21,7 @@ export const MAX_RATE_LIMIT_PER_MINUTE = 600;
 export const DEFAULT_PAGE_SIZE = 100;
 export const MAX_PAGE_SIZE = 500;
 export const MAX_EVENTS_PAGE_SIZE = 50;
-export const PUBLIC_DATASETS = Object.freeze(["tournaments", "matches", "duels", "games"]);
+export const PUBLIC_DATASETS = Object.freeze(["players", "tournaments", "matches", "duels", "games"]);
 
 const KEY_CACHE_TTL_MS = 60 * 1000;
 const RESPONSE_CACHE_TTL_MS = 30 * 1000;
@@ -40,6 +40,7 @@ const BLIND_LINEUP_TYPES_SQL = "('blind', 'secret', 'closed')";
 
 // Snapshot files: dataset -> file name. games-with-events holds only games with a ready replay.
 const SNAPSHOT_FILES = Object.freeze({
+  players: "players.ndjson.gz",
   tournaments: "tournaments.ndjson.gz",
   matches: "matches.ndjson.gz",
   duels: "duels.ndjson.gz",
@@ -362,12 +363,59 @@ export function normalizeListQuery(dataset, query = {}) {
       match_id: text(query.match_id) || null,
       duel_id: text(query.duel_id) || null,
       player_id: text(query.player_id) || null,
+      association: text(query.association) || null,
       stage: text(query.stage) || null,
       status: text(query.status) || null,
       source_type: text(query.source_type) || null,
       updated_since: normalizeUpdatedSince(query.updated_since),
       only_with_replay: false,
     },
+  };
+}
+
+// Player profiles with ratings. Contacts, email and admin fields stay out: list columns
+// explicitly and never select p.*.
+function buildPlayersQuery(h, { filters, cursor, limit }) {
+  const statusSql = `COALESCE(NULLIF(trim(${h.col("p", "profiles", "status")}), ''), 'Active')`;
+  const where = ["trim(COALESCE(p.id, '')) <> ''"];
+  const params = [];
+  if (h.has("profiles", "deleted_at")) where.push("p.deleted_at IS NULL");
+  if (filters.player_id) {
+    where.push("p.id = ?");
+    params.push(filters.player_id);
+  }
+  if (filters.association && h.has("profiles", "association")) {
+    where.push("upper(trim(COALESCE(p.association, ''))) = upper(?)");
+    params.push(filters.association);
+  }
+  if (filters.status) {
+    where.push(`lower(${statusSql}) = lower(?)`);
+    params.push(filters.status);
+  }
+  if (cursor !== null) {
+    where.push("p.id > ?");
+    params.push(cursor);
+  }
+  params.push(limit + 1);
+  const columns = [
+    ["p.id", "id"],
+    [h.col("p", "profiles", "bga_nickname"), "bga_nickname"],
+    [h.col("p", "profiles", "name"), "name"],
+    [h.col("p", "profiles", "association"), "association"],
+    [statusSql, "status"],
+    ...["gg_elo", "gg_rating_position", "gg_elo_period_delta", "gg_elo_updated_at", "bga_elo", "bga_elo_updated_at"]
+      .map((column) => [h.col("p", "profiles", column), column]),
+  ];
+  return {
+    sql: `
+      SELECT
+        ${selectList(columns)}
+      FROM profiles p
+      WHERE ${where.join("\n        AND ")}
+      ORDER BY p.id
+      LIMIT ?
+    `,
+    params,
   };
 }
 
@@ -677,6 +725,7 @@ function buildGamesQuery(h, { filters, cursor, limit, includeEvents }) {
 }
 
 const QUERY_BUILDERS = {
+  players: buildPlayersQuery,
   tournaments: buildTournamentsQuery,
   matches: buildMatchesQuery,
   duels: buildDuelsQuery,
