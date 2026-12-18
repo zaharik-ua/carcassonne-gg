@@ -921,9 +921,19 @@ const PLAYER_ACTION_ORDER = [
   "accept_time", "propose_time", "deadline_passed", "result_error", "waiting_opponent", "time_not_set", "planned", "done",
 ];
 
+// My matches drops a match in Error played more than this many days ago.
+export const MY_DUEL_ERROR_MAX_AGE_DAYS = 7;
+
+// A duel in Error whose time (its own, or the team match's) is more than MY_DUEL_ERROR_MAX_AGE_DAYS ago.
+function isStaleErrorDuel(row, nowIso) {
+  if (text(row.status).toLowerCase() !== "error") return false;
+  const playedAt = Date.parse(toIso(row.time_utc) || toIso(row.match_time_utc) || "");
+  return Number.isFinite(playedAt) && playedAt < Date.parse(nowIso) - MY_DUEL_ERROR_MAX_AGE_DAYS * DAY_MS;
+}
+
 export async function loadMyDuels(db, { playerId, nowIso }) {
   if (!playerId) return { count: 0, action_count: 0, items: [] };
-  const rows = await dbAll(
+  const allRows = await dbAll(
     db,
     `
       ${DUEL_BASE_SQL()}
@@ -942,6 +952,7 @@ export async function loadMyDuels(db, { playerId, nowIso }) {
     `,
     [playerId, playerId, new Date(Date.parse(nowIso) - CCL_RESULT_EDIT_HOURS * 60 * 60 * 1000).toISOString()]
   );
+  const rows = allRows.filter((row) => !isStaleErrorDuel(row, nowIso));
   const [flagOf, cclMatches] = rows.length
     ? await Promise.all([
       loadFlagResolver(db, [...new Set(rows.map((row) => text(row.tournament_id)).filter(Boolean))]),

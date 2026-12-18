@@ -468,7 +468,9 @@ test("My matches: CCL matches carry what the tournament page needs for the playe
     INSERT INTO duels (id, tournament_id, source_type, status, time_utc, dw1, dw2, player_1_id, player_2_id) VALUES
       ('done-today', 'CCL-2027', 'ccl', 'Done', '2026-11-20T08:00:00.000Z', 2, 0, 'p1', 'p3'),
       ('done-earlier', 'CCL-2027', 'ccl', 'Done', '2026-11-18T08:00:00.000Z', 2, 0, 'p1', 'p3'),
-      ('ccl-error', 'CCL-2027', 'ccl', 'Error', '2026-11-19T08:00:00.000Z', 1, 1, 'p1', 'p3');
+      ('ccl-error', 'CCL-2027', 'ccl', 'Error', '2026-11-19T08:00:00.000Z', 1, 1, 'p1', 'p3'),
+      ('error-week', 'CCL-2027', 'ccl', 'Error', '2026-11-13T13:00:00.000Z', 0, 0, 'p1', 'p3'),
+      ('error-old', 'CCL-2027', 'ccl', 'Error', '2026-11-13T11:00:00.000Z', 0, 0, 'p1', 'p3');
     INSERT INTO games (id, duel_id, game_number, player_1_score, player_2_score, player_1_rank, player_2_rank) VALUES
       ('g1', 'ccl-error', 1, 100, 90, 1, 0);
   `);
@@ -492,6 +494,9 @@ test("My matches: CCL matches carry what the tournament page needs for the playe
   assert.equal(byId.get("done-today").action, "done");
   assert.equal(byId.get("done-today").ccl.can_edit_result, true);
   assert.equal(byId.has("done-earlier"), false);
+  // A match in Error stays for a week after it was played.
+  assert.equal(byId.get("error-week").action, "result_error");
+  assert.equal(byId.has("error-old"), false);
   // A team match duel has no buttons.
   assert.equal(byId.get("team-duel").ccl, null);
 });
