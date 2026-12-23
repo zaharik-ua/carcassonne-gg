@@ -537,6 +537,30 @@ async function loadCaseCommentStats(db, caseIds, { visibilities, agentVisibiliti
 const commentStatsOf = (stats, id) => stats.get(String(id))
   || { comments_count: 0, last_agent_reply_at: null, last_comment: null };
 
+// The latest public admin comment of each case (body, time): My cases shows it under the resolution of a
+// resolved or closed case, since an admin often answers in the conversation and then resolves the case.
+// An empty map before the comments schema exists.
+async function loadLastAgentMessages(db, caseIds) {
+  if (!caseIds.length || !(await tableExists(db, "comments"))) return new Map();
+  const rows = await dbAll(
+    db,
+    `
+      SELECT cm.entity_id, cm.body, cm.created_at
+      FROM comments cm
+      WHERE cm.id IN (
+        SELECT MAX(id) FROM comments
+        WHERE entity_type = ? AND deleted_at IS NULL AND visibility = 'public' AND author_role = 'agent'
+          AND entity_id IN (${placeholders(caseIds)})
+        GROUP BY entity_id
+      )
+    `,
+    [CASE_COMMENT_ENTITY, ...caseIds.map(String)]
+  );
+  return new Map(rows
+    .filter((row) => text(row.body))
+    .map((row) => [String(row.entity_id), { body: text(row.body), created_at: toIso(row.created_at) }]));
+}
+
 // The case lists of the Dashboard show the open cases (open, in progress, waiting), or with the Closed filter
 // the resolved and closed ones; both lists are paged. The lists of a player (My cases, Cases about me) pass
 // `resolvedOpen`: a resolved case stays in their open list until the reporter confirms it and it is closed.
@@ -762,11 +786,13 @@ export const RECENTLY_RESOLVED_DAYS = 7;
 
 // Cases the player submitted, in every tournament: the open and resolved ones (most urgent, oldest first), or
 // with `state` = "closed" the closed ones (newest first). `active_count`: the open and resolved ones.
-// `recently_resolved`: see RECENTLY_RESOLVED_DAYS.
+// `resolved_count`: the resolved ones, which wait for the reporter's Issue solved.
+// `recently_resolved`: see RECENTLY_RESOLVED_DAYS. `last_agent_message` of a resolved or closed case: its
+// latest public admin comment (loadLastAgentMessages).
 export async function loadMyCases(db, {
   playerId, userId = null, nowIso, state = "open", page = 1, pageSize = PAGE_SIZES[0],
 }) {
-  if (!playerId && !userId) return { ...emptyCaseList(state, pageSize), active_count: 0, recently_resolved: [] };
+  if (!playerId && !userId) return { ...emptyCaseList(state, pageSize), active_count: 0, resolved_count: 0, recently_resolved: [] };
   const fantasy = await fantasyLeagueSql(db);
   const rows = await dbAll(
     db,
@@ -793,6 +819,7 @@ export async function loadMyCases(db, {
   // The reporter reads public comments only; the thread with the other side is hidden from them.
   const stats = await loadCaseCommentStats(db, shown.map((row) => row.id), { visibilities: ["public"], viewerUserId: userId });
   const duelOf = await caseDuelResolver(db, shown);
+  const lastAgentMessages = await loadLastAgentMessages(db, shown.filter(isClosedCase).map((row) => row.id));
   const resolvedSince = Date.parse(nowIso) - RECENTLY_RESOLVED_DAYS * DAY_MS;
   const recentlyResolved = rows
     .filter((row) => text(row.status) === "resolved" && caseTs(row.resolved_at) >= resolvedSince)
@@ -800,6 +827,7 @@ export async function loadMyCases(db, {
   return {
     ...meta,
     active_count: meta.open_count,
+    resolved_count: rows.filter((row) => text(row.status) === "resolved").length,
     recently_resolved: recentlyResolved,
     items: shown.map((row) => {
       const createdAt = toIso(row.created_at);
@@ -819,6 +847,7 @@ export async function loadMyCases(db, {
         days_open: daysBetween(createdAt, nowIso),
         ...lifecycleOf(row, nowIso),
         ...commentStatsOf(stats, row.id),
+        last_agent_message: lastAgentMessages.get(String(row.id)) || null,
         link: buildCaseLink(row),
         context_link: buildCaseContextLink(row, { manage: false }),
       };

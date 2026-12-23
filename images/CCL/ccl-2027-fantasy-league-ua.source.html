@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Roboto+Condensed:wght@400;600;700&display=block" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f1ede0; --navy:#1f2d4b; --green:#3d7a37; --green-l:#e7efdc; --blue:#2c6890; --blue-l:#e1ecf2;
+    --gold:#e9a923; --gold-l:#fbf1d6; --card:#fbfaf4; --muted:#5b6478; --red:#b4483a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1600px;height:900px;overflow:hidden}
+  body{background:var(--bg);font-family:'Roboto Condensed',sans-serif;color:var(--navy);position:relative}
+  .hills{position:absolute;left:0;right:0;bottom:0;height:150px;z-index:0}
+  .castle{position:absolute;right:46px;top:20px;width:180px;opacity:.13;z-index:0}
+  .wrap{position:relative;z-index:1;padding:26px 40px 0}
+
+  header{display:flex;align-items:center;justify-content:center;gap:26px;height:132px}
+  header img{width:92px;height:92px}
+  .titles{text-align:center}
+  h1{font-family:'Oswald';font-weight:700;font-size:58px;letter-spacing:.5px;line-height:1;text-transform:uppercase}
+  .divider{display:flex;align-items:center;justify-content:center;gap:14px;margin:10px 0 8px}
+  .divider i{display:block;width:210px;height:2px;background:var(--navy)}
+  .divider b{display:block;width:11px;height:11px;background:var(--navy);transform:rotate(45deg)}
+  .sub{font-family:'Oswald';font-weight:500;font-size:24px;letter-spacing:7px;text-transform:uppercase}
+
+  /* timeline */
+  .timeline{margin-top:16px;background:var(--card);border:2px solid #d9d3bf;border-radius:18px;height:236px;position:relative;padding:0 30px}
+  .tl-svg{position:absolute;left:0;top:0}
+  .node{position:absolute;top:22px;width:240px;margin-left:-120px;text-align:center}
+  .date{font-family:'Oswald';font-weight:700;font-size:30px;line-height:1}
+  .wd{font-size:16px;color:var(--muted);margin-top:3px;letter-spacing:.3px}
+  .dot{width:58px;height:58px;border-radius:50%;margin:14px auto 0;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 0 0 2px currentColor}
+  .dot svg{width:28px;height:28px}
+  .lbl{font-family:'Oswald';font-weight:600;font-size:21px;margin-top:12px;line-height:1.12;text-transform:uppercase;letter-spacing:.3px}
+  .lbl small{display:block;font-family:'Roboto Condensed';font-weight:400;font-size:16px;text-transform:none;letter-spacing:0;color:var(--muted);margin-top:3px}
+
+  .weekly-tag{position:absolute;right:22px;top:50px;width:190px;height:136px;border-radius:14px;background:var(--blue);color:#fff;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  .weekly-tag .big{font-family:'Oswald';font-weight:700;font-size:23px;text-transform:uppercase;line-height:1}
+  .weekly-tag .small{font-size:16px;opacity:.9;margin-top:6px;line-height:1.2}
+  .weekly-tag svg{width:34px;height:34px;margin-bottom:6px}
+
+  /* cards */
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:20px}
+  .card{background:var(--card);border-radius:18px;border:2px solid;height:342px;overflow:hidden;display:flex;flex-direction:column}
+  .card h2{font-family:'Oswald';font-weight:700;font-size:28px;letter-spacing:1px;text-transform:uppercase;color:#fff;text-align:center;padding:9px 0 8px}
+  .card .body{flex:1;padding:18px 22px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+  .c-green{border-color:var(--green)} .c-green h2{background:linear-gradient(90deg,#33702f,#4f8c45)}
+  .c-navy{border-color:var(--navy)} .c-navy h2{background:linear-gradient(90deg,#1b2843,#2e4068)}
+  .c-blue{border-color:var(--blue)} .c-blue h2{background:linear-gradient(90deg,#255c80,#3a7ea6)}
+  .c-gold{border-color:#c98d14} .c-gold h2{background:linear-gradient(90deg,#c98d14,#e5ab2c)}
+
+  .meeples{display:flex;gap:8px}
+  .meeples svg{width:50px;height:50px}
+  .big-num{font-family:'Oswald';font-weight:700;font-size:26px;text-transform:uppercase;line-height:1}
+  .pill{display:flex;align-items:center;gap:10px;background:var(--green-l);border-radius:999px;padding:8px 16px;font-size:18px;font-weight:600;white-space:nowrap}
+  .pill svg{width:24px;height:24px;flex:none}
+
+  .score{display:grid;grid-template-columns:auto auto;gap:4px 18px;align-items:center}
+  .score .s{font-family:'Oswald';font-weight:600;font-size:20px;background:#eef0f5;border-radius:8px;padding:2px 12px;text-align:center}
+  .score .p{font-family:'Oswald';font-weight:700;font-size:22px}
+  .score .p span{font-family:'Roboto Condensed';font-weight:400;font-size:16px;color:var(--muted);margin-left:4px}
+  .bo{font-size:16px;font-weight:700;color:var(--muted);letter-spacing:1px}
+  .playoff{background:#eef0f5;border-radius:10px;padding:7px 14px;font-size:18px;text-align:center;line-height:1.25}
+  .playoff b{font-family:'Oswald';font-size:20px}
+
+  .step{width:100%;display:flex;align-items:center;gap:14px;background:var(--blue-l);border-radius:12px;padding:10px 14px}
+  .step .ic{width:46px;height:46px;border-radius:50%;background:var(--blue);display:flex;align-items:center;justify-content:center;flex:none}
+  .step .ic svg{width:26px;height:26px}
+  .step .t{font-family:'Oswald';font-weight:600;font-size:19px;text-transform:uppercase;line-height:1.1}
+  .step .t small{display:block;font-family:'Roboto Condensed';font-weight:400;font-size:16px;text-transform:none;color:var(--muted);margin-top:2px}
+  .arrow-down svg{width:26px;height:20px;display:block}
+
+  .gcards{display:flex;gap:16px}
+  .gc{width:138px;height:176px;border-radius:14px;background:linear-gradient(160deg,#fff6dd,#f5dc9c);border:2px solid #c98d14;
+      display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px 8px 12px;text-align:center;position:relative}
+  .gc .cnt{position:absolute;top:-12px;right:-12px;width:42px;height:42px;border-radius:50%;background:var(--navy);color:#fff;
+      font-family:'Oswald';font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:center;border:3px solid var(--card)}
+  .gc svg{width:58px;height:58px}
+  .gc .n{font-family:'Oswald';font-weight:700;font-size:21px;text-transform:uppercase;line-height:1}
+  .gc .d{font-size:15px;color:#5d4a1c;line-height:1.15}
+  .once{font-size:16px;color:var(--muted)}
+
+  footer{position:absolute;left:0;right:0;bottom:24px;z-index:1;display:flex;justify-content:center;align-items:center;gap:12px;font-size:19px;font-weight:600}
+  footer .star{width:30px;height:30px}
+  footer .sep{color:var(--muted);font-weight:400}
+</style>
+</head>
+<body>
+
+<!-- background hills -->
+<svg class="hills" viewBox="0 0 1600 150" preserveAspectRatio="none">
+  <path d="M0 70 C260 30 470 95 760 62 S1260 40 1600 70 V150 H0Z" fill="#dfe3c9"/>
+  <path d="M0 105 C300 80 560 125 880 100 S1350 85 1600 108 V150 H0Z" fill="#cfd9b3"/>
+</svg>
+<svg class="castle" viewBox="0 0 180 150"><g fill="#6d6a5c">
+  <polygon points="40,40 60,8 80,40"/><rect x="44" y="40" width="32" height="110"/>
+  <polygon points="104,62 120,34 136,62"/><rect x="106" y="62" width="28" height="88"/>
+  <rect x="0" y="90" width="180" height="60"/></g></svg>
+
+<!-- reusable symbols -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="meeple" viewBox="0 0 100 100"><path d="M50 8c-9 0-15 7-15 15 0 5 2 8 4 10-12 2-30 6-34 12-3 4 2 8 8 9l14 3c-2 9-10 25-13 33-1 4 1 6 4 6h20c3 0 4-2 5-4l7-14 7 14c1 2 2 4 5 4h20c3 0 5-2 4-6-3-8-11-24-13-33l14-3c6-1 11-5 8-9-4-6-22-10-34-12 2-2 4-5 4-10 0-8-6-15-15-15z"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="9" cy="9" r="1.6" fill="#fff"/><circle cx="15" cy="15" r="1.6" fill="#fff"/><circle cx="15" cy="9" r="1.6" fill="#fff"/><circle cx="9" cy="15" r="1.6" fill="#fff"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="#fff"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="#fff"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#fff" stroke-width="2.4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="12" cy="12" r="3.2" fill="#fff"/></symbol>
+    <symbol id="i-loop" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3" fill="none" stroke="#3d7a37" stroke-width="2"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" fill="none" stroke="#3d7a37" stroke-width="2"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#f2b93b" stroke="#d99a17" stroke-width="1.5"/><path d="M12 5.5l1.9 4 4.4.5-3.3 3 .9 4.3L12 15.1l-3.9 2.2.9-4.3-3.3-3 4.4-.5z" fill="#fff"/></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <header>
+    <img src="ccl2027-logo-small.png" alt="">
+    <div class="titles">
+      <h1>Carcassonne Champions League 2027</h1>
+      <div class="divider"><i></i><b></b><i></i></div>
+      <div class="sub">Фентезі-ліга · основний етап</div>
+    </div>
+  </header>
+
+  <!-- timeline -->
+  <section class="timeline">
+    <svg class="tl-svg" width="1520" height="236">
+      <!-- main line -->
+      <line x1="120" y1="117" x2="1255" y2="117" stroke="#c9c2a8" stroke-width="4"/>
+      <path d="M1250 117 H1272" stroke="#2c6890" stroke-width="4" stroke-dasharray="7 6"/>
+      <path d="M1268 108 l12 9 -12 9" fill="none" stroke="#2c6890" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- editing window bar: from 27 Dec to 8 Jan -->
+      <rect x="120" y="113" width="768" height="8" rx="4" fill="#3d7a37"/>
+    </svg>
+
+    <div class="node" style="left:120px;color:var(--green)">
+      <div class="date">27 грудня</div><div class="wd">неділя</div>
+      <div class="dot" style="background:var(--green)"><svg><use href="#i-flag"/></svg></div>
+      <div class="lbl" style="color:var(--navy)">Кінець кваліфікації<small>ціни й створення команд</small></div>
+    </div>
+    <div class="node" style="left:372px;color:var(--navy)">
+      <div class="date">3 січня</div><div class="wd">неділя</div>
+      <div class="dot" style="background:var(--navy)"><svg><use href="#i-dice"/></svg></div>
+      <div class="lbl">Жеребкування</div>
+    </div>
+    <div class="node" style="left:620px;color:var(--blue)">
+      <div class="date">4 січня</div><div class="wd">понеділок</div>
+      <div class="dot" style="background:var(--blue)"><svg><use href="#i-play"/></svg></div>
+      <div class="lbl" style="color:var(--navy)">Старт ліги<small>тур 1</small></div>
+    </div>
+    <div class="node" style="left:888px;color:var(--red)">
+      <div class="date">8 січня</div><div class="wd">п’ятниця · 23:59 UTC</div>
+      <div class="dot" style="background:var(--red)"><svg><use href="#i-lock"/></svg></div>
+      <div class="lbl" style="color:var(--navy)">Блокування команд<small>склади зафіксовано</small></div>
+    </div>
+    <div class="node" style="left:1140px;color:#c98d14">
+      <div class="date">10 січня</div><div class="wd">неділя, ввечері</div>
+      <div class="dot" style="background:#e1a21f"><svg><use href="#i-eye"/></svg></div>
+      <div class="lbl" style="color:var(--navy)">Розкриття команд<small>усі склади в таблиці</small></div>
+    </div>
+
+    <div class="weekly-tag">
+      <svg><use href="#i-loop"/></svg>
+      <div class="big">Далі щотижня</div>
+      <div class="small">нові ціни<br>і трансфер</div>
+    </div>
+  </section>
+
+  <!-- cards -->
+  <section class="cards">
+    <div class="card c-green">
+      <h2>Команда</h2>
+      <div class="body">
+        <div class="meeples">
+          <svg fill="#3d7a37"><use href="#meeple"/></svg><svg fill="#2c6890"><use href="#meeple"/></svg><svg fill="#b4483a"><use href="#meeple"/></svg><svg fill="#e1a21f"><use href="#meeple"/></svg><svg fill="#1f2d4b"><use href="#meeple"/></svg>
+        </div>
+        <div class="big-num">5 гравців ліги</div>
+        <div class="pill"><svg><use href="#i-coins"/></svg>Ціна гравця = його GG Elo</div>
+        <div class="pill"><svg><use href="#i-coins"/></svg>Бюджет: усіх фаворитів не взяти</div>
+      </div>
+    </div>
+
+    <div class="card c-navy">
+      <h2>Очки</h2>
+      <div class="body" style="gap:8px;padding-top:12px;padding-bottom:14px">
+        <div class="bo">Матч ліги (Bo3)</div>
+        <div class="score">
+          <div class="s">2 : 0</div><div class="p">3<span>очки</span></div>
+          <div class="s">2 : 1</div><div class="p">2<span>очки</span></div>
+          <div class="s">1 : 2</div><div class="p">1<span>очко</span></div>
+          <div class="s">0 : 2</div><div class="p">0</div>
+        </div>
+        <div class="playoff">Плей-оф (Bo5)<br><b>до 6 очок</b> за 3 : 0</div>
+      </div>
+    </div>
+
+    <div class="card c-blue">
+      <h2>Щотижня</h2>
+      <div class="body" style="gap:8px">
+        <div class="step"><div class="ic"><svg><use href="#i-chart"/></svg></div>
+          <div class="t">Ніч на понеділок<small>ціни оновлюються за GG Elo</small></div></div>
+        <div class="arrow-down"><svg viewBox="0 0 26 20"><path d="M13 2v14M5 10l8 8 8-8" fill="none" stroke="#2c6890" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="step"><div class="ic"><svg><use href="#i-swap"/></svg></div>
+          <div class="t">Понеділок<small>трансферне вікно: 1 заміна</small></div></div>
+      </div>
+    </div>
+
+    <div class="card c-gold">
+      <h2>Одноразові картки</h2>
+      <div class="body" style="gap:12px">
+        <div class="gcards">
+          <div class="gc"><div class="cnt">×1</div>
+            <svg viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4" fill="none" stroke="#1f2d4b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <div class="n">Wildcard</div><div class="d">необмежено замін за одне вікно</div></div>
+          <div class="gc"><div class="cnt">×3</div>
+            <svg viewBox="0 0 24 24"><path d="M3 20l5-8 4 4 5-9 4 13" fill="none" stroke="#1f2d4b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 4h4v4" fill="none" stroke="#b4483a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 4l-5 5" stroke="#b4483a" stroke-width="2.4" stroke-linecap="round"/></svg>
+            <div class="n">Андердог</div><div class="d">більше очок за матч проти сильнішого</div></div>
+        </div>
+        <div class="once">кожна діє один раз за турнір</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <svg class="star"><use href="#i-star"/></svg>
+  Приєднатися можна будь-коли: очки — за матчі після підтвердження команди
+  <span class="sep">·</span> carcassonne.gg
+</footer>
+</body>
+</html>

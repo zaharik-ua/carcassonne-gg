@@ -665,7 +665,21 @@ test("case comments on the Dashboard, and the cases about the other side", async
   const resolvedMine = reporter.blocks.my_cases.items.find((item) => item.id === 4);
   assert.equal(resolvedMine.comments_count, 0);
   assert.equal(resolvedMine.last_comment, null);
+  assert.equal(resolvedMine.last_agent_message, null);
+  // An active case gets no admin message: My cases shows it under the resolution only.
+  assert.equal(mine.last_agent_message, null);
+  assert.equal(reporter.blocks.my_cases.resolved_count, 1);
   assert.equal(reporter.blocks.cases_about_me, undefined);
+
+  // The admin answers in the conversation and resolves: the latest public admin comment comes with the case.
+  await exec(db, `
+    INSERT INTO comments (entity_type, entity_id, visibility, body, author_role, created_at) VALUES
+      ('tournament_case', '4', 'internal', 'Note for admins', 'agent', '2026-11-18 09:00:00'),
+      ('tournament_case', '4', 'public', 'Your result is fixed', 'agent', '2026-11-18 09:30:00'),
+      ('tournament_case', '4', 'internal', 'Later note', 'agent', '2026-11-18 09:40:00');
+  `);
+  const answered = (await buildDashboard(db, USERS.player, { now: NOW })).blocks.my_cases.items.find((item) => item.id === 4);
+  assert.deepEqual(answered.last_agent_message, { body: "Your result is fixed", created_at: "2026-11-18T09:30:00.000Z" });
 
   const admin = await buildDashboard(db, USERS.globalAdmin, { now: NOW });
   const adminCase = admin.blocks.cases.items.find((item) => item.id === 1);

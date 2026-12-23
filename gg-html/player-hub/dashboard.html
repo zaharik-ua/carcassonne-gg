@@ -355,6 +355,20 @@
     color: #fff;
   }
 
+  /* My open cases with a resolved case: the green of the Issue solved button. */
+  .dash-tile.tone-solved {
+    background: #067647;
+    color: #fff;
+  }
+
+  .dash-tile.tone-solved:hover {
+    background: #05603a;
+  }
+
+  .dash-tile.tone-solved .dash-tile-count {
+    color: #fff;
+  }
+
   /* New users: light blue, saturated enough to stand out on the site's light grey background. */
   .dash-tile.tone-info {
     background: #bfdbf7;
@@ -1032,6 +1046,12 @@
     background: var(--dash-attention-bg);
   }
 
+  /* My cases: a resolved case waits for the reporter's Issue solved, in the green of that button. */
+  .dash-om-row.is-resolved {
+    box-shadow: inset 3px 0 0 #067647;
+    background: #f1fbf5;
+  }
+
   /* What the case is about: the tournament logo and name, the Fantasy league or the Rivals period. */
   .dash-case-context {
     display: flex;
@@ -1110,6 +1130,17 @@
     overflow: hidden;
     white-space: pre-line;
     overflow-wrap: anywhere;
+  }
+
+  /* The latest admin message under the resolution (My cases), until notifications show it. */
+  .dash-case-resolution-message {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px solid #b7e4c7;
+  }
+
+  .dash-case-resolution-message .dash-case-resolution-head {
+    font-weight: 600;
   }
 
   .dash-case-error {
@@ -1227,8 +1258,7 @@
 
   /* ---------- Challenge requests: the request cards of player-hub/challenges ---------- */
 
-  /* No requests: the active or the next Challenge period, as the cards of challenges/challenge-periods.html,
-     and Find an opponent. */
+  /* No requests: the active or the next Challenge period, as the cards of challenges/challenge-periods.html. */
   .dash-cp {
     display: flex;
     flex-wrap: wrap;
@@ -7470,17 +7500,28 @@
   }
 
   // The resolution of a resolved or closed case, as `role` sees it: how it ended (Answered, You marked this
-  // case as solved…) and the text for the player, cut to three lines (the full text on hover).
+  // case as solved…) and the text for the player, cut to three lines (the full text on hover). My cases adds
+  // the latest admin message (`last_agent_message`): an admin often answers in the conversation, then resolves.
   function caseResolutionBox(item, role) {
     if (!["resolved", "closed"].includes(item.status)) return null;
     const note = window.GGCases?.resolutionNote ? window.GGCases.resolutionNote(item, role) : item.resolution_code_label || "";
-    if (!item.resolution && !note) return null;
+    const message = String(item.last_agent_message?.body || "").trim();
+    const shownMessage = message && message !== String(item.resolution || "").trim() ? message : "";
+    if (!item.resolution && !note && !shownMessage) return null;
     const box = el("div", "dash-case-resolution");
     box.appendChild(el("div", "dash-case-resolution-head", note ? `Resolution · ${note}` : "Resolution"));
-    if (item.resolution) {
-      const textEl = el("div", "dash-case-resolution-text", item.resolution);
-      textEl.title = item.resolution;
-      box.appendChild(textEl);
+    const addText = (parent, value) => {
+      const textEl = el("div", "dash-case-resolution-text", value);
+      textEl.title = value;
+      parent.appendChild(textEl);
+    };
+    if (item.resolution) addText(box, item.resolution);
+    if (shownMessage) {
+      const part = el("div", "dash-case-resolution-message");
+      const at = formatDate(item.last_agent_message.created_at);
+      part.appendChild(el("div", "dash-case-resolution-head", at ? `Admin's message · ${at}` : "Admin's message"));
+      addText(part, shownMessage);
+      box.appendChild(part);
     }
     return box;
   }
@@ -7524,12 +7565,12 @@
     return btn;
   }
 
-  // A row of the case lists: the case | its badges, `actions` and Open.
+  // A row of the case lists: the case | its badges (none without `status`), `actions` and Open.
   function caseRow(item, index, items, info, status, actions = []) {
     const rowEl = el("div", "dash-om-row dash-case-row");
     rowEl.appendChild(info);
     const right = el("div", "dash-om-right");
-    caseBadges(status, item).forEach((node) => right.appendChild(node));
+    if (status) caseBadges(status, item).forEach((node) => right.appendChild(node));
     actions.forEach((node) => right.appendChild(node));
     right.appendChild(openButton(items, index));
     rowEl.appendChild(right);
@@ -7559,11 +7600,18 @@
   }
 
   // My cases: the case title, what the case is about, its match, its resolution; Issue solved for a resolved case.
+  // A resolved case shows Issue solved alone, without the Resolved badges, and is marked green, not red.
   function renderMyCase(item, index, items) {
+    if (item.status === "resolved") {
+      const rowEl = caseRow(item, index, items, caseInfo(item, "reporter"), null, [issueSolvedButton(item)]);
+      rowEl.classList.remove("needs-me");
+      rowEl.classList.add("is-resolved");
+      return rowEl;
+    }
     return caseRow(item, index, items, caseInfo(item, "reporter"), {
       label: caseStatusText(item, "reporter"),
       tone: MY_CASE_STATUS_TONE[item.status] ?? "",
-    }, item.status === "resolved" ? [issueSolvedButton(item)] : []);
+    });
   }
 
   // The Closed filter of a case list, next to Per page: open cases by default, closed ones while it is on.
@@ -8016,10 +8064,7 @@
     loadChallengePeriods().then((periods) => {
       const now = new Date();
       const period = periods ? pickChallengePeriod(periods, now) : null;
-      if (!period) return;
-      const find = el("a", "dash-link is-primary", "Find an opponent");
-      find.href = CHALLENGES_URL;
-      promo.append(renderChallengePeriodCard(period, now), find);
+      if (period) promo.appendChild(renderChallengePeriodCard(period, now));
     });
     return promo;
   }
@@ -8159,8 +8204,8 @@
   }
 
   // Cases that wait for the viewer, for the case tiles: ids, so that a case counts once. With the Closed filter
-  // on, the open cases count as they did on the last open list; My cases adds fresh resolutions the player has
-  // not opened yet, also those on another page of the list.
+  // on, the open cases count as they did on the last open list. A resolved case in My cases does not count:
+  // it waits for Issue solved and turns the tile green instead (myCasesResolved).
   const openCaseAttention = {};
 
   function caseTileAttention(key, block) {
@@ -8168,15 +8213,20 @@
     if (block?.state === "closed") {
       (openCaseAttention[key] || []).forEach((id) => ids.add(id));
     } else {
-      openCaseAttention[key] = (block?.items || []).filter((item) => item.attention).map((item) => String(item.id));
+      openCaseAttention[key] = (block?.items || [])
+        .filter((item) => item.attention && !(key === "my_cases" && item.status === "resolved"))
+        .map((item) => String(item.id));
       openCaseAttention[key].forEach((id) => ids.add(id));
     }
-    if (key === "my_cases") {
-      (block?.recently_resolved || [])
-        .filter((item) => caseAttention("my_cases", { ...item, status: "resolved", last_comment: null }) === "Resolved")
-        .forEach((item) => ids.add(String(item.id)));
-    }
     return ids.size;
+  }
+
+  // My cases: how many resolved cases wait for the reporter's Issue solved (on every page; an API without
+  // `resolved_count` counts the rows of an open list).
+  function myCasesResolved(block) {
+    if (block?.resolved_count !== undefined) return Number(block.resolved_count || 0);
+    if (block?.state === "closed") return 0;
+    return (block?.items || []).filter((item) => item.status === "resolved").length;
   }
 
   function renderTiles(data, visibleBlocks) {
@@ -8198,14 +8248,16 @@
         }));
         return;
       }
-      // Case tiles: red with the number of cases that wait for the viewer, grey otherwise.
+      // Case tiles: red with the number of cases that wait for the viewer; My open cases green while a resolved
+      // case waits for Issue solved; grey otherwise.
       if (CASE_BLOCKS.includes(config.key)) {
         const waiting = caseTileAttention(config.key, block);
+        const resolved = config.key === "my_cases" ? myCasesResolved(block) : 0;
         tiles.appendChild(createTile({
           label: waiting ? config.attentionTile : config.tile,
           count: waiting || blockCount(block, config),
           iconName: config.icon,
-          tone: waiting ? "tone-attention" : "tone-neutral",
+          tone: waiting ? "tone-attention" : resolved ? "tone-solved" : "tone-neutral",
           onClick: () => scrollToSection(config.key),
         }));
         return;

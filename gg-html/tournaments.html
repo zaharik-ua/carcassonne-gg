@@ -1743,6 +1743,11 @@
     return String(tournament[`stage${stageNumber}_format`] || "").trim();
   }
 
+  // NOT PLAY marks bye matches: they will never be played, so they don't keep a round open.
+  function isMatchClosed(match) {
+    return ["DONE", "NOT PLAY"].includes(String(match?.status || "").trim().toUpperCase());
+  }
+
   function getLeaguesForTournament(mainId) {
     if (!mainId) return [];
     // Prefer full tournament objects from fetched data to keep formats/types/stages
@@ -3746,7 +3751,7 @@
     if (forceOpenFirstIncomplete || hasOpenRound) {
       for (const round of groupedRounds) {
         const roundMatches = groupedByRound[round];
-        if (roundMatches.some(m => m.status !== "DONE")) {
+        if (roundMatches.some(m => !isMatchClosed(m))) {
           roundToOpen = round;
           break;
         }

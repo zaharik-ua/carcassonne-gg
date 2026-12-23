@@ -809,8 +809,13 @@
       const stageValue = match.stage;
       const isStage1 = !stageValue || stageValue === "Stage 1";
       if (!isStage1) return false;
-      return match.status !== "DONE";
+      return !isMatchClosed(match);
     });
+  }
+
+  // NOT PLAY marks bye matches: they will never be played, so they don't keep a round open.
+  function isMatchClosed(match) {
+    return ["DONE", "NOT PLAY"].includes(String(match?.status || "").trim().toUpperCase());
   }
 
   function getLeaguesForTournament(mainId) {
@@ -2273,7 +2278,7 @@
     if (forceOpenFirstIncomplete || hasOpenRound) {
       for (const round of groupedRounds) {
         const roundMatches = groupedByRound[round];
-        if (roundMatches.some(m => m.status !== "DONE")) {
+        if (roundMatches.some(m => !isMatchClosed(m))) {
           roundToOpen = round;
           break;
         }
