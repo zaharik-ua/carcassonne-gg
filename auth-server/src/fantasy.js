@@ -1235,7 +1235,8 @@ export function registerFantasyRoutes(app, {
     const leagues = [];
     for (const row of rows) {
       const league = await loadLeague(db, row.id);
-      leagues.push(leagueView(league, getFantasyStatus(league, current)));
+      const tournament = await loadCclTournament(db, league.tournament_id);
+      leagues.push({ ...leagueView(league, getFantasyStatus(league, current)), logo: text(tournament?.logo) || null });
     }
     return res.json({ ok: true, can_manage_settings: globalAdmin, leagues });
   }));
@@ -1359,7 +1360,6 @@ export function registerFantasyRoutes(app, {
     return res.json({ ok: true, league: leagueView(league, status), counts, teams: rows });
   }));
 
-  // Site admins: who administers a league.
   // League admins: deactivates a team (with a reason the owner sees) or brings it back.
   const setTeamDeactivation = async (req, deactivate) => {
     const { league } = await requireLeagueAdmin(req.user, req.params.leagueId);
@@ -1410,77 +1410,69 @@ export function registerFantasyRoutes(app, {
     handle("Failed to reactivate the team", async (req, res) => res.json({ ok: true, team: await setTeamDeactivation(req, false) }))
   );
 
+  const loadLeagueAdmins = (leagueId) => dbAll(
+    db,
+    `
+      SELECT a.user_id, u.email, u.name, p.bga_nickname, a.added_by, a.added_at
+      FROM fantasy_league_admins a
+      LEFT JOIN users u ON u.id = a.user_id
+      LEFT JOIN profiles p ON p.id = u.bga_id AND p.deleted_at IS NULL
+      WHERE upper(trim(a.league_id)) = upper(trim(?))
+      ORDER BY a.added_at, a.rowid
+    `,
+    [leagueId]
+  );
+
+  // Site admins: who administers a league.
   app.get("/fantasy/:leagueId/admins", requireAuthenticated, handle("Failed to load league admins", async (req, res) => {
     const { league } = await requireGlobalAdmin(req.user, req.params.leagueId);
-    const admins = await dbAll(
-      db,
-      `
-        SELECT a.user_id, u.email, u.name, p.bga_nickname, a.added_by, a.added_at
-        FROM fantasy_league_admins a
-        LEFT JOIN users u ON u.id = a.user_id
-        LEFT JOIN profiles p ON p.id = u.bga_id AND p.deleted_at IS NULL
-        WHERE upper(trim(a.league_id)) = upper(trim(?))
-        ORDER BY a.added_at, a.rowid
-      `,
-      [league.id]
-    );
-    return res.json({ ok: true, admins });
+    return res.json({ ok: true, admins: await loadLeagueAdmins(league.id) });
   }));
 
-  // Site admins: adds a league admin by the email of their site account (they must have signed in once).
-  app.post(
+  // Site admins: replaces the league admins with { user_ids }, like the access users of a tournament.
+  app.put(
     "/fantasy/:leagueId/admins",
     requireAuthenticated,
     requireTrustedJsonRequest,
-    handle("Failed to add the league admin", async (req, res) => {
+    handle("Failed to save the league admins", async (req, res) => {
       const { league } = await requireGlobalAdmin(req.user, req.params.leagueId);
-      const email = text(req.body?.email).toLowerCase();
-      if (!email) throw requestError(400, "Enter the email of the site account");
-      const accounts = await dbAll(db, "SELECT id FROM users WHERE lower(trim(email)) = ?", [email]);
-      if (!accounts.length) throw requestError(404, "No site account has this email; the person must sign in to carcassonne.gg first");
-      if (accounts.length > 1) throw requestError(409, "Several site accounts have this email");
-      const result = await dbRun(
-        db,
-        "INSERT OR IGNORE INTO fantasy_league_admins (league_id, user_id, added_by) VALUES (?, ?, ?)",
-        [league.id, accounts[0].id, actorLabel(req.user)]
-      );
-      if (result.changes) {
-        audit(req, {
-          event_type: "fantasy_league_admin.added",
-          entity_type: "fantasy_league",
-          action: "update",
-          record_id: league.id,
-          changes: { admin_user_id: { new: accounts[0].id } },
-          metadata: { league_id: league.id },
-        });
-      }
-      return res.status(result.changes ? 201 : 200).json({ ok: true, user_id: accounts[0].id, added: Boolean(result.changes) });
-    })
-  );
-
-  // Site admins: removes a league admin.
-  app.delete(
-    "/fantasy/:leagueId/admins/:userId",
-    requireAuthenticated,
-    handle("Failed to remove the league admin", async (req, res) => {
-      const { league } = await requireGlobalAdmin(req.user, req.params.leagueId);
-      const adminUserId = Number(req.params.userId);
-      if (!Number.isInteger(adminUserId)) throw requestError(400, "Invalid user id");
-      const result = await dbRun(
-        db,
-        "DELETE FROM fantasy_league_admins WHERE upper(trim(league_id)) = upper(trim(?)) AND user_id = ?",
-        [league.id, adminUserId]
-      );
-      if (!result.changes) throw requestError(404, "This user is not an admin of the league");
-      audit(req, {
-        event_type: "fantasy_league_admin.removed",
+      if (!Array.isArray(req.body?.user_ids)) throw requestError(400, "user_ids must be a list");
+      const wanted = new Set(req.body.user_ids.map(Number));
+      if ([...wanted].some((id) => !Number.isInteger(id) || id <= 0)) throw requestError(400, "user_ids must be user ids");
+      const { added, removed } = await inTransaction(db, async () => {
+        const current = new Set((await loadLeagueAdmins(league.id)).map((admin) => Number(admin.user_id)));
+        const changes = {
+          added: [...wanted].filter((id) => !current.has(id)),
+          removed: [...current].filter((id) => !wanted.has(id)),
+        };
+        for (const id of changes.added) {
+          if (!(await dbGet(db, "SELECT id FROM users WHERE id = ?", [id]))) throw requestError(400, `User not found: ${id}`);
+          await dbRun(
+            db,
+            "INSERT INTO fantasy_league_admins (league_id, user_id, added_by) VALUES (?, ?, ?)",
+            [league.id, id, actorLabel(req.user)]
+          );
+        }
+        for (const id of changes.removed) {
+          await dbRun(
+            db,
+            "DELETE FROM fantasy_league_admins WHERE upper(trim(league_id)) = upper(trim(?)) AND user_id = ?",
+            [league.id, id]
+          );
+        }
+        return changes;
+      });
+      const auditAdmin = (eventType, change) => audit(req, {
+        event_type: eventType,
         entity_type: "fantasy_league",
         action: "update",
         record_id: league.id,
-        changes: { admin_user_id: { old: adminUserId } },
+        changes: { admin_user_id: change },
         metadata: { league_id: league.id },
       });
-      return res.json({ ok: true });
+      added.forEach((id) => auditAdmin("fantasy_league_admin.added", { new: id }));
+      removed.forEach((id) => auditAdmin("fantasy_league_admin.removed", { old: id }));
+      return res.json({ ok: true, admins: await loadLeagueAdmins(league.id) });
     })
   );
 }

@@ -1,130 +1,958 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
-
-<!-- Player Hub → Fantasy: the list of leagues the viewer administers (fantasy.js); Open shows the card of one
-     league (?league=ID). League admins see teams and the CSV; site admins also change league settings and
-     league admins. -->
+<!-- Player Hub → Fantasy: the list of leagues the viewer administers (fantasy.js); Open shows one league
+     (?league=ID). League admins see teams and the CSV; site admins also change league settings and access users.
+     Looks like my-tournaments.html: the styles and class names are copied from it. -->
 <style>
+  :root {
+    --muted: #666;
+    --border: #e0e0e0;
+  }
+
   body {
     font-family: "Montserrat", sans-serif;
   }
 
-  .fl-wrap button,
-  .fl-wrap input,
-  .fl-wrap select,
-  .fl-wrap textarea {
-    font-family: inherit;
+  b,
+  strong {
+    font-weight: 600;
   }
 
-  .fl-wrap {
-    --text: #222;
-    --muted: #5b6b7c;
-    --border: #e0e0e0;
-    --primary: #15375c;
-    --bad: #991b1b;
-    --ok: #065f46;
+  .captain-wrap {
     display: grid;
-    gap: 12px;
+    gap: 10px;
     margin: 0 8px 12px;
-    font-family: "Montserrat", sans-serif;
-    color: var(--text);
-    font-size: 14px;
-    line-height: 1.45;
   }
 
-  .fl-wrap * { box-sizing: border-box; }
-  .fl-title { font-size: 20px; font-weight: 700; }
+  .captain-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
 
-  .fl-card {
-    display: grid;
-    gap: 12px;
+  .captain-title {
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .captain-sub {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .captain-alert {
     background: #fff;
     border: 1px solid var(--border);
     border-radius: 6px;
     padding: 12px;
+    font-size: 14px;
   }
 
-  .fl-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; }
-  .fl-card-title { font-size: 16px; font-weight: 700; }
-  .fl-muted { color: var(--muted); font-size: 12px; }
-  .fl-section-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
-  .fl-status { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e0ebf7; color: var(--primary); }
+  .cp-edit-btn {
+    border: 1px solid #c8ced8;
+    background: #fff;
+    color: #2f3947;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1;
+    margin-left: 10px;
+  }
 
-  .fl-list { display: grid; gap: 8px; }
-  .fl-list-item { background: #fff; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; }
-  .fl-list-info { display: grid; gap: 2px; min-width: 0; flex: 1 1 260px; }
-  .fl-list-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; font-weight: 700; }
+  .cp-edit-btn:hover {
+    border-color: #9ea7b3;
+  }
 
-  .fl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 12px; }
-  .fl-facts div span { display: block; font-size: 12px; color: var(--muted); }
+  .cp-edit-form {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px;
+    display: grid;
+    gap: 8px 12px;
+  }
 
-  .fl-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; align-items: end; }
-  .fl-form label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  .cp-edit-row {
+    display: grid;
+    gap: 1px;
+    align-content: start;
+    min-width: 0;
+  }
 
-  .fl-input {
+  .cp-edit-row label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #333;
+  }
+
+  .cp-edit-row input,
+  .cp-edit-row textarea {
     width: 100%;
-    height: 32px;
-    padding: 0 8px;
     border: 1px solid #c8ced8;
     border-radius: 4px;
+    height: 30px;
+    padding: 4px 8px;
     font: inherit;
-    font-size: 13px;
+    font-size: 14px;
+    box-sizing: border-box;
   }
 
-  .fl-btn {
-    height: 32px;
-    padding: 0 12px;
-    border: 1px solid var(--primary);
-    border-radius: 4px;
-    background: var(--primary);
-    color: #fff;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
+  .cp-edit-row textarea {
+    min-height: 120px;
+    height: auto;
+    resize: vertical;
+    line-height: 1.4;
+  }
+
+  .cp-edit-row input[type="datetime-local"] {
+    appearance: none;
+    -webkit-appearance: none;
+    min-width: 0;
+    text-align: left;
+    line-height: normal;
+    background: #fff;
+  }
+
+  .cp-edit-row input[type="datetime-local"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
+  .cp-edit-row input[type="datetime-local"]::-webkit-datetime-edit {
+    padding: 0;
+  }
+
+  .cp-edit-row input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    opacity: 1;
     cursor: pointer;
   }
 
-  .fl-btn.light { background: #fff; color: var(--primary); }
-  .fl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .fl-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .fl-message { font-size: 13px; }
-  .fl-message.bad { color: var(--bad); }
-  .fl-message.ok { color: var(--ok); }
+  .cp-edit-row input:disabled,
+  .cp-edit-row textarea:disabled {
+    background: #f3f4f6;
+    color: #444;
+    cursor: not-allowed;
+  }
 
-  .fl-table-wrap { overflow-x: auto; }
-  .fl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .fl-table th, .fl-table td { padding: 6px 8px; border-bottom: 1px solid #eef2f6; text-align: left; vertical-align: top; }
-  .fl-table th { color: var(--muted); font-weight: 600; background: #f5f7fa; }
-  .fl-tag { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: #fef3c7; color: #92400e; white-space: nowrap; }
-  .fl-tag.bad { background: #fee2e2; color: var(--bad); }
-  .fl-reason { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .fl-deactivate { display: grid; gap: 6px; min-width: 220px; }
-  .fl-btn.small { height: 28px; padding: 0 10px; font-size: 12px; }
-  .fl-btn.danger { background: #fff; color: var(--bad); border-color: #fecaca; }
-  .fl-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .cp-edit-row input[readonly] {
+    background: #f3f4f6;
+    color: #667085;
+  }
+
+  .cp-news-list {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .cp-news-row {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+    border-top: 1px solid #e5e7eb;
+  }
+
+  .cp-news-row:first-child {
+    border-top: none;
+  }
+
+  .cp-news-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    object-fit: cover;
+    background: #f3f4f6;
+    border: 1px solid #e5e7eb;
+  }
+
+  .cp-news-icon.cp-news-icon--placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .cp-news-main {
+    min-width: 0;
+    display: grid;
+    gap: 4px;
+  }
+
+  .cp-news-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1f2937;
+    line-height: 1.25;
+    word-break: break-word;
+  }
+
+  .cp-news-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .cp-news-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid #dbe2ea;
+    background: #f8fafc;
+    color: #475467;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .cp-news-chip img {
+    width: 14px;
+    height: auto;
+    border-radius: 2px;
+    object-fit: cover;
+  }
+
+  .cp-news-actions {
+    display: grid;
+    gap: 6px;
+    justify-items: end;
+  }
+
+  .cp-news-actions .cp-edit-btn {
+    margin-left: 0;
+  }
+
+  .cp-dd {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .cp-dd-btn {
+    all: unset;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 30px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    background: #fff;
+    color: #2f3947;
+    font-size: 14px;
+    padding: 4px 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  .cp-dd-btn:hover,
+  .cp-dd-btn:focus-visible,
+  .cp-dd-btn.open {
+    border-color: #9ea7b3;
+  }
+
+  .cp-dd.disabled .cp-dd-btn,
+  .cp-dd-btn:disabled {
+    background: #f3f4f6;
+    color: #8c96a4;
+    cursor: not-allowed;
+  }
+
+  .cp-dd.disabled .cp-dd-chevron {
+    color: #a0a7b3;
+  }
+
+  .cp-dd-btn-content {
+    display: inline-flex;
+    align-items: center;
+    flex: 1 1 auto;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cp-dd-btn-content span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cp-dd-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #6f7785;
+    font-size: 10px;
+    transition: transform 0.18s ease;
+  }
+
+  .cp-dd-btn.open .cp-dd-chevron {
+    transform: rotate(180deg);
+  }
+
+  .cp-dd-menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid #d5dbe4;
+    border-radius: 4px;
+    box-shadow: 0 8px 18px rgba(15, 28, 48, 0.14);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(4px);
+    transition: opacity 0.16s ease, transform 0.16s ease, max-height 0.16s ease;
+    z-index: 20;
+  }
+
+  .cp-dd-menu.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .cp-dd-search {
+    flex: 0 0 auto;
+    padding: 6px 8px;
+    border-bottom: 1px solid #edf1f6;
+    background: #fff;
+  }
+
+  .cp-dd-search input {
+    width: 100%;
+    height: 28px;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font: inherit;
+    font-size: 13px;
+    box-sizing: border-box;
+  }
+
+  .cp-dd-option {
+    all: unset;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    padding: 5px 8px;
+    border-top: 1px solid #edf1f6;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #2f3947;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .cp-dd-option-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cp-dd-option:first-child {
+    border-top: none;
+  }
+
+  .cp-dd-option:hover {
+    background: #f5f5f5;
+  }
+
+  .cp-dd-option.active {
+    background: #e4f0fb;
+  }
+
+  .cp-edit-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    grid-column: 1 / -1;
+  }
+
+  .cp-btn {
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1;
+  }
+
+  .cp-btn-primary {
+    background: #1a73b7;
+    color: #fff;
+    border-color: #1a73b7;
+  }
+
+  .cp-btn-secondary {
+    background: #eef2f6;
+    color: #333;
+  }
+
+  .cp-btn-danger {
+    background: #fff3f3;
+    border-color: #e6b4b4;
+    color: #a12a2a;
+    margin-left: auto;
+  }
+
+  .cp-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.72;
+  }
+
+  .cp-btn-danger:disabled {
+    background: #f3f4f6;
+    border-color: #d7dbe2;
+    color: #8c96a4;
+  }
+
+  .cp-edit-error {
+    color: #c62828;
+    font-size: 12px;
+    font-weight: 600;
+    grid-column: 1 / -1;
+  }
+
+  .cp-hidden {
+    display: none !important;
+  }
+
+  .cp-tournament-section {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding-top: 4px;
+  }
+
+  .cp-tournament-section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .cp-tournament-section-title {
+    color: #1f2937;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .cp-tournament-section-hint {
+    color: #667085;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .cp-tournament-config-list {
+    display: grid;
+    gap: 8px;
+  }
+
+  .cp-tournament-config-header,
+  .cp-tournament-config-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(90px, 0.45fr) 26px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .cp-tournament-config-header {
+    color: #333;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .cp-tournament-config-control {
+    min-width: 0;
+  }
+
+  .cp-tournament-config-input {
+    width: 100%;
+    border: 1px solid #c8ced8;
+    border-radius: 4px;
+    height: 30px;
+    padding: 4px 8px;
+    background: #fff;
+    color: #2f3947;
+    font: inherit;
+    font-size: 14px;
+    box-sizing: border-box;
+  }
+
+  .cp-tournament-config-input:disabled {
+    background: #f3f4f6;
+    color: #8c96a4;
+    cursor: not-allowed;
+  }
+
+  .cp-tournament-remove-row {
+    align-self: center;
+    height: 22px;
+    line-height: 1;
+    min-width: 22px;
+    padding: 0;
+    width: 22px;
+  }
+
+  .cp-tournament-list-logo {
+    object-fit: contain;
+    padding: 3px;
+  }
+
+  .cp-edit-success {
+    color: #177245;
+    font-size: 12px;
+    font-weight: 600;
+    grid-column: 1 / -1;
+  }
+
+  @media (max-width: 600px) {
+    .cp-edit-row input[type="datetime-local"] {
+      max-width: 100%;
+      padding-right: 36px;
+      background: #fff;
+      color: #2f3947;
+      -webkit-text-fill-color: #2f3947;
+      opacity: 1;
+    }
+
+    .cp-edit-row input:not([type="checkbox"]) {
+      font-size: 16px;
+    }
+
+    .cp-edit-row textarea {
+      font-size: 16px;
+    }
+
+    .cp-news-row {
+      grid-template-columns: 44px minmax(0, 1fr);
+    }
+
+    .cp-news-row .cp-news-actions {
+      grid-column: 1 / -1;
+      justify-self: end;
+    }
+
+    .cp-news-row .cp-edit-btn {
+      margin-left: 0;
+    }
+
+    .cp-edit-row input:not([type="checkbox"]) {
+      font-size: 16px !important;
+    }
+
+    .cp-dd-search input,
+    .cp-dd-search input[type="text"] {
+      font-size: 16px !important;
+    }
+
+    .cp-tournament-config-input {
+      font-size: 16px;
+    }
+
+    .cp-tournament-config-header,
+    .cp-tournament-config-row {
+      grid-template-columns: minmax(0, 1fr) minmax(82px, 0.45fr) 26px;
+    }
+  }
+
+  @media (min-width: 600px) {
+    .cp-edit-form {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .cp-ccl {
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid #e5e7eb;
+  }
+
+  .cp-ccl-table--registrations td {
+    vertical-align: middle;
+  }
+
+  .cp-ccl-table--registrations .cp-ccl-stack .cp-dd {
+    min-width: 0;
+  }
+
+  .cp-ccl-registration-filter.cp-dd {
+    width: 160px;
+    flex: 0 0 auto;
+  }
+
+  a.cp-ccl-icon-btn {
+    box-sizing: border-box;
+    text-decoration: none;
+  }
+
+  .cp-ccl-table tr.cp-ccl-registration-details td {
+    border-top-style: dashed;
+  }
+
+  .cp-ccl-registration-details-list {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 2px 12px;
+    margin: 2px 0;
+    font-size: 12px;
+  }
+
+  .cp-ccl-registration-details-list dt {
+    color: #667085;
+    font-weight: 600;
+  }
+
+  .cp-ccl-registration-details-list dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .cp-ccl-chip--registration-pending {
+    background: #e4f0fb;
+    color: #1a5d96;
+  }
+
+  .cp-ccl-chip--registration-approved {
+    background: #e3f6ec;
+    color: #177245;
+  }
+
+  .cp-ccl-chip--registration-rejected {
+    background: #fdecec;
+    color: #a12a2a;
+  }
+
+  .cp-ccl-stack .cp-ccl-field-error {
+    grid-column: auto;
+    margin-top: -2px;
+  }
+
+  .cp-ccl-field-error {
+    grid-column: 2;
+    margin-top: -3px;
+    color: #c62828;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .cp-ccl-icon-btn {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+
+  .cp-ccl-body {
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+  }
+
+  .cp-ccl-table-wrap {
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+  }
+
+  .cp-ccl-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    color: #2f3947;
+  }
+
+  .cp-ccl-table th {
+    background: #f6f8fa;
+    color: #333;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .cp-ccl-table th,
+  .cp-ccl-table td {
+    padding: 4px 8px;
+    border-top: 1px solid #edf1f6;
+    vertical-align: top;
+  }
+
+  .cp-ccl-table tr.cp-ccl-editing td {
+    background: #f7fbff;
+  }
+
+  .cp-ccl-table .cp-dd {
+    min-width: 150px;
+  }
+
+  .cp-ccl-table .cp-tournament-config-input {
+    min-width: 120px;
+  }
+
+  .cp-ccl-strong {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .cp-ccl-muted {
+    color: #98a2b3;
+  }
+
+  .cp-ccl-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cp-ccl-actions {
+    justify-content: flex-end;
+    white-space: nowrap;
+  }
+
+  .cp-ccl-actions .cp-btn-danger {
+    margin-left: 0;
+  }
+
+  .cp-ccl-stack {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .cp-ccl-chip {
+    border-radius: 10px;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .cp-ccl--admin .cp-ccl-icon-btn {
+    font-size: 10px;
+    width: 20px;
+    height: 20px;
+  }
+
+  .cp-ccl--admin .cp-ccl-table th,
+  .cp-ccl--admin .cp-ccl-table td {
+    padding: 3px 8px;
+  }
+
+  .cp-ccl--admin .cp-ccl-table td {
+    background: #fff;
+  }
+
+  @media (min-width: 641px) and (max-width: 800px) {
+    .cp-ccl-table-wrap {
+      overflow-x: auto;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .cp-tournament-section-head {
+      flex-wrap: wrap;
+    }
+
+    .cp-ccl-table,
+    .cp-ccl-table tbody,
+    .cp-ccl-table tr,
+    .cp-ccl-table td {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .cp-ccl-table thead {
+      display: none;
+    }
+
+    .cp-ccl-table tr {
+      padding: 6px 0;
+      border-top: 1px solid #e5e7eb;
+    }
+
+    .cp-ccl-table tbody tr:first-child {
+      border-top: 0;
+    }
+
+    .cp-ccl-table tr.cp-ccl-registration-details {
+      border-top: 1px dashed #e5e7eb;
+    }
+
+    .cp-ccl-table th,
+    .cp-ccl-table td,
+    .cp-ccl--admin .cp-ccl-table td {
+      border-top: 0;
+      padding: 3px 10px;
+    }
+
+    .cp-ccl-table td[data-label] {
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr);
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cp-ccl-table td[data-label]::before {
+      content: attr(data-label);
+      color: #667085;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .cp-ccl-table td:empty {
+      display: none;
+    }
+
+    .cp-ccl-table .cp-dd,
+    .cp-ccl-table .cp-tournament-config-input {
+      min-width: 0;
+      width: 100%;
+    }
+
+    .cp-ccl-table .cp-ccl-strong {
+      white-space: normal;
+    }
+
+    .cp-ccl-actions {
+      flex-wrap: wrap;
+    }
+
+    .cp-ccl-field-error {
+      grid-column: auto;
+    }
+
+    .cp-ccl-registration-filter.cp-dd {
+      width: 100%;
+    }
+  }
+
+  /* Fantasy only */
+  .fl-access .cp-tournament-config-header,
+  .fl-access .cp-tournament-config-row {
+    grid-template-columns: minmax(0, 1fr) 26px;
+  }
+
+  .fl-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Only the desktop table: on phones the cells are full-width blocks. */
+  @media (min-width: 641px) {
+    .cp-ccl-table--registrations td:last-child {
+      width: 1%;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .fl-tools {
+      width: 100%;
+    }
+
+    .fl-tools .cp-ccl-registration-filter.cp-dd {
+      flex: 1 1 0;
+      width: auto;
+    }
+  }
+
+  .fl-chip--unverified {
+    background: #fef3c7;
+    color: #92400e;
+    white-space: nowrap;
+  }
+
+  .fl-reason {
+    margin-top: 2px;
+    color: #667085;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
 </style>
 
-<div class="fl-wrap" id="fantasyLeagues">
-  <div class="fl-title">Fantasy</div>
-  <div class="fl-card">Loading…</div>
+<div class="captain-wrap">
+  <div class="captain-head">
+    <div id="fantasyTitle" class="captain-title">Fantasy</div>
+    <span id="fantasyCount" class="captain-sub"></span>
+  </div>
+  <div id="fantasyContent" class="captain-alert">Loading...</div>
 </div>
 
 <script>
 (function () {
   const AUTH_BASE = window.AUTH_BASE_URL || "https://api.carcassonne.gg";
   const MANAGED_URL = `${AUTH_BASE}/fantasy/leagues/managed`;
+  const USER_OPTIONS_URL = `${AUTH_BASE}/users/options`;
   const leagueUrl = (id, suffix = "") => `${AUTH_BASE}/fantasy/${encodeURIComponent(id)}${suffix}`;
-  const root = document.getElementById("fantasyLeagues");
+  const titleEl = document.getElementById("fantasyTitle");
+  const countEl = document.getElementById("fantasyCount");
+  const contentEl = document.getElementById("fantasyContent");
   const STATUS_LABELS = { upcoming: "Not open yet", open: "Open", late: "Late entry", closed: "Closed" };
   // League stages as the site names them; other stages (Q1–Q3, Playoffs) are shown as they are.
   const STAGE_LABELS = { Main: "League Stage (EARTH, SPACE)" };
-  const STATE_LABELS = { complete: "Complete", draft: "Draft", locked: "Locked", committed: "Committed", not_entered: "Not entered", deactivated: "Deactivated" };
+  // Team states: label and the chip color of the registrations table.
+  const TEAM_STATES = [
+    { value: "complete", label: "Complete", chip: "approved" },
+    { value: "locked", label: "Locked", chip: "approved" },
+    { value: "committed", label: "Committed", chip: "approved" },
+    { value: "draft", label: "Draft", chip: "pending" },
+    { value: "not_entered", label: "Not entered", chip: "pending" },
+    { value: "deactivated", label: "Deactivated", chip: "rejected" },
+  ];
+  // Answer of MANAGED_URL: { leagues, can_manage_settings }.
+  let managed = { leagues: [], can_manage_settings: false };
+  // Grows with every page shown, so a slow answer cannot draw over a newer page.
+  let pageVersion = 0;
 
-  function el(tag, className, textContent) {
+  function el(tag, className = "", textContent = "") {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (textContent !== undefined && textContent !== null) node.textContent = textContent;
+    if (textContent) node.textContent = textContent;
     return node;
   }
 
@@ -141,89 +969,399 @@
     return result;
   }
 
-  const formatUtc = (iso) => {
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return iso || "—";
-    return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-  };
-
-  function message(node, kind, text) {
-    node.className = `fl-message ${kind}`;
-    node.textContent = text;
-  }
-
   const stagesText = (league) => league.stages.map((stage) => STAGE_LABELS[stage] || stage).join(", ");
 
-  // A league without a late deadline (late_deadline = null) does not show it at all.
-  function renderFacts(league) {
-    const facts = el("div", "fl-facts");
-    [
-      ["Tournament", league.tournament_id],
-      ["Stages", stagesText(league)],
-      ["Team size", league.team_size],
-      ["Budget", league.budget],
-      ["Opens", formatUtc(league.opens_at)],
-      ["Main deadline", formatUtc(league.main_deadline)],
-      ...(league.late_deadline ? [["Late deadline", formatUtc(league.late_deadline)]] : []),
-    ].forEach(([label, value]) => {
-      const box = el("div");
-      box.append(el("span", "", label), el("strong", "", String(value)));
-      facts.appendChild(box);
-    });
-    return facts;
+  // "08.01.2027 23:59 UTC"
+  function formatUtc(value) {
+    const date = new Date(value || "");
+    if (Number.isNaN(date.getTime())) return "";
+    const [day, time] = date.toISOString().split("T");
+    return `${day.split("-").reverse().join(".")} ${time.slice(0, 5)} UTC`;
   }
 
-  // Site admins only: name, budget and dates (stages and team size stay as created).
-  function renderSettings(league, onSaved) {
-    const box = el("div");
-    box.appendChild(el("div", "fl-section-title", "Settings"));
-    const form = el("form", "fl-form");
-    const fields = [
-      ["name", "Name", league.name],
-      ["budget", "Budget", String(league.budget)],
-      ["opens_at", "Opens (UTC, ISO)", league.opens_at],
-      ["main_deadline", "Main deadline (UTC, ISO)", league.main_deadline],
-      ...(league.late_deadline ? [["late_deadline", "Late deadline (UTC, ISO)", league.late_deadline]] : []),
-    ];
-    const inputs = {};
-    fields.forEach(([key, label, value]) => {
-      const wrap = el("div");
-      const labelNode = el("label", "", label);
-      const input = el("input", "fl-input");
-      input.value = value;
-      input.name = key;
-      inputs[key] = input;
-      wrap.append(labelNode, input);
-      form.appendChild(wrap);
-    });
-    const save = el("button", "fl-btn", "Save settings");
-    save.type = "submit";
-    form.appendChild(save);
-    const status = el("div", "fl-message");
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const body = {};
-      fields.forEach(([key, , value]) => {
-        if (inputs[key].value.trim() !== String(value)) body[key] = key === "budget" ? Number(inputs[key].value) : inputs[key].value.trim();
+  // ---- Helpers copied from my-tournaments.html
+
+  function toApiAbsoluteUrl(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    if (/^(https?:|data:|blob:)/i.test(raw)) return raw;
+    return `${AUTH_BASE}${raw.startsWith("/") ? "" : "/"}${raw}`;
+  }
+
+  function toDatetimeLocalFromUtc(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const d = new Date(s);
+    if (!Number.isFinite(d.getTime())) return "";
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const hh = String(d.getUTCHours()).padStart(2, "0");
+    const mi = String(d.getUTCMinutes()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
+  }
+
+  function toUtcIsoFromDatetimeLocal(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
+    if (!m) return null;
+    const yyyy = Number(m[1]);
+    const mm = Number(m[2]);
+    const dd = Number(m[3]);
+    const hh = Number(m[4]);
+    const mi = Number(m[5]);
+    return new Date(Date.UTC(yyyy, mm - 1, dd, hh, mi, 0)).toISOString();
+  }
+
+  let openTournamentDropdown = null;
+
+  function createTournamentDropdown(initialValue, options, config = {}) {
+    const normalizeOptions = (items) => (Array.isArray(items) ? items : [])
+      .map((option) => {
+        if (option && typeof option === "object") {
+          return {
+            value: String(option.value ?? "").trim(),
+            label: String(option.label ?? option.value ?? "").trim(),
+            logo: String(option.logo || "").trim(),
+            disabled: option.disabled === true,
+          };
+        }
+        const value = String(option ?? "").trim();
+        return { value, label: value, logo: "", disabled: false };
       });
-      if (!Object.keys(body).length) {
-        message(status, "bad", "Nothing changed.");
+    let normalizedOptions = normalizeOptions(options);
+    let value = String(initialValue ?? "").trim();
+    if (!normalizedOptions.some((option) => option.value === value)) {
+      value = normalizedOptions[0]?.value || "";
+    }
+    let disabled = config.disabled === true;
+    let filterQuery = "";
+    const changeHandlers = [];
+
+    const root = document.createElement("div");
+    root.className = "cp-dd";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cp-dd-btn";
+    const buttonContent = document.createElement("span");
+    buttonContent.className = "cp-dd-btn-content";
+    const chevron = document.createElement("span");
+    chevron.className = "cp-dd-chevron";
+    chevron.textContent = "▾";
+    button.appendChild(buttonContent);
+    button.appendChild(chevron);
+
+    const menu = document.createElement("div");
+    menu.className = "cp-dd-menu";
+    const searchable = config.searchable === true;
+    let searchInput = null;
+    if (searchable) {
+      const searchWrap = document.createElement("div");
+      searchWrap.className = "cp-dd-search";
+      searchInput = document.createElement("input");
+      searchInput.type = "text";
+      searchInput.placeholder = "Type to filter...";
+      searchWrap.appendChild(searchInput);
+      menu.appendChild(searchWrap);
+    }
+
+    const selectedOption = () => normalizedOptions.find((option) => option.value === value) || null;
+    const appendOptionContent = (target, option) => {
+      if (config.showLogo && option?.logo) {
+        const logo = document.createElement("img");
+        logo.className = "cp-dd-flag";
+        logo.src = option.logo;
+        logo.alt = "";
+        target.appendChild(logo);
+      }
+      const label = document.createElement("span");
+      label.className = target === buttonContent ? "" : "cp-dd-option-label";
+      label.textContent = option?.label || option?.value || "";
+      if (!option?.value) label.style.color = "#999";
+      target.appendChild(label);
+    };
+    const renderButton = () => {
+      buttonContent.innerHTML = "";
+      const option = selectedOption();
+      if (option) appendOptionContent(buttonContent, option);
+    };
+    const renderMenu = () => {
+      menu.querySelectorAll(".cp-dd-option,.cp-dd-empty").forEach((node) => node.remove());
+      const query = filterQuery.trim().toLowerCase();
+      const visibleOptions = normalizedOptions.filter((option) => {
+        const searchableText = config.searchByLabelOnly
+          ? option.label
+          : `${option.label} ${option.value}`;
+        return !query || searchableText.toLowerCase().includes(query);
+      });
+      if (!visibleOptions.length) {
+        const empty = document.createElement("div");
+        empty.className = "cp-dd-empty";
+        empty.textContent = "Nothing found.";
+        empty.style.padding = "8px 10px";
+        empty.style.fontSize = "13px";
+        empty.style.color = "#6b7280";
+        menu.appendChild(empty);
         return;
       }
-      if ((body.opens_at || body.main_deadline || body.late_deadline)
-        && !window.confirm("Changing the dates opens or closes team building for everyone. Save?")) return;
-      save.disabled = true;
-      try {
-        const result = await request(leagueUrl(league.id), { method: "PATCH", body: JSON.stringify(body) });
-        onSaved(result.league);
-      } catch (error) {
-        message(status, "bad", error.message);
-        save.disabled = false;
+      visibleOptions.forEach((option) => {
+        const optionButton = document.createElement("button");
+        optionButton.type = "button";
+        optionButton.className = "cp-dd-option";
+        optionButton.dataset.value = option.value;
+        optionButton.classList.toggle("active", option.value === value);
+        optionButton.classList.toggle("is-disabled", option.disabled);
+        optionButton.setAttribute("aria-disabled", String(option.disabled));
+        appendOptionContent(optionButton, option);
+        optionButton.addEventListener("click", (event) => {
+          event.stopPropagation();
+          if (option.disabled) return;
+          api.setValue(option.value, true);
+          api.close();
+        });
+        menu.appendChild(optionButton);
+      });
+    };
+
+    const api = {
+      root,
+      name: "",
+      close() {
+        menu.classList.remove("open");
+        menu.style.maxHeight = "0px";
+        button.classList.remove("open");
+        if (openTournamentDropdown === api) openTournamentDropdown = null;
+      },
+      getValue: () => value,
+      setOptions(options, nextValue = value) {
+        normalizedOptions = normalizeOptions(options);
+        value = normalizedOptions.some((option) => option.value === nextValue) ? nextValue : (normalizedOptions[0]?.value || "");
+        api.close();
+        filterQuery = "";
+        if (searchInput) searchInput.value = "";
+        renderButton();
+        renderMenu();
+      },
+      setValue(nextValue, trigger = false) {
+        const next = String(nextValue ?? "").trim();
+        if (!normalizedOptions.some((option) => option.value === next)) return;
+        value = next;
+        renderButton();
+        menu.querySelectorAll(".cp-dd-option").forEach((option) => {
+          option.classList.toggle("active", String(option.dataset.value || "") === value);
+        });
+        if (trigger) {
+          changeHandlers.forEach((handler) => handler({ target: api, currentTarget: api }));
+        }
+      },
+      setDisabled(nextDisabled) {
+        disabled = !!nextDisabled;
+        root.classList.toggle("disabled", disabled);
+        button.disabled = disabled;
+        if (disabled) api.close();
+      },
+      addEventListener(type, handler) {
+        if (type === "change" && typeof handler === "function") changeHandlers.push(handler);
+      },
+    };
+    Object.defineProperties(api, {
+      value: {
+        get: () => api.getValue(),
+        set: (nextValue) => api.setValue(nextValue, false),
+      },
+      disabled: {
+        get: () => disabled,
+        set: (nextDisabled) => api.setDisabled(nextDisabled),
+      },
+    });
+
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (disabled || button.disabled) return;
+      const wasOpen = menu.classList.contains("open");
+      if (openTournamentDropdown && openTournamentDropdown !== api) openTournamentDropdown.close();
+      if (wasOpen) {
+        api.close();
+        return;
+      }
+      filterQuery = "";
+      if (searchInput) searchInput.value = "";
+      renderMenu();
+      menu.classList.add("open");
+      menu.style.maxHeight = `${Math.min(menu.scrollHeight, 300)}px`;
+      button.classList.add("open");
+      openTournamentDropdown = api;
+      if (searchInput && window.matchMedia("(min-width: 600px)").matches) {
+        try {
+          searchInput.focus({ preventScroll: true });
+        } catch (_error) {
+          searchInput.focus();
+        }
       }
     });
-    box.append(form, status);
-    return box;
+    if (searchInput) {
+      searchInput.addEventListener("click", (event) => event.stopPropagation());
+      searchInput.addEventListener("keydown", (event) => event.stopPropagation());
+      searchInput.addEventListener("input", () => {
+        filterQuery = searchInput.value;
+        renderMenu();
+        menu.style.maxHeight = `${Math.min(menu.scrollHeight, 300)}px`;
+      });
+    }
+    root.appendChild(button);
+    root.appendChild(menu);
+    renderButton();
+    renderMenu();
+    api.setDisabled(disabled);
+    return api;
   }
+
+  document.addEventListener("click", () => {
+    if (openTournamentDropdown) openTournamentDropdown.close();
+  });
+
+  // Copies the column names into data-label of every body cell (the phone layout shows them).
+  function labelCclTableCells(container) {
+    container.querySelectorAll("table.cp-ccl-table").forEach((table) => {
+      const headers = Array.from(table.querySelectorAll("thead th")).map((th) => th.textContent.trim());
+      const occupied = [];
+      Array.from(table.tBodies[0]?.rows || []).forEach((row, rowIndex) => {
+        let column = 0;
+        Array.from(row.cells).forEach((cell) => {
+          while (occupied[rowIndex]?.[column]) column += 1;
+          const span = cell.colSpan || 1;
+          if (span === 1 && headers[column]) cell.dataset.label = headers[column];
+          for (let r = rowIndex; r < rowIndex + (cell.rowSpan || 1); r += 1) {
+            occupied[r] = occupied[r] || [];
+            for (let c = column; c < column + span; c += 1) occupied[r][c] = true;
+          }
+          column += span;
+        });
+      });
+    });
+  }
+
+  // Deadlines are the last second of the day (23:59:59), but the field has no seconds.
+  function toDeadlineIso(raw) {
+    const iso = toUtcIsoFromDatetimeLocal(raw);
+    return iso ? iso.replace(/:59:00\.000Z$/, ":59:59.000Z") : null;
+  }
+
+  function createFormRow(labelText, value, options = {}) {
+    const row = el("div", "cp-edit-row");
+    const label = el("label", "", labelText);
+    const input = el("input");
+    input.type = options.type || "text";
+    input.name = options.name || labelText;
+    input.id = `fantasy-${input.name}`;
+    label.htmlFor = input.id;
+    input.value = String(value ?? "");
+    if (options.min !== undefined) input.min = String(options.min);
+    if (options.step !== undefined) input.step = String(options.step);
+    if (options.maxLength !== undefined) input.maxLength = options.maxLength;
+    if (options.required) input.required = true;
+    if (options.readOnly) input.readOnly = true;
+    row.append(label, input);
+    return { row, input };
+  }
+
+  function createIconButton(iconClass, label, onClick, variant = "secondary") {
+    const button = el("button", `cp-btn cp-btn-${variant} cp-ccl-icon-btn`);
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    const icon = el("i", iconClass);
+    icon.setAttribute("aria-hidden", "true");
+    button.appendChild(icon);
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  // ---- League admins: the Access users editor of a tournament, without roles. Saved with the league.
+
+  const getUserLabel = (user) => String(user?.bga_nickname || user?.name || user?.email || user?.id || "").trim();
+
+  function createAccessUsersEditor(users, admins) {
+    const root = el("section", "cp-tournament-section cp-ccl fl-access");
+    const head = el("div", "cp-tournament-section-head");
+    const headText = el("div");
+    headText.append(
+      el("div", "cp-tournament-section-title", "Access users"),
+      el("div", "cp-tournament-section-hint", "League admins: they see and deactivate the teams of this league only.")
+    );
+    const addButton = el("button", "cp-btn cp-btn-primary", "Add user");
+    addButton.type = "button";
+    head.append(headText, addButton);
+    const list = el("div", "cp-tournament-config-list");
+    root.append(head, list);
+
+    // Admins first: one of them may be missing from the list of users.
+    const labels = new Map([...admins.map((admin) => ({ ...admin, id: admin.user_id })), ...users]
+      .map((user) => [String(user.id), getUserLabel(user)]));
+    const userOptions = Array.from(labels, ([value, label]) => ({ value, label }))
+      .sort((left, right) => left.label.localeCompare(right.label));
+    const entries = admins.map((admin) => ({ user_id: String(admin.user_id) }));
+    let disabled = false;
+
+    const render = () => {
+      list.innerHTML = "";
+      if (!entries.length) {
+        list.appendChild(el("div", "cp-ccl-muted", "No users added."));
+      } else {
+        const header = el("div", "cp-tournament-config-header");
+        header.append(el("div", "", "User"), el("div"));
+        list.appendChild(header);
+      }
+      entries.forEach((entry, index) => {
+        const row = el("div", "cp-tournament-config-row");
+        const control = el("div", "cp-tournament-config-control");
+        const taken = new Set(entries.filter((item) => item !== entry).map((item) => item.user_id));
+        const userSelect = createTournamentDropdown(
+          entry.user_id,
+          [{ value: "", label: "Select user" }].concat(userOptions.filter((option) => !taken.has(option.value))),
+          { searchable: true }
+        );
+        userSelect.setDisabled(disabled);
+        userSelect.addEventListener("change", () => {
+          entry.user_id = userSelect.value;
+          render();
+        });
+        control.appendChild(userSelect.root);
+        const removeButton = el("button", "cp-btn cp-btn-secondary cp-tournament-remove-row", "×");
+        removeButton.type = "button";
+        removeButton.title = "Remove user";
+        removeButton.setAttribute("aria-label", "Remove user");
+        removeButton.disabled = disabled;
+        removeButton.addEventListener("click", () => {
+          entries.splice(index, 1);
+          render();
+        });
+        row.append(control, removeButton);
+        list.appendChild(row);
+      });
+      addButton.disabled = disabled || entries.length >= userOptions.length;
+    };
+    addButton.addEventListener("click", () => {
+      entries.push({ user_id: "" });
+      render();
+    });
+    render();
+
+    const initial = entries.map((entry) => entry.user_id).sort().join(",");
+    return {
+      root,
+      setDisabled(value) {
+        disabled = Boolean(value);
+        render();
+      },
+      hasEmptyRow: () => entries.some((entry) => !entry.user_id),
+      hasChanges: () => entries.map((entry) => entry.user_id).sort().join(",") !== initial,
+      getValues: () => entries.map((entry) => Number(entry.user_id)),
+    };
+  }
+
+  // ---- Teams: the Registrations table of a tournament
 
   function downloadCsv(league, teams) {
     const quote = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
@@ -242,7 +1380,7 @@
       });
     });
     // The BOM lets Excel read the names as UTF-8.
-    const csv = `﻿${rows.map((row) => row.map(quote).join(",")).join("\r\n")}`;
+    const csv = `\uFEFF${rows.map((row) => row.map(quote).join(",")).join("\r\n")}`;
     const link = el("a");
     link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     link.download = `${league.id}-fantasy-teams.csv`;
@@ -252,220 +1390,276 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  // The linked BGA nickname; without a link, the nickname the owner typed, marked as not verified,
-  // so the association captain can link the account to that player.
-  function bgaCell(team) {
-    const cell = el("td");
-    if (team.bga_nickname) cell.textContent = team.bga_nickname;
-    else if (team.claimed_bga_nickname) {
-      cell.append(team.claimed_bga_nickname, " ");
-      const tag = el("span", "fl-tag", "not verified");
-      tag.title = "Typed by the owner. The account is not linked to a BGA profile yet.";
-      cell.appendChild(tag);
-    } else cell.appendChild(el("span", "fl-muted", "—"));
-    return cell;
-  }
+  function createTeamsSection(league) {
+    // cp-ccl--admin: the compact white table of the CCL sections.
+    const root = el("section", "cp-tournament-section cp-ccl cp-ccl--admin");
+    const head = el("div", "cp-tournament-section-head");
+    const title = el("div", "cp-tournament-section-title", "Teams");
+    const tools = el("div", "fl-tools");
+    const status = el("div", "cp-edit-error");
+    const body = el("div", "cp-ccl-body", "Loading teams...");
+    let teams = null;
+    let busy = false;
+    let statusFilter = "";
+    // The team being deactivated: { team_id, reason, error }.
+    let draft = null;
+    const openDetails = new Set();
 
-  function statusCell(team) {
-    const cell = el("td");
-    if (team.state === "deactivated") {
-      cell.appendChild(el("span", "fl-tag bad", "Deactivated"));
-      if (team.deactivation_reason) cell.appendChild(el("div", "fl-reason", team.deactivation_reason));
-      const by = [team.deactivated_by, team.deactivated_at ? formatUtc(team.deactivated_at) : ""].filter(Boolean).join(" · ");
-      if (by) cell.appendChild(el("div", "fl-reason", by));
-    } else {
-      cell.textContent = `${STATE_LABELS[team.state] || team.state}${team.entry_type === "late" ? " (late)" : ""}`;
-    }
-    return cell;
-  }
+    const filterDropdown = createTournamentDropdown("", [{ value: "", label: "All statuses" }]);
+    filterDropdown.root.classList.add("cp-ccl-registration-filter");
+    filterDropdown.root.querySelector("button").setAttribute("aria-label", "Filter teams by status");
+    filterDropdown.addEventListener("change", () => {
+      statusFilter = filterDropdown.value;
+      render();
+    });
+    const downloadButton = el("button", "cp-btn cp-btn-secondary", "Download CSV");
+    downloadButton.type = "button";
+    downloadButton.disabled = true;
+    downloadButton.addEventListener("click", () => downloadCsv(league, teams));
+    tools.append(downloadButton, filterDropdown.root);
+    head.append(title, tools);
+    root.append(head, status, body);
 
-  // Deactivate asks for a reason, which the owner sees under My team; Reactivate brings the team back.
-  function actionsCell(league, team, reload) {
-    const cell = el("td");
-    const status = el("div", "fl-message");
-    const post = async (action, body, button) => {
-      button.disabled = true;
+    const setStatus = (message, success = false) => {
+      status.textContent = message;
+      status.className = success ? "cp-edit-success" : "cp-edit-error";
+    };
+    const actionButton = (...args) => {
+      const button = createIconButton(...args);
+      button.disabled = busy;
+      return button;
+    };
+    const addCell = (row, content) => {
+      const cell = el("td");
+      if (content instanceof Node) cell.appendChild(content);
+      else cell.textContent = String(content ?? "");
+      row.appendChild(cell);
+      return cell;
+    };
+
+    // Runs one request, then reloads the teams.
+    const run = async (work, success, fallback) => {
+      if (busy) return;
+      busy = true;
+      setStatus("");
+      render();
       try {
-        await request(leagueUrl(league.id, `/teams/${encodeURIComponent(team.team_id)}/${action}`), { method: "POST", body: JSON.stringify(body) });
-        reload();
+        await work();
+        setStatus(success, true);
       } catch (error) {
-        message(status, "bad", error.message);
-        button.disabled = false;
+        setStatus(error?.message || fallback);
+      } finally {
+        busy = false;
+        await load();
       }
     };
-    if (team.state === "deactivated") {
-      const reactivate = el("button", "fl-btn light small", "Reactivate");
-      reactivate.type = "button";
-      reactivate.addEventListener("click", () => {
-        if (window.confirm(`Reactivate "${team.team_name}"? It will score and show in the leaderboard again.`)) post("reactivate", {}, reactivate);
-      });
-      cell.append(reactivate, status);
-      return cell;
-    }
-    const open = el("button", "fl-btn danger small", "Deactivate");
-    open.type = "button";
-    open.addEventListener("click", () => {
-      cell.innerHTML = "";
-      const form = el("form", "fl-deactivate");
-      const reason = el("input", "fl-input");
-      reason.maxLength = 300;
-      reason.placeholder = "Reason (the owner sees it)";
-      const row = el("div", "fl-row");
-      const confirm = el("button", "fl-btn small", "Deactivate");
-      confirm.type = "submit";
-      const cancel = el("button", "fl-btn light small", "Cancel");
-      cancel.type = "button";
-      cancel.addEventListener("click", () => cell.replaceWith(actionsCell(league, team, reload)));
-      row.append(confirm, cancel);
-      form.append(reason, row, status);
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        if (!reason.value.trim()) {
-          message(status, "bad", "Enter the reason.");
-          return;
-        }
-        post("deactivate", { reason: reason.value.trim() }, confirm);
-      });
-      cell.appendChild(form);
-      reason.focus();
-    });
-    cell.append(open, status);
-    return cell;
-  }
+    const post = (team, action, payload) => request(
+      leagueUrl(league.id, `/teams/${encodeURIComponent(team.team_id)}/${action}`),
+      { method: "POST", body: JSON.stringify(payload) }
+    );
+    const cancelDraft = () => {
+      draft = null;
+      render();
+    };
+    const deactivate = (team) => {
+      const reason = draft.reason.trim();
+      if (!reason) {
+        draft.error = "Enter the reason.";
+        render();
+        return;
+      }
+      run(async () => {
+        await post(team, "deactivate", { reason });
+        draft = null;
+      }, "Team deactivated.", "Failed to deactivate the team.");
+    };
+    const reactivate = (team) => {
+      if (!window.confirm(`Reactivate "${team.team_name}"? It will score and show in the leaderboard again.`)) return;
+      run(() => post(team, "reactivate", {}), "Team reactivated.", "Failed to reactivate the team.");
+    };
 
-  function renderTeams(league) {
-    const box = el("div");
-    box.appendChild(el("div", "fl-section-title", "Teams"));
-    const body = el("div", "", "Loading teams…");
-    box.appendChild(body);
-    const load = () => request(leagueUrl(league.id, "/teams")).then((data) => {
+    const accountText = (team) => (team.account_name && team.email
+      ? `${team.account_name} (${team.email})`
+      : team.email || team.account_name || `user ${team.user_id}`);
+
+    // The linked BGA nickname; without a link, the nickname the owner typed, marked as not verified,
+    // so the association captain can link the account to that player.
+    const createBgaName = (team) => {
+      if (team.bga_nickname) return el("span", "cp-ccl-strong", team.bga_nickname);
+      if (!team.claimed_bga_nickname) return el("span", "cp-ccl-muted", "—");
+      const wrap = el("span", "", `${team.claimed_bga_nickname} `);
+      const mark = el("span", "cp-ccl-chip fl-chip--unverified", "not verified");
+      mark.title = "Typed by the owner. The account is not linked to a BGA profile yet.";
+      wrap.appendChild(mark);
+      return wrap;
+    };
+    const createTeamStatus = (team) => {
+      const state = TEAM_STATES.find((item) => item.value === team.state);
+      const wrap = el("span");
+      wrap.appendChild(el(
+        "span",
+        `cp-ccl-chip cp-ccl-chip--registration-${state?.chip || "pending"}`,
+        `${state?.label || team.state}${team.entry_type === "late" ? " (late)" : ""}`
+      ));
+      if (team.state === "deactivated" && team.deactivation_reason) {
+        wrap.appendChild(el("div", "fl-reason", team.deactivation_reason));
+      }
+      return wrap;
+    };
+
+    // Asks for the reason in the status cell, as the registrations table edits a row.
+    const createDeactivateForm = (team) => {
+      const form = el("div", "cp-ccl-stack");
+      const input = el("input", "cp-tournament-config-input");
+      input.type = "text";
+      input.maxLength = 300;
+      input.value = draft.reason;
+      input.disabled = busy;
+      input.placeholder = "Reason (the owner sees it)";
+      input.setAttribute("aria-label", "Reason for the deactivation");
+      form.appendChild(input);
+      const error = draft.error ? el("span", "cp-ccl-field-error", draft.error) : null;
+      if (error) form.appendChild(error);
+      input.addEventListener("input", () => {
+        draft.reason = input.value;
+        draft.error = "";
+        error?.remove();
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") deactivate(team);
+        if (event.key === "Escape") cancelDraft();
+      });
+      return { form, input };
+    };
+
+    const renderRow = (team) => {
+      const row = el("tr");
+      addCell(row, el("span", "cp-ccl-strong", team.team_name));
+      addCell(row, createBgaName(team));
+      // The account is shown only when no BGA profile is linked; the details always have it.
+      addCell(row, team.bga_nickname ? "" : accountText(team));
+      const actions = el("div", "cp-ccl-actions");
+      if (draft?.team_id === team.team_id) {
+        row.classList.add("cp-ccl-editing");
+        const { form, input } = createDeactivateForm(team);
+        addCell(row, form);
+        actions.append(
+          actionButton("fa-solid fa-check", "Deactivate team", () => deactivate(team), "primary"),
+          actionButton("fa-solid fa-xmark", "Cancel", cancelDraft)
+        );
+        addCell(row, actions);
+        return { row, focus: input };
+      }
+      addCell(row, createTeamStatus(team));
+      const detailsOpen = openDetails.has(team.team_id);
+      const detailsButton = actionButton("fa-solid fa-circle-info", detailsOpen ? "Hide details" : "Show details", () => {
+        if (detailsOpen) openDetails.delete(team.team_id);
+        else openDetails.add(team.team_id);
+        render();
+      });
+      detailsButton.setAttribute("aria-expanded", String(detailsOpen));
+      actions.appendChild(detailsButton);
+      actions.appendChild(team.state === "deactivated"
+        ? actionButton("fa-solid fa-rotate-left", "Reactivate team", () => reactivate(team))
+        : actionButton("fa-solid fa-ban", "Deactivate team", () => {
+          draft = { team_id: team.team_id, reason: "", error: "" };
+          setStatus("");
+          render();
+        }, "danger"));
+      addCell(row, actions);
+      return { row, focus: null };
+    };
+
+    const renderDetailsRow = (team) => {
+      const row = el("tr", "cp-ccl-registration-details");
+      const details = el("dl", "cp-ccl-registration-details-list");
+      const players = team.players.map((player) => (
+        `${player.player || player.slot_id} (${player.price_at_pick}${player.points === null ? "" : `, ${player.points} pts`})`
+      )).join(", ");
+      [
+        ["Account", accountText(team)],
+        ["Players", players || "—"],
+        ["Cost", `${team.cost} of ${league.budget}`],
+        ["Points", team.points === null ? "" : String(team.points)],
+        ["Saved", formatUtc(team.saved_at)],
+        ["Locked", formatUtc(team.locked_at)],
+        ["Scores from", formatUtc(team.scoring_from)],
+        ["Deactivated", [formatUtc(team.deactivated_at), team.deactivated_by].filter(Boolean).join(" · ")],
+      ].filter(([, value]) => value).forEach(([label, value]) => {
+        details.append(el("dt", "", label), el("dd", "", value));
+      });
+      addCell(row, details).colSpan = 5;
+      return row;
+    };
+
+    const render = () => {
+      if (!teams) return;
+      const visible = teams.filter((team) => !statusFilter || team.state === statusFilter);
+      title.textContent = statusFilter ? `Teams (${visible.length}/${teams.length})` : `Teams (${teams.length})`;
+      downloadButton.disabled = !teams.length;
       body.innerHTML = "";
-      const counts = data.counts || {};
-      const row = el("div", "fl-row");
-      row.appendChild(el("span", "", `Teams: ${counts.total || 0} · complete: ${counts.complete || 0} · drafts: ${counts.drafts || 0}`
-        + ` · late: ${counts.late || 0} · committed: ${counts.committed || 0} · deactivated: ${counts.deactivated || 0}`));
-      const download = el("button", "fl-btn light", "Download CSV");
-      download.type = "button";
-      download.disabled = !data.teams.length;
-      download.addEventListener("click", () => downloadCsv(league, data.teams));
-      row.appendChild(download);
-      body.appendChild(row);
-      if (!data.teams.length) return;
-      const wrap = el("div", "fl-table-wrap");
-      const table = el("table", "fl-table");
+      if (!visible.length) {
+        body.appendChild(el("div", "cp-ccl-muted", "No teams yet."));
+        return;
+      }
+      const wrap = el("div", "cp-ccl-table-wrap");
+      const table = el("table", "cp-ccl-table cp-ccl-table--registrations");
       const headRow = el("tr");
-      [["Team", ""], ["BGA name", ""], ["Email", ""], ["Status", ""], ["", ""]]
-        .forEach(([label, className]) => headRow.appendChild(el("th", className, label)));
+      ["Team", "BGA name", "Account", "Status", ""].forEach((label) => headRow.appendChild(el("th", "", label)));
       const thead = el("thead");
       thead.appendChild(headRow);
       const tbody = el("tbody");
-      data.teams.forEach((team) => {
-        const tr = el("tr");
-        tr.append(
-          el("td", "", team.team_name),
-          bgaCell(team),
-          // The account is shown only when no BGA profile is linked: "Name (email)".
-          el("td", "", team.bga_nickname ? "" : (team.account_name && team.email ? `${team.account_name} (${team.email})`
-            : team.email || team.account_name || `user ${team.user_id}`)),
-          statusCell(team),
-          actionsCell(league, team, load)
-        );
-        tbody.appendChild(tr);
+      let focus = null;
+      visible.forEach((team) => {
+        const rendered = renderRow(team);
+        focus = focus || rendered.focus;
+        tbody.appendChild(rendered.row);
+        if (openDetails.has(team.team_id)) tbody.appendChild(renderDetailsRow(team));
       });
       table.append(thead, tbody);
       wrap.appendChild(table);
       body.appendChild(wrap);
-    }).catch((error) => {
-      body.innerHTML = "";
-      body.appendChild(el("div", "fl-message bad", error.message));
-    });
-    load();
-    return box;
-  }
-
-  // Site admins only: league admins, added by the email of their site account.
-  function renderAdmins(league) {
-    const box = el("div");
-    box.appendChild(el("div", "fl-section-title", "League admins"));
-    box.appendChild(el("div", "fl-muted", "They see the teams and the CSV of this league only. The person must have signed in to carcassonne.gg once."));
-    const list = el("div");
-    const status = el("div", "fl-message");
-    const load = () => request(leagueUrl(league.id, "/admins")).then((data) => {
-      list.innerHTML = "";
-      if (!data.admins.length) list.appendChild(el("div", "fl-muted", "No league admins yet."));
-      data.admins.forEach((admin) => {
-        const row = el("div", "fl-row");
-        row.appendChild(el("span", "", [admin.name, admin.email, admin.bga_nickname ? `BGA: ${admin.bga_nickname}` : ""].filter(Boolean).join(" · ")));
-        const remove = el("button", "fl-btn light", "Remove");
-        remove.type = "button";
-        remove.addEventListener("click", async () => {
-          if (!window.confirm(`Remove ${admin.email || admin.name} from the league admins?`)) return;
-          try {
-            await request(leagueUrl(league.id, `/admins/${encodeURIComponent(admin.user_id)}`), { method: "DELETE" });
-            load();
-          } catch (error) {
-            message(status, "bad", error.message);
-          }
-        });
-        row.appendChild(remove);
-        list.appendChild(row);
-      });
-    }).catch((error) => message(status, "bad", error.message));
-    const form = el("form", "fl-row");
-    const email = el("input", "fl-input");
-    email.type = "email";
-    email.placeholder = "Email of the site account";
-    email.style.maxWidth = "320px";
-    const add = el("button", "fl-btn", "Add admin");
-    add.type = "submit";
-    form.append(email, add);
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (!email.value.trim()) return;
-      add.disabled = true;
-      try {
-        const result = await request(leagueUrl(league.id, "/admins"), { method: "POST", body: JSON.stringify({ email: email.value.trim() }) });
-        message(status, "ok", result.added ? "Admin added." : "Already an admin.");
-        email.value = "";
-        load();
-      } catch (error) {
-        message(status, "bad", error.message);
-      } finally {
-        add.disabled = false;
-      }
-    });
-    box.append(list, form, status);
-    load();
-    return box;
-  }
-
-  // onChange gets the league after its settings are saved, so the list shows the new values.
-  function renderLeague(league, canManageSettings, onChange) {
-    const card = el("div", "fl-card");
-    const draw = (current) => {
-      card.innerHTML = "";
-      const head = el("div", "fl-card-head");
-      const titles = el("div");
-      titles.append(el("div", "fl-card-title", current.name), el("div", "fl-muted", current.id));
-      head.append(titles, el("span", "fl-status", STATUS_LABELS[current.status] || current.status));
-      card.append(head, renderFacts(current));
-      if (canManageSettings) card.appendChild(renderSettings(current, (saved) => {
-        onChange(saved);
-        draw(saved);
-      }));
-      card.appendChild(renderTeams(current));
-      if (canManageSettings) card.appendChild(renderAdmins(current));
+      labelCclTableCells(body);
+      focus?.focus();
     };
-    draw(league);
-    return card;
+
+    const load = () => request(leagueUrl(league.id, "/teams"))
+      .then((data) => {
+        teams = data.teams;
+        // Only the statuses the teams have, with how many teams have each.
+        filterDropdown.setOptions([{ value: "", label: "All statuses" }].concat(
+          TEAM_STATES
+            .map((state) => ({ ...state, count: teams.filter((team) => team.state === state.value).length }))
+            .filter((state) => state.count)
+            .map((state) => ({ value: state.value, label: `${state.label} (${state.count})` }))
+        ), statusFilter);
+        statusFilter = filterDropdown.value;
+        render();
+      })
+      .catch((error) => {
+        body.innerHTML = "";
+        body.appendChild(el("div", "cp-edit-error", error?.message || "Failed to load teams."));
+      });
+    load();
+    return root;
   }
 
-  function showMessage(text) {
-    root.innerHTML = "";
-    root.append(el("div", "fl-title", "Fantasy"), el("div", "fl-card", text));
+  // ---- Pages
+
+  function showPage(title, count) {
+    pageVersion += 1;
+    titleEl.textContent = title;
+    countEl.textContent = count;
+    return pageVersion;
   }
 
-  // The open league is kept in the URL, so a reload shows the same card.
+  function showMessage(title, message) {
+    showPage(title, "");
+    contentEl.className = "captain-alert";
+    contentEl.textContent = message;
+  }
+
+  // The open league is kept in the URL, so a reload shows the same page.
   const openLeagueId = () => new URLSearchParams(window.location.search).get("league") || "";
   function setOpenLeague(id) {
     const url = new URL(window.location.href);
@@ -474,60 +1668,191 @@
     window.history.replaceState({}, "", url.toString());
   }
 
-  function renderList(data) {
-    const list = el("div", "fl-list");
-    data.leagues.forEach((league) => {
-      const item = el("div", "fl-list-item");
-      const info = el("div", "fl-list-info");
-      const name = el("div", "fl-list-name");
-      name.append(el("span", "", league.name), el("span", "fl-status", STATUS_LABELS[league.status] || league.status));
-      info.append(name, el("div", "fl-muted", `${stagesText(league)} · Main deadline ${formatUtc(league.main_deadline)}`));
-      const open = el("button", "fl-btn", "Open");
-      open.type = "button";
-      open.setAttribute("aria-label", `Open ${league.name}`);
-      open.addEventListener("click", () => {
+  function renderList() {
+    const { leagues } = managed;
+    showPage("Fantasy", `${leagues.length} league${leagues.length === 1 ? "" : "s"}`);
+    contentEl.className = "cp-news-list";
+    contentEl.innerHTML = "";
+    leagues.forEach((league) => {
+      const row = el("div", "cp-news-row");
+      if (league.logo) {
+        const logo = el("img", "cp-news-icon cp-tournament-list-logo");
+        logo.src = toApiAbsoluteUrl(league.logo);
+        logo.alt = "";
+        row.appendChild(logo);
+      } else {
+        row.appendChild(el("div", "cp-news-icon cp-news-icon--placeholder", "F"));
+      }
+      const main = el("div", "cp-news-main");
+      const meta = el("div", "cp-news-meta");
+      [
+        league.id,
+        STATUS_LABELS[league.status] || league.status,
+        stagesText(league),
+        `Main deadline ${formatUtc(league.main_deadline)}`,
+      ].forEach((value) => meta.appendChild(el("span", "cp-news-chip", value)));
+      main.append(el("div", "cp-news-title", league.name), meta);
+      const actions = el("div", "cp-news-actions");
+      const openButton = el("button", "cp-edit-btn", "Open");
+      openButton.type = "button";
+      openButton.setAttribute("aria-label", `Open ${league.name}`);
+      openButton.addEventListener("click", () => {
         setOpenLeague(league.id);
-        render(data);
+        openLeague(league);
       });
-      item.append(info, open);
-      list.appendChild(item);
+      actions.appendChild(openButton);
+      row.append(main, actions);
+      contentEl.appendChild(row);
     });
-    return list;
   }
 
-  // The list of leagues, or the card of the open one.
-  function render(data) {
-    const id = openLeagueId().toLowerCase();
-    const index = data.leagues.findIndex((league) => league.id.toLowerCase() === id);
-    root.innerHTML = "";
-    root.appendChild(el("div", "fl-title", "Fantasy"));
-    if (index < 0) {
-      root.appendChild(renderList(data));
-      return;
+  function backToList() {
+    setOpenLeague("");
+    renderList();
+  }
+
+  // Site admins also get the league admins and the users to choose from.
+  async function openLeague(league) {
+    const canManage = managed.can_manage_settings;
+    const version = showPage(canManage ? "Edit Fantasy League" : "Fantasy League", league.id);
+    contentEl.className = "captain-alert";
+    contentEl.textContent = "Loading league...";
+    try {
+      const [adminsData, usersData] = canManage
+        ? await Promise.all([request(leagueUrl(league.id, "/admins")), request(USER_OPTIONS_URL)])
+        : [{ admins: [] }, { users: [] }];
+      if (version === pageVersion) renderLeague(league, { admins: adminsData.admins, users: usersData.users });
+    } catch (error) {
+      if (version === pageVersion) contentEl.textContent = error?.message || "Failed to load the league.";
     }
-    const row = el("div", "fl-row");
-    const back = el("button", "fl-btn light", "← All leagues");
-    back.type = "button";
-    back.addEventListener("click", () => {
-      setOpenLeague("");
-      render(data);
-    });
-    row.appendChild(back);
-    root.append(row, renderLeague(data.leagues[index], data.can_manage_settings, (saved) => {
-      data.leagues[index] = saved;
-    }));
   }
 
-  function load() {
-    request(MANAGED_URL).then((data) => {
-      if (!data.leagues.length) {
-        showMessage("You don't manage any Fantasy leagues.");
+  // The league as the form of a tournament. Stages and team size stay as created: saved teams depend on them.
+  function renderLeague(league, references, savedMessage = "") {
+    const canManage = managed.can_manage_settings;
+    const form = el("form", "cp-edit-form cp-tournament-form");
+    const actions = el("div", "cp-edit-actions");
+    const saveButton = el("button", "cp-btn cp-btn-primary", "Save");
+    saveButton.type = "submit";
+    const cancelButton = el("button", "cp-btn cp-btn-secondary", canManage ? "Cancel" : "Back");
+    cancelButton.type = "button";
+    cancelButton.addEventListener("click", backToList);
+    if (canManage) actions.appendChild(saveButton);
+    actions.appendChild(cancelButton);
+    const status = el("div", savedMessage ? "cp-edit-success" : "cp-edit-error", savedMessage);
+    form.append(actions, status);
+
+    const readOnly = !canManage;
+    const dateRow = (label, name) => createFormRow(label, toDatetimeLocalFromUtc(league[name]), {
+      type: "datetime-local", name, required: true, readOnly,
+    });
+    const fields = {
+      name: createFormRow("Name", league.name, { name: "name", required: true, maxLength: 80, readOnly }),
+      budget: createFormRow("Budget", league.budget, { type: "number", name: "budget", min: 0.5, step: 0.5, required: true, readOnly }),
+      opens_at: dateRow("Opens at, UTC", "opens_at"),
+      main_deadline: dateRow("Main deadline, UTC", "main_deadline"),
+      // A league without a late deadline (late_deadline = null) does not show it at all.
+      ...(league.late_deadline ? { late_deadline: dateRow("Late deadline, UTC", "late_deadline") } : {}),
+    };
+    const initial = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.input.value]));
+    form.append(
+      fields.name.row,
+      createFormRow("Tournament", league.tournament_id, { name: "tournament", readOnly: true }).row,
+      createFormRow("Stages", stagesText(league), { name: "stages", readOnly: true }).row,
+      createFormRow("Status", STATUS_LABELS[league.status] || league.status, { name: "status", readOnly: true }).row,
+      createFormRow("Team size", league.team_size, { name: "team_size", readOnly: true }).row,
+      fields.budget.row,
+      fields.opens_at.row,
+      fields.main_deadline.row
+    );
+    if (fields.late_deadline) form.appendChild(fields.late_deadline.row);
+
+    const accessUsers = canManage ? createAccessUsersEditor(references.users, references.admins) : null;
+    const setStatus = (message) => {
+      status.textContent = message;
+      status.className = "cp-edit-error";
+    };
+    const setBusy = (busy) => {
+      form.querySelectorAll("input, button").forEach((control) => { control.disabled = busy; });
+      accessUsers.setDisabled(busy);
+      saveButton.textContent = busy ? "Saving..." : "Save";
+    };
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!canManage) return;
+      setStatus("");
+      const changes = {};
+      Object.entries(fields).forEach(([key, { input }]) => {
+        // Compared as shown: an untouched date keeps its seconds.
+        if (input.value === initial[key]) return;
+        if (key === "budget") changes[key] = Number(input.value);
+        else if (key === "name") changes[key] = input.value.trim();
+        else if (key === "opens_at") changes[key] = toUtcIsoFromDatetimeLocal(input.value);
+        else changes[key] = toDeadlineIso(input.value);
+      });
+      if (accessUsers.hasEmptyRow()) {
+        setStatus("Select a user in every Access users row.");
         return;
       }
-      render(data);
-    }).catch((error) => {
-      showMessage(error.status === 401 ? "Sign in to manage Fantasy leagues." : error.message);
+      const hasChanges = Object.keys(changes).length > 0;
+      if (!hasChanges && !accessUsers.hasChanges()) {
+        setStatus("Nothing changed.");
+        return;
+      }
+      if ((changes.opens_at || changes.main_deadline || changes.late_deadline)
+        && !window.confirm("Changing the dates opens or closes team building for everyone. Save?")) return;
+      const version = pageVersion;
+      setBusy(true);
+      try {
+        let saved = league;
+        let { admins } = references;
+        if (hasChanges) {
+          const result = await request(leagueUrl(league.id), { method: "PATCH", body: JSON.stringify(changes) });
+          saved = { ...league, ...result.league };
+          managed.leagues = managed.leagues.map((item) => (item.id === saved.id ? saved : item));
+        }
+        if (accessUsers.hasChanges()) {
+          const result = await request(leagueUrl(league.id, "/admins"), {
+            method: "PUT",
+            body: JSON.stringify({ user_ids: accessUsers.getValues() }),
+          });
+          admins = result.admins;
+        }
+        if (version === pageVersion) renderLeague(saved, { ...references, admins }, "League updated.");
+      } catch (error) {
+        setStatus(error?.message || "Failed to save the league.");
+        setBusy(false);
+      }
     });
+
+    contentEl.className = "";
+    contentEl.innerHTML = "";
+    contentEl.appendChild(form);
+    if (accessUsers) contentEl.appendChild(accessUsers.root);
+    contentEl.appendChild(createTeamsSection(league));
+  }
+
+  async function load() {
+    const version = showPage("Fantasy", "");
+    contentEl.className = "captain-alert";
+    contentEl.textContent = "Loading...";
+    try {
+      const data = await request(MANAGED_URL);
+      if (version !== pageVersion) return;
+      managed = data;
+      if (!data.leagues.length) {
+        showMessage("Fantasy", "You don't manage any Fantasy leagues.");
+        return;
+      }
+      const id = openLeagueId().toLowerCase();
+      const league = data.leagues.find((item) => item.id.toLowerCase() === id);
+      if (league) openLeague(league);
+      else renderList();
+    } catch (error) {
+      if (version !== pageVersion) return;
+      showMessage("Fantasy", error.status === 401 ? "Please sign in to view this page." : error.message);
+    }
   }
 
   window.addEventListener("gg-auth-state-change", load);

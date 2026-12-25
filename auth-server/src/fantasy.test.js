@@ -591,29 +591,34 @@ test("only site admins change league settings", async (t) => {
   assert.equal((await save(api, USERS.fan, ["s1", "s2", "s4", "s5"])).status, 201);
 });
 
-test("site admins add and remove league admins by the email of their site account", async (t) => {
+test("site admins choose the league admins from the site accounts", async (t) => {
   const db = await createDatabase(t);
   const api = createApi(db);
-  const add = (user, email) => api.call("POST /fantasy/:leagueId/admins", { user, body: { email } });
+  const put = (user, userIds) => api.call("PUT /fantasy/:leagueId/admins", { user, body: { user_ids: userIds } });
   const list = (user) => api.call("GET /fantasy/:leagueId/admins", { user });
-  const remove = (user, userId) => api.call("DELETE /fantasy/:leagueId/admins/:userId", { user, params: { userId: String(userId) } });
 
-  assert.equal((await add(USERS.leagueAdmin, "fan@example.com")).status, 403);
+  assert.equal((await put(USERS.leagueAdmin, [1])).status, 403);
   assert.equal((await list(USERS.leagueAdmin)).status, 403);
-  assert.equal((await add(USERS.admin, "nobody@example.com")).status, 404);
-  assert.equal((await add(USERS.admin, "twin@example.com")).status, 409);
-  const added = await add(USERS.admin, " FAN@example.com ");
-  assert.equal(added.status, 201);
-  assert.equal(added.body.user_id, 1);
-  assert.equal((await add(USERS.admin, "fan@example.com")).status, 200);
-  assert.deepEqual((await list(USERS.admin)).body.admins.map((row) => [row.user_id, row.email]), [
+  assert.equal((await put(USERS.admin, "1")).status, 400);
+  assert.equal((await put(USERS.admin, [0])).status, 400);
+  // An unknown account changes nothing, also for the accounts sent with it.
+  assert.equal((await put(USERS.admin, [1, 999])).status, 400);
+  assert.deepEqual((await list(USERS.admin)).body.admins.map((row) => row.user_id), [11]);
+
+  const saved = await put(USERS.admin, [11, 1, 1]);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body.admins.map((row) => [row.user_id, row.email]), [
     [11, "Matt@Example.com"], [1, "fan@example.com"],
   ]);
-  // The new league admin sees the teams.
+  assert.deepEqual(api.audit.map((entry) => [entry.event_type, entry.changes]), [
+    ["fantasy_league_admin.added", { admin_user_id: { new: 1 } }],
+  ]);
+  // The new league admin sees the teams; once removed, no more.
   assert.equal((await teams(api, USERS.fan)).status, 200);
-  assert.equal((await remove(USERS.admin, 1)).status, 200);
-  assert.equal((await remove(USERS.admin, 1)).status, 404);
+  assert.deepEqual((await put(USERS.admin, [11])).body.admins.map((row) => row.user_id), [11]);
+  assert.equal(api.audit.at(-1).event_type, "fantasy_league_admin.removed");
   assert.equal((await teams(api, USERS.fan)).status, 403);
+  assert.deepEqual((await put(USERS.admin, [])).body.admins, []);
 });
 
 // ---- Phase 2: points, leaderboard, team details
