@@ -977,3 +977,109 @@ test("a league admin deactivates a team with a reason: it leaves the leaderboard
   assert.equal((await state(api, USERS.fan)).body.viewer.team.state, "locked");
   assert.equal((await leaderboard(api)).body.teams.length, 2);
 });
+
+// ---- The main stage league (CCL-2027): Main slots and the Q slots that qualified
+
+const MAIN_LEAGUE = "CCL-2027";
+const MAIN_UPCOMING = new Date("2026-12-25T12:00:00Z");
+const MAIN_OPEN = new Date("2026-12-29T12:00:00Z");
+const mainState = (api, user = null) => api.call("GET /public/fantasy/:leagueId", { user, leagueId: MAIN_LEAGUE });
+const saveMain = (api, user, slotIds, teamName = "Main Meeples") => api.call("PUT /fantasy/:leagueId/team", {
+  user, leagueId: MAIN_LEAGUE, body: { team_name: teamName, slot_ids: slotIds, bga_nickname: "fan_bga" },
+});
+
+test("main stage: lists Main slots at once and a qualifier as soon as they qualify, also without a price", async (t) => {
+  const db = await createDatabase(t);
+  const api = createApi(db, { now: MAIN_UPCOMING });
+  const players = async () => (await mainState(api)).body.players.map((player) => [player.nickname, player.stage, player.stage_label, player.price, player.eliminated]);
+
+  assert.deepEqual(await players(), [["Main Star", "Main", null, null, false]]);
+  await exec(db, "UPDATE tournament_players SET league_status = 'qualified' WHERE id = 's3'");
+  assert.deepEqual(await players(), [["Main Star", "Main", null, null, false], ["Taras", "Main", null, null, false]]);
+  // The qualifiers league does not change: a qualifier keeps the stage they entered at, and there is no stage_label.
+  const qualifiers = (await state(createApi(db))).body.players;
+  assert.equal(qualifiers.length, 7);
+  assert.equal(qualifiers.find((player) => player.slot_id === "s3").stage, "Q2");
+  assert.ok(qualifiers.every((player) => !("stage_label" in player)));
+});
+
+test("main stage: a player's stage is EARTH or SPACE after the draw, then Playoffs", async (t) => {
+  const db = await createDatabase(t);
+  await exec(db, `
+    UPDATE tournament_players SET league_status = 'qualified' WHERE id IN ('s3', 's4');
+    INSERT INTO duels (id, tournament_id, source_type, stage, group_name, player_1_id, player_2_id, status) VALUES
+      ('e1', 'CCL-2027', 'ccl', 'Main', 'EARTH', 'p9', 'p3', 'Planned'),
+      ('e2', 'CCL-2027', 'ccl', 'Main', 'Space', 'p4', NULL, 'Planned');
+  `);
+  const api = createApi(db, { now: MAIN_UPCOMING });
+  const labels = async () => Object.fromEntries((await mainState(api)).body.players.map((player) => [player.nickname, player.stage_label]));
+  assert.deepEqual(await labels(), { "Main Star": "EARTH", Olena: "SPACE", Taras: "EARTH" });
+  await exec(db, `
+    INSERT INTO duels (id, tournament_id, source_type, stage, group_name, player_1_id, player_2_id, status)
+    VALUES ('f1', 'CCL-2027', 'ccl', 'Playoffs', NULL, 'p9', 'p4', 'Planned')
+  `);
+  assert.deepEqual(await labels(), { "Main Star": "Playoffs", Olena: "Playoffs", Taras: "EARTH" });
+});
+
+test("main stage: before the league opens a team is only a name", async (t) => {
+  const db = await createDatabase(t);
+  const api = createApi(db, { now: MAIN_UPCOMING });
+  const early = await saveMain(api, USERS.fan, ["m1"]);
+  assert.equal(early.status, 409);
+  assert.equal(early.body.message, "Team building has not started yet");
+
+  const created = await saveMain(api, USERS.fan, []);
+  assert.equal(created.status, 201);
+  assert.deepEqual(
+    [created.body.team.team_name, created.body.team.entry_type, created.body.team.state, created.body.team.players],
+    ["Main Meeples", "main", "draft", []]
+  );
+  const renamed = await api.call("PATCH /fantasy/:leagueId/team/name", { user: USERS.fan, leagueId: MAIN_LEAGUE, body: { team_name: "Renamed" } });
+  assert.equal(renamed.body.team.team_name, "Renamed");
+  assert.equal((await mainState(api, USERS.fan)).body.viewer.team.team_name, "Renamed");
+  assert.equal((await mainState(api)).body.teams_formed, 0);
+  assert.equal((await api.call("DELETE /fantasy/:leagueId/team", { user: USERS.fan, leagueId: MAIN_LEAGUE })).status, 200);
+  assert.equal((await mainState(api, USERS.fan)).body.viewer.team, null);
+});
+
+test("main stage: once open, priced Main and qualified players can be picked, others cannot", async (t) => {
+  const db = await createDatabase(t);
+  await exec(db, `
+    UPDATE tournament_players SET league_status = 'qualified' WHERE id IN ('s3', 's4');
+    INSERT INTO fantasy_prices (league_id, slot_id, stage, price, effective_from) VALUES
+      ('CCL-2027', 'm1', 'Main', 20, '2026-12-28T00:00:00.000Z'),
+      ('CCL-2027', 's3', 'Main', 9.5, '2026-12-28T00:00:00.000Z'),
+      ('CCL-2027', 's1', 'Main', 5, '2026-12-28T00:00:00.000Z');
+  `);
+  const api = createApi(db, { now: MAIN_OPEN });
+  const saved = await saveMain(api, USERS.fan, ["m1", "s3"]);
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.team.cost, 29.5);
+  // s4 has no price in this league yet; s1 has not qualified.
+  assert.equal((await saveMain(api, USERS.fan, ["s4"])).status, 400);
+  assert.equal((await saveMain(api, USERS.fan, ["s1"])).status, 400);
+  assert.deepEqual(
+    (await mainState(api)).body.players.map((player) => [player.slot_id, player.price, player.picked_by]),
+    [["m1", 20, 1], ["s3", 9.5, 1], ["s4", null, 0]]
+  );
+});
+
+test("main stage: a qualified player is not shown as qualified in the leaderboard and scores the main matches", async (t) => {
+  const db = await createDatabase(t);
+  await exec(db, `
+    UPDATE tournament_players SET league_status = 'qualified' WHERE id IN ('s1', 's2', 's3', 's4');
+    INSERT INTO fantasy_prices (league_id, slot_id, stage, price, effective_from)
+      SELECT 'CCL-2027', id, 'Main', 8, '2026-12-28T00:00:00.000Z' FROM tournament_players WHERE id IN ('m1', 's1', 's2', 's3', 's4');
+    INSERT INTO duels (id, tournament_id, source_type, stage, group_name, player_1_id, player_2_id, status, dw1, dw2, time_utc) VALUES
+      ('q1', 'CCL-2027', 'ccl', 'Q2', 'F', 'p3', 'p4', 'Done', 2, 0, '2026-12-01T18:00:00.000Z'),
+      ('e1', 'CCL-2027', 'ccl', 'Main', 'EARTH', 'p9', 'p3', 'Done', 1, 2, '2027-01-12T18:00:00.000Z');
+  `);
+  const api = createApi(db, { now: MAIN_OPEN });
+  const saved = await saveMain(api, USERS.fan, ["m1", "s1", "s2", "s3", "s4"]);
+  assert.equal(saved.body.team.state, "complete");
+  api.clock.now = new Date("2027-01-15T00:00:00Z");
+  const details = await api.call("GET /public/fantasy/:leagueId/teams/:teamId", { leagueId: MAIN_LEAGUE, params: { teamId: String(saved.body.team.id) } });
+  assert.equal(details.body.team.points, 3);
+  const taras = details.body.team.players.find((player) => player.slot_id === "s3");
+  assert.deepEqual([taras.points, taras.status, taras.stage_label, taras.matches.length], [2, "playing", "EARTH", 1]);
+});

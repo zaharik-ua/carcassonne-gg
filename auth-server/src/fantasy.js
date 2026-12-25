@@ -10,6 +10,7 @@ import { loadAssociationsById, loadCclTournament } from "./ccl-routes.js";
 // - Prices hang on CCL slots (tournament_players with entry_stage) and are kept as a history:
 //   a new price is a new row with its own effective_from, the current price is the latest one that has started.
 // - One team per site account and league. A team with fewer players than the team size is a draft.
+// - Before a league opens a user can already create a team, i.e. give it a name; players are picked from opens_at.
 // - Until the main deadline a team can be changed freely; a complete team then scores every match of the stages.
 // - Until the late deadline a user without a locked team saves a draft and commits it: Commit cannot be undone,
 //   it locks the team and only matches that start after it count (scoring_from).
@@ -232,6 +233,19 @@ export async function loadLeague(db, leagueId) {
   };
 }
 
+// The main stage league: its players are the CCL participants of the League Stage.
+const isMainStageLeague = (league) => league.stages.includes("Main");
+
+// SQL condition for the tournament_players rows (alias tp) of the league: slots that entered at its stages and,
+// for the main stage, the Q slots that qualified. A qualifier joins the pool as soon as league_status is set.
+function leagueSlotCondition(league) {
+  const entered = `tp.entry_stage IN (${league.stages.map(() => "?").join(", ")})`;
+  return {
+    sql: isMainStageLeague(league) ? `(${entered} OR tp.league_status = 'qualified')` : entered,
+    params: league.stages,
+  };
+}
+
 const parseStages = (value) => String(value || "").split(",").map(text).filter(Boolean);
 
 // upcoming → open (main teams) → late (late teams) → closed. Without a late deadline it stays late.
@@ -269,7 +283,8 @@ export function describeTeamState(team, playerCount, league, status) {
     state,
     deactivated: false,
     locked,
-    can_edit: !locked && (status === "open" || status === "late"),
+    // Before the league opens only the name can change (saveTeam takes no players then).
+    can_edit: !locked && status !== "closed",
     can_commit: !locked && status === "late" && complete,
   };
 }
@@ -400,51 +415,88 @@ export async function loadPlayerGroups(db, tournamentId) {
   return groups;
 }
 
-// Filled slots of the league stages (entry_stage), with the player's nickname.
+// What the main stage league shows as a player's stage: player id → "EARTH" or "SPACE" (the half of the
+// League Stage, from the group of their Main matches), then "Playoffs" once they have a Playoffs match.
+// A player without such matches (before the draw) is not in the map.
+export async function loadMainStageLabels(db, tournamentId) {
+  const rows = await dbAll(
+    db,
+    `
+      SELECT stage, group_name, trim(player_1_id) AS p1, trim(player_2_id) AS p2
+      FROM duels
+      WHERE upper(trim(tournament_id)) = upper(trim(?))
+        AND source_type = 'ccl'
+        AND deleted_at IS NULL
+        AND COALESCE(is_test, 0) = 0
+        AND stage IN ('Main', 'Playoffs')
+    `,
+    [tournamentId]
+  );
+  const labels = new Map();
+  for (const row of rows) {
+    const label = row.stage === "Playoffs" ? "Playoffs" : /\b(earth|space)\b/i.exec(text(row.group_name))?.[1].toUpperCase();
+    if (!label) continue;
+    for (const playerId of [row.p1, row.p2]) {
+      if (playerId && labels.get(playerId) !== "Playoffs") labels.set(playerId, label);
+    }
+  }
+  return labels;
+}
+
+// Filled slots of the league (see leagueSlotCondition), with the player's nickname. In the main stage league
+// every slot has the stage Main, also the qualified Q slots.
 export async function loadLeagueSlots(db, league) {
+  const condition = leagueSlotCondition(league);
+  const stage = isMainStageLeague(league) ? "'Main'" : "tp.entry_stage";
   return dbAll(
     db,
     `
-      SELECT tp.id AS slot_id, trim(tp.player_id) AS player_id, tp.entry_stage AS stage, tp.association_id,
+      SELECT tp.id AS slot_id, trim(tp.player_id) AS player_id, ${stage} AS stage, tp.association_id,
              tp.league_status, p.bga_nickname, p.name AS profile_name, e.seed,
              p.avatar, p.bga_elo, p.gg_elo, p.gg_rating_position
       FROM tournament_players tp
       LEFT JOIN profiles p ON trim(p.id) = trim(tp.player_id)
-      LEFT JOIN ccl_stage_entries e ON upper(trim(e.slot_id)) = upper(trim(tp.id)) AND e.stage = tp.entry_stage
+      LEFT JOIN ccl_stage_entries e ON upper(trim(e.slot_id)) = upper(trim(tp.id)) AND e.stage = ${stage}
       WHERE upper(trim(tp.tournament_id)) = upper(trim(?))
-        AND tp.entry_stage IN (${league.stages.map(() => "?").join(", ")})
+        AND ${condition.sql}
         AND trim(COALESCE(tp.player_id, '')) <> ''
       ORDER BY tp.entry_stage, tp.id
     `,
-    [league.tournament_id, ...league.stages]
+    [league.tournament_id, ...condition.params]
   );
 }
 
-// Players a team can pick: filled slots of the league stages that have a current price.
+// Players of the league. A player without a current price cannot be picked: the main stage league already
+// lists them (price = null), the qualifiers league leaves them out.
 async function loadFantasyPlayers(db, league, at) {
-  const [slots, prices, associations, groups] = await Promise.all([
+  const mainStage = isMainStageLeague(league);
+  const [slots, prices, associations, groups, stageLabels] = await Promise.all([
     loadLeagueSlots(db, league),
     loadCurrentPrices(db, league.id, at),
     loadAssociationsById(db),
     loadPlayerGroups(db, league.tournament_id),
+    mainStage ? loadMainStageLabels(db, league.tournament_id) : new Map(),
   ]);
   return slots
-    .filter((slot) => prices.has(idKey(slot.slot_id)))
+    .filter((slot) => mainStage || prices.has(idKey(slot.slot_id)))
     .map((slot) => {
+      const price = prices.get(idKey(slot.slot_id));
       const association = associations.get(idKey(slot.association_id)) || null;
       return {
         slot_id: slot.slot_id,
         player_id: slot.player_id,
         nickname: slot.bga_nickname || slot.profile_name || slot.player_id,
         stage: slot.stage,
+        // Main stage league only: EARTH, SPACE or Playoffs; null before the draw.
+        ...(mainStage ? { stage_label: stageLabels.get(slot.player_id) || null } : {}),
         group: groups.get(`${idKey(slot.stage)}|${slot.player_id}`) || null,
         seed: slot.seed || null,
         association: association ? { id: association.id, name: association.name, flag: association.flag } : null,
-        price: Number(prices.get(idKey(slot.slot_id)).price),
+        price: price ? Number(price.price) : null,
         eliminated: slot.league_status === "eliminated",
       };
     })
-    .sort((left, right) => right.price - left.price || String(left.nickname).localeCompare(String(right.nickname)));
+    .sort((left, right) => (right.price ?? 0) - (left.price ?? 0) || String(left.nickname).localeCompare(String(right.nickname)));
 }
 
 async function loadTeam(db, leagueId, userId) {
@@ -623,7 +675,9 @@ export function rankTeams(rows) {
   });
 }
 
-const playerStatus = (slot) => {
+// league_status is the result of the qualifiers, so in the main stage league it says nothing about the player.
+const playerStatus = (slot, league) => {
+  if (isMainStageLeague(league)) return "playing";
   if (slot?.league_status === "eliminated") return "eliminated";
   if (slot?.league_status === "qualified") return "qualified";
   return "playing";
@@ -933,7 +987,12 @@ export function registerFantasyRoutes(app, {
     const scores = Number.isInteger(teamId) ? await loadLeagueScores(db, league, now()) : null;
     const entry = scores?.teams.find((item) => item.scoring && Number(item.team.id) === teamId);
     if (!entry) throw requestError(404, "Team not found");
-    const [associations, groups] = await Promise.all([loadAssociationsById(db), loadPlayerGroups(db, league.tournament_id)]);
+    const mainStage = isMainStageLeague(league);
+    const [associations, groups, stageLabels] = await Promise.all([
+      loadAssociationsById(db),
+      loadPlayerGroups(db, league.tournament_id),
+      mainStage ? loadMainStageLabels(db, league.tournament_id) : new Map(),
+    ]);
     const nameOf = new Map(scores.slots.map((slot) => [text(slot.player_id), slot.bga_nickname || slot.profile_name || slot.player_id]));
     return res.json({
       ok: true,
@@ -953,10 +1012,11 @@ export function registerFantasyRoutes(app, {
             player_id: slot ? text(slot.player_id) : null,
             nickname: slot ? slot.bga_nickname || slot.profile_name || slot.player_id : player.slot_id,
             stage: slot?.stage || null,
+            ...(mainStage ? { stage_label: (slot && stageLabels.get(text(slot.player_id))) || null } : {}),
             group: slot ? groups.get(`${idKey(slot.stage)}|${text(slot.player_id)}`) || null : null,
             association: association ? { id: association.id, name: association.name, flag: association.flag } : null,
             price_at_pick: player.price_at_pick,
-            status: playerStatus(slot),
+            status: playerStatus(slot, league),
             points: player.points,
             matches: player.results.map((result) => ({
               duel_id: result.duel_id,
@@ -982,18 +1042,19 @@ export function registerFantasyRoutes(app, {
   }));
 
   // Saves the whole team in one transaction; with commit = true also locks a late team.
+  // Before the league opens a team is saved without players: only its name.
   const saveTeam = async (req, { commit }) => {
     const { league } = await requireLeague(req.params.leagueId);
     const accountId = userId(req.user);
     if (accountId === null) throw requestError(401, "Unauthorized");
     const current = now();
     const status = getFantasyStatus(league, current);
-    if (status === "upcoming") throw requestError(409, "Team building has not started yet");
     if (status === "closed") throw requestError(409, "Team building is closed");
     if (commit && status !== "late") throw requestError(409, "Commit is only for teams entered after the main deadline");
     const input = normalizeTeamInput(req.body, league);
     if (input.error) throw requestError(400, input.error);
     const { team_name: teamName, slot_ids: slotIds, bga_nickname: sentNickname } = input.value;
+    if (status === "upcoming" && slotIds.length) throw requestError(409, "Team building has not started yet");
     if (commit && slotIds.length !== league.team_size) {
       throw requestError(400, `Pick ${league.team_size} players before you commit the team`);
     }
@@ -1015,17 +1076,18 @@ export function registerFantasyRoutes(app, {
         ? new Map(existingPlayers.map((player) => [idKey(player.slot_id), Number(player.price_at_pick)]))
         : new Map();
       const prices = await loadCurrentPrices(db, league.id, at);
+      const slotCondition = leagueSlotCondition(league);
       const slots = slotIds.length
         ? await dbAll(
           db,
           `
-            SELECT id FROM tournament_players
-            WHERE upper(trim(tournament_id)) = upper(trim(?))
-              AND upper(trim(id)) IN (${slotIds.map(() => "upper(trim(?))").join(", ")})
-              AND entry_stage IN (${league.stages.map(() => "?").join(", ")})
-              AND trim(COALESCE(player_id, '')) <> ''
+            SELECT tp.id FROM tournament_players tp
+            WHERE upper(trim(tp.tournament_id)) = upper(trim(?))
+              AND upper(trim(tp.id)) IN (${slotIds.map(() => "upper(trim(?))").join(", ")})
+              AND ${slotCondition.sql}
+              AND trim(COALESCE(tp.player_id, '')) <> ''
           `,
-          [league.tournament_id, ...slotIds, ...league.stages]
+          [league.tournament_id, ...slotIds, ...slotCondition.params]
         )
         : [];
       const slotById = new Map(slots.map((slot) => [idKey(slot.id), slot]));
@@ -1049,7 +1111,7 @@ export function registerFantasyRoutes(app, {
       }
 
       // Before the main deadline a team is a main entry; after it, saving makes it a late one.
-      const entryType = status === "open" ? "main" : "late";
+      const entryType = status === "late" ? "late" : "main";
       const lockedAt = commit ? at : null;
       let teamId = existing?.id;
       if (existing) {
@@ -1318,7 +1380,7 @@ export function registerFantasyRoutes(app, {
       picksByTeam.get(pick.team_id).push({
         slot_id: pick.slot_id,
         player: pick.player || null,
-        stage: pick.stage || null,
+        stage: pick.stage && isMainStageLeague(league) ? "Main" : pick.stage || null,
         record_id: pick.record_id || null,
         price_at_pick: Number(pick.price_at_pick),
         points: scored ? scored.points : null,

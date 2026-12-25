@@ -37,6 +37,30 @@
     line-height: 1.45;
   }
 
+  /* One league: the page holds two of them behind the temporary switch. */
+  .ff-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+
+  /* TEMPORARY: Qualifiers / Main stage switch. Remove together with its script at the end of the page. */
+  .ff-switch { display: inline-flex; justify-self: start; border: 1px solid var(--blue); border-radius: 4px; overflow: hidden; }
+  .ff-switch button {
+    appearance: none;
+    min-height: 32px;
+    padding: 5px 16px;
+    border: 0;
+    background: #fff;
+    color: var(--blue-ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  .ff-switch button + button { border-left: 1px solid var(--blue); }
+  .ff-switch button:hover, .ff-switch button:focus-visible { background: #f3f8fd; }
+  .ff-switch button:focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }
+  .ff-switch button.active { background: var(--blue); color: #fff; }
+  .ff-switch button.active:focus-visible { outline-color: #fff; }
+
   .ff-wrap * { box-sizing: border-box; }
   .ff-wrap button, .ff-wrap input { font-family: inherit; }
 
@@ -55,7 +79,6 @@
   }
 
   .ff-head h2 { margin: 0; color: #000; font-size: 18px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
-  .ff-head p { margin: 7px 0 0; color: #000; font-size: 12px; line-height: 1.35; }
 
   .ff-clock { display: grid; gap: 6px; justify-self: end; width: 100%; }
   .ff-clock-label { color: #000; font-size: 12px; font-weight: 700; line-height: 1.25; }
@@ -173,6 +196,7 @@
     font-size: 12px;
   }
 
+  .ff-metrics.two { grid-template-columns: repeat(2, 1fr); }
   .ff-metrics strong { display: block; color: var(--ink); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .ff-metrics .over strong { color: var(--red); }
   .ff-info { position: relative; display: inline-block; color: #9aa1ab; font-size: 11px; cursor: help; outline: none; }
@@ -288,6 +312,7 @@
     background: #f0f6fb;
     align-items: center;
   }
+  .ff-filters.three { grid-template-columns: 1.4fr repeat(2, 1fr); }
   /* Our dropdown (cp-dd on player-hub/tournaments.html) in place of native selects. */
   .ff-dd { position: relative; display: inline-flex; flex-direction: column; width: 100%; }
   .ff-dd-btn {
@@ -380,6 +405,7 @@
 
   /* Add / Remove in the player list: text on wide screens, an icon on mobile. */
   .ff-pick-icon { display: none; }
+  .ff-stage-inline { display: none; }
 
   /* [Next match]: a small outline button next to the player. */
   .ff-next-btn {
@@ -1057,7 +1083,7 @@
     .ff-lb-detail { padding-left: 12px; }
     .ff-lb-player { grid-template-columns: 1fr; }
     .ff-lb-score { justify-content: flex-start; }
-    .ff-filters { grid-template-columns: 1fr 1fr; }
+    .ff-filters, .ff-filters.three { grid-template-columns: 1fr 1fr; }
     .ff-filters .ff-search { grid-column: 1 / -1; }
     .ff-table-wrap { max-height: none; }
     .ff-table .ff-group-cell, .ff-table .ff-assoc-cell, .ff-table .ff-stage-cell { display: none; }
@@ -1071,6 +1097,7 @@
     /* Flag and nickname on one line, [Next match] under them. */
     .ff-table .ff-player-name { flex: 1 1 calc(100% - 26px); min-width: 0; }
     .ff-table .ff-next-btn { margin-left: 24px; }
+    .ff-stage-inline { display: inline; margin-left: 24px; }
     .ff-table th, .ff-table td { padding: 7px 6px; }
   }
 </style>
@@ -1082,10 +1109,9 @@
 
 <!-- СКРИПТ -->
 <script>
-(function () {
+// One Fantasy league (LEAGUE_ID = fantasy_leagues.id) drawn into `root`, with its own state.
+function mountCclFantasy(LEAGUE_ID, root) {
   const API_BASE = window.AUTH_BASE_URL || "https://api.carcassonne.gg";
-  // The Fantasy league this page shows (fantasy_leagues.id).
-  const LEAGUE_ID = "CCL-2027-Q";
   const STATE_URL = `${API_BASE}/public/fantasy/${encodeURIComponent(LEAGUE_ID)}`;
   const TEAM_URL = `${API_BASE}/fantasy/${encodeURIComponent(LEAGUE_ID)}/team`;
   const COMMIT_URL = `${TEAM_URL}/commit`;
@@ -1096,7 +1122,6 @@
   const FEEDBACK_MAX_LENGTH = 5000;
   const DASHBOARD_URL = "https://carcassonne.gg/player-hub/dashboard/";
   const teamDetailsUrl = (teamId) => `${STATE_URL}/teams/${encodeURIComponent(teamId)}`;
-  const root = document.getElementById("cclFantasy");
 
   let data = null;
   // "team" or "leaderboard"; chosen by the league status on the first load.
@@ -1136,6 +1161,15 @@
   const credits = (value) => (Math.round(Number(value) * 2) / 2).toFixed(1);
   const halves = (value) => Math.round(Number(value) * 2);
   const season = () => data.league;
+  // The main CCL stage (League Stage and Playoffs); otherwise the qualifiers.
+  const isMainStage = () => season().stages.includes("Main");
+  const STAGE_LABELS = ["EARTH", "SPACE", "Playoffs"];
+  // "EARTH" / "SPACE" / "Playoffs" in the main stage (empty before the draw), "Q1 · Group A" in the qualifiers.
+  const stageText = (player) => (isMainStage()
+    ? player.stage_label || ""
+    : [player.stage, player.group ? `Group ${player.group}` : ""].filter(Boolean).join(" · "));
+  // In the main stage players are listed before their prices are set: such a player cannot be picked yet.
+  const hasPrice = (player) => player.price !== null && player.price !== undefined;
   const team = () => data.viewer?.team || null;
   const playerBySlot = (slotId) => data.players.find((player) => player.slot_id.toUpperCase() === String(slotId).toUpperCase()) || null;
 
@@ -1193,8 +1227,13 @@
     return !team() || team().can_edit;
   }
 
+  // Before the league opens a team can be created, but only its name: players are picked from opens_at.
+  const canNameEarly = () => Boolean(
+    data.viewer?.authenticated && season().status === "upcoming" && team()?.state !== "deactivated"
+  );
+
   // A locked team (main or committed late) can still change its name, at any time.
-  const canRename = () => Boolean(data.viewer?.authenticated && team()?.locked && !canEdit());
+  const canRename = () => canNameEarly() || Boolean(data.viewer?.authenticated && team()?.locked && !canEdit());
 
   // The deadline the countdown runs to, for the current status.
   function clockTarget() {
@@ -1227,10 +1266,7 @@
   function renderHead() {
     const head = el("div", "ff-head");
     const titles = el("div");
-    titles.append(
-      el("h2", "", season().name),
-      el("p", "", `Pick ${season().team_size} players · Budget ${credits(season().budget)} credits · Main deadline ${formatUtc(season().main_deadline)}`)
-    );
+    titles.append(el("h2", "", season().name));
     head.appendChild(titles);
     const clock = el("div", "ff-clock");
     const target = clockTarget();
@@ -1254,18 +1290,27 @@
     return button;
   }
 
+  const stageName = () => (isMainStage() ? "the main stage" : "the qualifiers");
+
   // One note under the header: what the viewer can do now.
   function renderNotice() {
     const status = season().status;
     const saved = team();
     const note = el("div", "ff-note");
-    if (status === "upcoming") {
-      note.textContent = `Team building opens ${formatUtc(season().opens_at)}. You can already look at the players and prices.`;
-      return note;
-    }
     if (saved?.state === "deactivated") {
       note.classList.add("bad");
       note.textContent = "Your team has been deactivated by the league organisers. See the reason under My team.";
+      return note;
+    }
+    if (status === "upcoming") {
+      const opens = `Team building opens ${formatUtc(season().opens_at)}.`;
+      if (data.viewer?.authenticated) {
+        note.textContent = saved
+          ? `${opens} Your team is created: come back then to pick its players.`
+          : `${opens} You can already create your team and give it a name.`;
+      } else {
+        note.append(el("div", "", `${opens} Sign in to carcassonne.gg to create your team now. One team per account.`), signInButton());
+      }
       return note;
     }
     if (status === "closed") {
@@ -1284,7 +1329,7 @@
     }
     if (saved?.state === "locked") {
       note.classList.add("ok");
-      note.textContent = "Your team is locked and scores all points its players earn in the qualifiers.";
+      note.textContent = `Your team is locked and scores all points its players earn in ${stageName()}.`;
       return note;
     }
     if (saved?.state === "committed") {
@@ -1301,7 +1346,7 @@
       );
       return note;
     }
-    note.textContent = `Save your team as often as you like until ${formatUtc(season().main_deadline)}. A complete team saved by then scores all points its players earn in the qualifiers, including matches already played.`;
+    note.textContent = `Save your team as often as you like until ${formatUtc(season().main_deadline)}. A complete team saved by then scores all points its players earn in ${stageName()}, including matches already played.`;
     return note;
   }
 
@@ -1326,7 +1371,7 @@
       box.appendChild(flag);
     }
     box.appendChild(el("span", "ff-player-name", player.nickname));
-    if (withStage) box.appendChild(el("span", "ff-tag", [player.stage, player.group ? `Group ${player.group}` : ""].filter(Boolean).join(" · ")));
+    if (withStage) box.appendChild(el("span", "ff-tag", stageText(player)));
     if (player.eliminated) box.appendChild(el("span", "ff-tag out", "Eliminated"));
     return box;
   }
@@ -1406,18 +1451,24 @@
       box.append(caption, el("strong", "", value));
       return box;
     };
-    // Points the picked players have already earned in the qualifiers.
+    // Points the picked players have already earned in the stages of the league.
     const earned = draft.slot_ids.reduce((sum, slotId) => sum + (Number(playerBySlot(slotId)?.points) || 0), 0);
     const lateEntry = season().status === "late" || team()?.state === "committed";
     const pointsTip = lateEntry
       ? "Points your players have already earned. A late team scores only matches that start after it is committed."
       : "Points your players have already earned count towards your future ranking.";
-    metrics.append(
-      metric("Players", `${draft.slot_ids.length} / ${season().team_size}`),
-      metric("Cost", `${credits(cost)} / ${credits(budget)}`, halves(cost) > halves(budget) ? "over" : ""),
-      metric("Remaining", credits(budget - cost), halves(cost) > halves(budget) ? "over" : ""),
-      metric("Points", String(earned), "", pointsTip)
-    );
+    const over = halves(cost) > halves(budget) ? "over" : "";
+    if (isMainStage()) {
+      metrics.classList.add("two");
+      metrics.append(metric("Balance", credits(budget - cost), over));
+    } else {
+      metrics.append(
+        metric("Players", `${draft.slot_ids.length} / ${season().team_size}`),
+        metric("Cost", `${credits(cost)} / ${credits(budget)}`, over),
+        metric("Remaining", credits(budget - cost), over)
+      );
+    }
+    metrics.append(metric("Points", String(earned), "", pointsTip));
     panel.appendChild(metrics);
 
     for (let index = 0; index < season().team_size; index += 1) {
@@ -1437,7 +1488,9 @@
         remove.addEventListener("click", () => togglePlayer(slotId));
         row.appendChild(remove);
       } else {
-        row.appendChild(el("span", "ff-slot-empty", "Empty slot — pick a player from the list"));
+        row.appendChild(el("span", "ff-slot-empty", season().status === "upcoming"
+          ? "Empty slot — players can be picked once the league opens"
+          : "Empty slot — pick a player from the list"));
         row.append(el("span"), el("span"));
       }
       panel.appendChild(row);
@@ -1449,23 +1502,37 @@
     return panel;
   }
 
+  function deleteTeamButton() {
+    const button = el("button", "ff-btn light ff-delete", "Delete team");
+    button.type = "button";
+    button.disabled = busy;
+    button.addEventListener("click", () => {
+      const ok = window.confirm("Delete your team? Its players and name are removed. You can build a new team afterwards.");
+      if (ok) submit("delete");
+    });
+    return button;
+  }
+
   function renderActions(box) {
     if (!box) return;
     box.innerHTML = "";
     if (!canEdit()) {
-      // A locked team keeps its players, but its name can still be changed.
+      // Before the league opens a team is only a name; a locked team keeps its players, but its name can still be changed.
       if (canRename()) {
+        const creating = !team();
         const named = draft.team_name.trim().length > 0;
         const changed = isDirty();
         const row = el("div", "ff-actions");
-        const renameButton = el("button", "ff-btn", needsNickname() ? "Save" : "Save name");
+        const renameButton = el("button", "ff-btn", creating ? "Create team" : needsNickname() ? "Save" : "Save name");
         renameButton.type = "button";
         renameButton.disabled = busy || !named || nicknameMissing() || !changed;
-        renameButton.addEventListener("click", () => submit("rename"));
+        renameButton.addEventListener("click", () => submit(creating ? "create" : "rename"));
         row.appendChild(renameButton);
+        if (canNameEarly() && !creating) row.appendChild(deleteTeamButton());
         box.appendChild(row);
         if (!named) box.appendChild(el("div", "ff-hint", "Enter a team name."));
         else if (nicknameMissing()) box.appendChild(el("div", "ff-hint", NICKNAME_HINT));
+        else if (canNameEarly()) box.appendChild(el("div", "ff-hint", `You can pick players from ${formatUtc(season().opens_at)}.`));
         else box.appendChild(el("div", "ff-hint", "The players of a locked team cannot change, but you can rename it."));
       }
       if (message) box.appendChild(el("div", `ff-message ${message.kind}`, message.text));
@@ -1492,16 +1559,7 @@
       row.appendChild(commitButton);
     }
     // A saved team that is not locked yet can be deleted (and a new one built).
-    if (team()) {
-      const deleteButton = el("button", "ff-btn light ff-delete", "Delete team");
-      deleteButton.type = "button";
-      deleteButton.disabled = busy;
-      deleteButton.addEventListener("click", () => {
-        const ok = window.confirm("Delete your team? Its players and name are removed. You can build a new team afterwards.");
-        if (ok) submit("delete");
-      });
-      row.appendChild(deleteButton);
-    }
+    if (team()) row.appendChild(deleteTeamButton());
     box.appendChild(row);
     const hints = [];
     if (!named) hints.push("Enter a team name.");
@@ -1531,7 +1589,7 @@
     const search = filters.search.trim().toLowerCase();
     const rows = data.players.filter((player) => (
       (!search || String(player.nickname).toLowerCase().includes(search))
-      && (!filters.stage || player.stage === filters.stage)
+      && (!filters.stage || (isMainStage() ? player.stage_label : player.stage) === filters.stage)
       && (!filters.group || player.group === filters.group)
       && (!filters.association || player.association?.id === filters.association)
     ));
@@ -1677,10 +1735,11 @@
   function renderPool() {
     const panel = el("div", "ff-panel");
     const head = el("div", "ff-panel-head");
-    head.append(el("h3", "", "Players"), el("span", "ff-tag", `${data.players.length} qualifiers`));
+    head.append(el("h3", "", "Players"), el("span", "ff-tag", `${data.players.length} ${isMainStage() ? "players" : "qualifiers"}`));
     panel.appendChild(head);
 
-    const bar = el("div", "ff-filters");
+    // The main stage has no groups: name, stage and association.
+    const bar = el("div", `ff-filters${isMainStage() ? " three" : ""}`);
     const search = el("input", "ff-input ff-search");
     search.type = "search";
     search.placeholder = "Search player…";
@@ -1690,7 +1749,7 @@
       filters.search = search.value;
       renderPoolTable(tableBox);
     });
-    const stages = season().stages.map((stage) => ({ value: stage, label: stage }));
+    const stages = (isMainStage() ? STAGE_LABELS : season().stages).map((stage) => ({ value: stage, label: stage }));
     const groups = [...new Set(data.players.filter((player) => !filters.stage || player.stage === filters.stage)
       .map((player) => player.group).filter(Boolean))].sort();
     const associations = new Map();
@@ -1709,12 +1768,12 @@
     bar.append(
       search,
       dropdown([{ value: "", label: "All stages" }, ...stages], filters.stage, (value) => setFilter("stage", value), { ariaLabel: "Stage" }),
-      dropdown(
+      ...(isMainStage() ? [] : [dropdown(
         [{ value: "", label: "All groups" }, ...groups.map((group) => ({ value: group, label: `Group ${group}` }))],
         filters.group,
         (value) => setFilter("group", value),
         { ariaLabel: "Group" }
-      ),
+      )]),
       dropdown(
         [{ value: "", label: "All associations" }, ...associationOptions],
         filters.association,
@@ -1733,7 +1792,9 @@
     box.innerHTML = "";
     const rows = filteredPlayers();
     if (!rows.length) {
-      box.appendChild(el("div", "ff-empty", data.players.length ? "No players match the filters." : "Prices are not published yet."));
+      box.appendChild(el("div", "ff-empty", data.players.length
+        ? "No players match the filters."
+        : isMainStage() ? "No players in the main stage yet." : "Prices are not published yet."));
       return;
     }
     const editable = canEdit();
@@ -1745,7 +1806,9 @@
     const thead = el("thead");
     const headRow = el("tr");
     [
-      ["Player", "", "player"], ["Stage", "ff-stage-cell"], ["Group", "ff-group-cell"], ["Association", "ff-assoc-cell"], ["Price", "num", "price"],
+      ["Player", "", "player"],
+      ...(isMainStage() ? [["Stage", "ff-stage-cell"]] : [["Stage", "ff-stage-cell"], ["Group", "ff-group-cell"], ["Association", "ff-assoc-cell"]]),
+      ["Price", "num", "price"],
       ["Pts", "num", "points"], ...(showPicked ? [["Picked", "num", "picked"]] : []), ["", "num"],
     ].forEach(([label, className, sortColumn]) => {
       const th = el("th", className);
@@ -1774,6 +1837,8 @@
       const tr = el("tr", [picked ? "picked" : "", player.eliminated ? "out" : ""].filter(Boolean).join(" "));
       const nameCell = el("td");
       const label = playerLabel(player);
+      // On mobile the Stage column is hidden: the main stage shows it under the nickname.
+      if (isMainStage() && stageText(player)) label.appendChild(el("span", "ff-tag ff-stage-inline", stageText(player)));
       if (player.next_match) {
         const next = el("button", "ff-next-btn", "Next match");
         next.type = "button";
@@ -1785,10 +1850,12 @@
       nameCell.appendChild(label);
       tr.append(
         nameCell,
-        el("td", "ff-stage-cell", player.stage),
-        el("td", "ff-group-cell", player.group || "—"),
-        el("td", "ff-assoc-cell", player.association?.name || "—"),
-        el("td", "num", credits(player.price)),
+        ...(isMainStage() ? [el("td", "ff-stage-cell", stageText(player))] : [
+          el("td", "ff-stage-cell", player.stage),
+          el("td", "ff-group-cell", player.group || "—"),
+          el("td", "ff-assoc-cell", player.association?.name || "—"),
+        ]),
+        el("td", "num", hasPrice(player) ? credits(player.price) : ""),
         el("td", "num", String(player.points ?? 0))
       );
       if (showPicked) tr.appendChild(el("td", "num", String(player.picked_by ?? 0)));
@@ -1802,7 +1869,10 @@
           el("i", `fa-solid ${picked ? "fa-xmark" : "fa-plus"} ff-pick-icon`),
           el("span", "ff-pick-text", picked ? "Remove" : "Add")
         );
-        if (!picked && full) {
+        if (!picked && !hasPrice(player)) {
+          button.disabled = true;
+          button.title = "The price is not set yet";
+        } else if (!picked && full) {
           button.disabled = true;
           button.title = "Your team is full";
         } else if (!picked && halves(player.price) > remaining) {
@@ -2412,7 +2482,10 @@
     let when = "";
     if (match.time_utc) when = formatPopupTime(match.time_utc);
     else if (match.deadline_utc) when = `Play by ${formatPopupTime(match.deadline_utc)}`;
-    return [match.stage, match.group ? `Group ${match.group}` : "", match.round_name, when].filter(Boolean).join(" · ");
+    // The halves of the League Stage are named EARTH and SPACE, not "Group EARTH".
+    const group = match.group && (match.stage === "Main" || match.stage === "Playoffs" ? match.group : `Group ${match.group}`);
+    const stage = match.stage === "Main" ? "League Stage" : match.stage;
+    return [stage, group, match.round_name, when].filter(Boolean).join(" · ");
   }
 
   function openFantasyMatchModal(match, returnFocus) {
@@ -2746,7 +2819,7 @@
     return cell;
   }
 
-  const STATUS_LABELS = { eliminated: "Eliminated", qualified: "Qualified to League", playing: "" };
+  const PLAYER_STATUS_LABELS = { eliminated: "Eliminated", qualified: "Qualified to League", playing: "" };
 
   function renderTeamDetails(teamId) {
     const box = el("div", "ff-lb-detail");
@@ -2775,10 +2848,10 @@
       }
       label.append(
         el("span", "ff-player-name", player.nickname),
-        el("span", "ff-tag", [player.stage, player.group ? `Group ${player.group}` : ""].filter(Boolean).join(" · ")),
+        el("span", "ff-tag", stageText(player)),
         el("span", "ff-tag", `${credits(player.price_at_pick)} cr`)
       );
-      if (STATUS_LABELS[player.status]) label.appendChild(el("span", `ff-tag${player.status === "eliminated" ? " out" : ""}`, STATUS_LABELS[player.status]));
+      if (PLAYER_STATUS_LABELS[player.status]) label.appendChild(el("span", `ff-tag${player.status === "eliminated" ? " out" : ""}`, PLAYER_STATUS_LABELS[player.status]));
       // "5 : 2-1 0-2 2-0": the player's points for this team, then the scores of their matches.
       const score = el("div", "ff-lb-score");
       score.appendChild(el("strong", "", `${player.points} :`));
@@ -2804,13 +2877,16 @@
     const panel = el("div", "ff-panel");
     panel.append(
       el("h3", "", "My team"),
-      el("div", "ff-hint", `Sign in to pick ${season().team_size} players within a budget of ${credits(season().budget)} credits.`)
+      el("div", "ff-hint", season().status === "upcoming"
+        ? "Sign in to create your team."
+        : `Sign in to pick ${season().team_size} players within a budget of ${credits(season().budget)} credits.`)
     );
     return panel;
   }
 
-  // kind: "save" | "commit" | "rename" (the name only, also of a locked team) | "delete".
+  // kind: "create" (the name only, before the league opens) | "save" | "commit" | "rename" (the name only, also of a locked team) | "delete".
   const REQUESTS = {
+    create: { url: TEAM_URL, method: "PUT", done: "Team created." },
     save: { url: TEAM_URL, method: "PUT", done: "Team saved." },
     commit: { url: COMMIT_URL, method: "POST", done: "Your team is committed." },
     rename: { url: RENAME_URL, method: "PATCH", done: "Saved." },
@@ -2897,6 +2973,51 @@
   }
 
   loadState();
+}
+
+(function () {
+  const page = document.getElementById("cclFantasy");
+  page.innerHTML = "";
+
+  // TEMPORARY: the switch between the two leagues. To remove it, keep only
+  //   const view = document.createElement("div"); view.className = "ff-view";
+  //   page.appendChild(view); mountCclFantasy("CCL-2027", view);
+  // and delete the .ff-switch styles.
+  const LEAGUES = [["CCL-2027-Q", "Qualifiers"], ["CCL-2027", "Main stage"]];
+  const views = new Map();
+  const bar = document.createElement("div");
+  bar.className = "ff-switch";
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Fantasy league");
+  page.appendChild(bar);
+
+  // A league is loaded when it is first opened. Only the open one is in the document, so an unsaved team
+  // in the other league stays as it was and element ids do not repeat.
+  function openLeague(leagueId) {
+    if (!views.has(leagueId)) {
+      const view = document.createElement("div");
+      view.className = "ff-view";
+      view.innerHTML = '<div class="ff-empty">Loading Fantasy…</div>';
+      views.set(leagueId, view);
+      mountCclFantasy(leagueId, view);
+    }
+    page.replaceChildren(bar, views.get(leagueId));
+    [...bar.children].forEach((button) => {
+      const active = button.dataset.league === leagueId;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  LEAGUES.forEach(([leagueId, label]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.dataset.league = leagueId;
+    button.addEventListener("click", () => openLeague(leagueId));
+    bar.appendChild(button);
+  });
+  openLeague(LEAGUES[0][0]);
 
   // Lets the parent page fit the iframe to the content, if it listens.
   if (window.parent !== window && "ResizeObserver" in window) {
