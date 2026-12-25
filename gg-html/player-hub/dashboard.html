@@ -1046,12 +1046,6 @@
     background: var(--dash-attention-bg);
   }
 
-  /* My cases: a resolved case waits for the reporter's Issue solved, in the green of that button. */
-  .dash-om-row.is-resolved {
-    box-shadow: inset 3px 0 0 #067647;
-    background: #f1fbf5;
-  }
-
   /* What the case is about: the tournament logo and name, the Fantasy league or the Rivals period. */
   .dash-case-context {
     display: flex;
@@ -1132,15 +1126,14 @@
     overflow-wrap: anywhere;
   }
 
-  /* The latest admin message under the resolution (My cases), until notifications show it. */
-  .dash-case-resolution-message {
-    margin-top: 5px;
-    padding-top: 5px;
-    border-top: 1px solid #b7e4c7;
+  /* The latest admin message under the resolution (My cases), until notifications show it: light orange. */
+  .dash-case-resolution.is-message {
+    border-left-color: #f79009;
+    background: #fff4e5;
   }
 
-  .dash-case-resolution-message .dash-case-resolution-head {
-    font-weight: 600;
+  .dash-case-resolution.is-message .dash-case-resolution-head {
+    color: #b54708;
   }
 
   .dash-case-error {
@@ -7501,36 +7494,39 @@
 
   // The resolution of a resolved or closed case, as `role` sees it: how it ended (Answered, You marked this
   // case as solved…) and the text for the player, cut to three lines (the full text on hover). My cases adds
-  // the latest admin message (`last_agent_message`): an admin often answers in the conversation, then resolves.
+  // the latest admin message (`last_agent_message`) in a light orange box under it: an admin often answers in
+  // the conversation, then resolves. Returns the boxes to show (none for an active case).
   function caseResolutionBox(item, role) {
-    if (!["resolved", "closed"].includes(item.status)) return null;
+    if (!["resolved", "closed"].includes(item.status)) return [];
     const note = window.GGCases?.resolutionNote ? window.GGCases.resolutionNote(item, role) : item.resolution_code_label || "";
     const message = String(item.last_agent_message?.body || "").trim();
     const shownMessage = message && message !== String(item.resolution || "").trim() ? message : "";
-    if (!item.resolution && !note && !shownMessage) return null;
-    const box = el("div", "dash-case-resolution");
-    box.appendChild(el("div", "dash-case-resolution-head", note ? `Resolution · ${note}` : "Resolution"));
-    const addText = (parent, value) => {
-      const textEl = el("div", "dash-case-resolution-text", value);
-      textEl.title = value;
-      parent.appendChild(textEl);
+    const box = (className, head, value) => {
+      const node = el("div", className);
+      node.appendChild(el("div", "dash-case-resolution-head", head));
+      if (value) {
+        const textEl = el("div", "dash-case-resolution-text", value);
+        textEl.title = value;
+        node.appendChild(textEl);
+      }
+      return node;
     };
-    if (item.resolution) addText(box, item.resolution);
-    if (shownMessage) {
-      const part = el("div", "dash-case-resolution-message");
-      const at = formatDate(item.last_agent_message.created_at);
-      part.appendChild(el("div", "dash-case-resolution-head", at ? `Admin's message · ${at}` : "Admin's message"));
-      addText(part, shownMessage);
-      box.appendChild(part);
+    const boxes = [];
+    if (item.resolution || note) {
+      boxes.push(box("dash-case-resolution", note ? `Resolution · ${note}` : "Resolution", item.resolution));
     }
-    return box;
+    if (shownMessage) {
+      const at = formatDate(item.last_agent_message.created_at);
+      boxes.push(box("dash-case-resolution is-message", at ? `Admin's message · ${at}` : "Admin's message", shownMessage));
+    }
+    return boxes;
   }
 
   // My cases and Cases about me: the case title, what the case is about, its match and its resolution.
   function caseInfo(item, role) {
     const info = el("div", "dash-om-players");
     info.appendChild(el("div", "dash-case-title is-main", caseTitle(item)));
-    [caseContextLine(item), caseMatchLine(item), caseResolutionBox(item, role)].forEach((line) => {
+    [caseContextLine(item), caseMatchLine(item), ...caseResolutionBox(item, role)].forEach((line) => {
       if (line) info.appendChild(line);
     });
     return info;
@@ -7600,12 +7596,11 @@
   }
 
   // My cases: the case title, what the case is about, its match, its resolution; Issue solved for a resolved case.
-  // A resolved case shows Issue solved alone, without the Resolved badges, and is marked green, not red.
+  // A resolved case shows Issue solved alone, without the Resolved badges, and the row is not highlighted.
   function renderMyCase(item, index, items) {
     if (item.status === "resolved") {
       const rowEl = caseRow(item, index, items, caseInfo(item, "reporter"), null, [issueSolvedButton(item)]);
       rowEl.classList.remove("needs-me");
-      rowEl.classList.add("is-resolved");
       return rowEl;
     }
     return caseRow(item, index, items, caseInfo(item, "reporter"), {

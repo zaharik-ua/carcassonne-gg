@@ -2,8 +2,9 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
 
-<!-- Player Hub → Fantasy: leagues the viewer administers (fantasy.js). League admins see teams and the CSV;
-     site admins also change league settings and league admins. -->
+<!-- Player Hub → Fantasy: the list of leagues the viewer administers (fantasy.js); Open shows the card of one
+     league (?league=ID). League admins see teams and the CSV; site admins also change league settings and
+     league admins. -->
 <style>
   body {
     font-family: "Montserrat", sans-serif;
@@ -49,6 +50,11 @@
   .fl-muted { color: var(--muted); font-size: 12px; }
   .fl-section-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
   .fl-status { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e0ebf7; color: var(--primary); }
+
+  .fl-list { display: grid; gap: 8px; }
+  .fl-list-item { background: #fff; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; }
+  .fl-list-info { display: grid; gap: 2px; min-width: 0; flex: 1 1 260px; }
+  .fl-list-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; font-weight: 700; }
 
   .fl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 12px; }
   .fl-facts div span { display: block; font-size: 12px; color: var(--muted); }
@@ -111,6 +117,8 @@
   const leagueUrl = (id, suffix = "") => `${AUTH_BASE}/fantasy/${encodeURIComponent(id)}${suffix}`;
   const root = document.getElementById("fantasyLeagues");
   const STATUS_LABELS = { upcoming: "Not open yet", open: "Open", late: "Late entry", closed: "Closed" };
+  // League stages as the site names them; other stages (Q1–Q3, Playoffs) are shown as they are.
+  const STAGE_LABELS = { Main: "League Stage (EARTH, SPACE)" };
   const STATE_LABELS = { complete: "Complete", draft: "Draft", locked: "Locked", committed: "Committed", not_entered: "Not entered", deactivated: "Deactivated" };
 
   function el(tag, className, textContent) {
@@ -144,16 +152,19 @@
     node.textContent = text;
   }
 
+  const stagesText = (league) => league.stages.map((stage) => STAGE_LABELS[stage] || stage).join(", ");
+
+  // A league without a late deadline (late_deadline = null) does not show it at all.
   function renderFacts(league) {
     const facts = el("div", "fl-facts");
     [
       ["Tournament", league.tournament_id],
-      ["Stages", league.stages.join(", ")],
+      ["Stages", stagesText(league)],
       ["Team size", league.team_size],
       ["Budget", league.budget],
       ["Opens", formatUtc(league.opens_at)],
       ["Main deadline", formatUtc(league.main_deadline)],
-      ["Late deadline", formatUtc(league.late_deadline)],
+      ...(league.late_deadline ? [["Late deadline", formatUtc(league.late_deadline)]] : []),
     ].forEach(([label, value]) => {
       const box = el("div");
       box.append(el("span", "", label), el("strong", "", String(value)));
@@ -172,7 +183,7 @@
       ["budget", "Budget", String(league.budget)],
       ["opens_at", "Opens (UTC, ISO)", league.opens_at],
       ["main_deadline", "Main deadline (UTC, ISO)", league.main_deadline],
-      ["late_deadline", "Late deadline (UTC, ISO)", league.late_deadline],
+      ...(league.late_deadline ? [["late_deadline", "Late deadline (UTC, ISO)", league.late_deadline]] : []),
     ];
     const inputs = {};
     fields.forEach(([key, label, value]) => {
@@ -428,7 +439,8 @@
     return box;
   }
 
-  function renderLeague(league, canManageSettings) {
+  // onChange gets the league after its settings are saved, so the list shows the new values.
+  function renderLeague(league, canManageSettings, onChange) {
     const card = el("div", "fl-card");
     const draw = (current) => {
       card.innerHTML = "";
@@ -437,7 +449,10 @@
       titles.append(el("div", "fl-card-title", current.name), el("div", "fl-muted", current.id));
       head.append(titles, el("span", "fl-status", STATUS_LABELS[current.status] || current.status));
       card.append(head, renderFacts(current));
-      if (canManageSettings) card.appendChild(renderSettings(current, draw));
+      if (canManageSettings) card.appendChild(renderSettings(current, (saved) => {
+        onChange(saved);
+        draw(saved);
+      }));
       card.appendChild(renderTeams(current));
       if (canManageSettings) card.appendChild(renderAdmins(current));
     };
@@ -450,15 +465,66 @@
     root.append(el("div", "fl-title", "Fantasy"), el("div", "fl-card", text));
   }
 
+  // The open league is kept in the URL, so a reload shows the same card.
+  const openLeagueId = () => new URLSearchParams(window.location.search).get("league") || "";
+  function setOpenLeague(id) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("league", id);
+    else url.searchParams.delete("league");
+    window.history.replaceState({}, "", url.toString());
+  }
+
+  function renderList(data) {
+    const list = el("div", "fl-list");
+    data.leagues.forEach((league) => {
+      const item = el("div", "fl-list-item");
+      const info = el("div", "fl-list-info");
+      const name = el("div", "fl-list-name");
+      name.append(el("span", "", league.name), el("span", "fl-status", STATUS_LABELS[league.status] || league.status));
+      info.append(name, el("div", "fl-muted", `${stagesText(league)} · Main deadline ${formatUtc(league.main_deadline)}`));
+      const open = el("button", "fl-btn", "Open");
+      open.type = "button";
+      open.setAttribute("aria-label", `Open ${league.name}`);
+      open.addEventListener("click", () => {
+        setOpenLeague(league.id);
+        render(data);
+      });
+      item.append(info, open);
+      list.appendChild(item);
+    });
+    return list;
+  }
+
+  // The list of leagues, or the card of the open one.
+  function render(data) {
+    const id = openLeagueId().toLowerCase();
+    const index = data.leagues.findIndex((league) => league.id.toLowerCase() === id);
+    root.innerHTML = "";
+    root.appendChild(el("div", "fl-title", "Fantasy"));
+    if (index < 0) {
+      root.appendChild(renderList(data));
+      return;
+    }
+    const row = el("div", "fl-row");
+    const back = el("button", "fl-btn light", "← All leagues");
+    back.type = "button";
+    back.addEventListener("click", () => {
+      setOpenLeague("");
+      render(data);
+    });
+    row.appendChild(back);
+    root.append(row, renderLeague(data.leagues[index], data.can_manage_settings, (saved) => {
+      data.leagues[index] = saved;
+    }));
+  }
+
   function load() {
     request(MANAGED_URL).then((data) => {
       if (!data.leagues.length) {
         showMessage("You don't manage any Fantasy leagues.");
         return;
       }
-      root.innerHTML = "";
-      root.appendChild(el("div", "fl-title", "Fantasy"));
-      data.leagues.forEach((league) => root.appendChild(renderLeague(league, data.can_manage_settings)));
+      render(data);
     }).catch((error) => {
       showMessage(error.status === 401 ? "Sign in to manage Fantasy leagues." : error.message);
     });

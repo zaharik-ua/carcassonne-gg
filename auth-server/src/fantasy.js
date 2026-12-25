@@ -13,6 +13,7 @@ import { loadAssociationsById, loadCclTournament } from "./ccl-routes.js";
 // - Until the main deadline a team can be changed freely; a complete team then scores every match of the stages.
 // - Until the late deadline a user without a locked team saves a draft and commits it: Commit cannot be undone,
 //   it locks the team and only matches that start after it count (scoring_from).
+//   A league may have no late deadline (late_deadline = null): late entry then stays open to the end.
 // - Points are counted from the CCL matches (duels) on every request, never stored: 2:0 → 3, 2:1 → 2, 1:2 → 1,
 //   0:2 → 0 per player; a team scores the sum of its players (equal points: the cheaper team ranks higher).
 //   From the main deadline the leaderboard and the locked teams are public.
@@ -100,6 +101,10 @@ const FANTASY_SQL = `
   CREATE INDEX IF NOT EXISTS idx_fantasy_league_admins_user ON fantasy_league_admins(user_id);
 `;
 
+// fantasy_leagues.late_deadline is NOT NULL in live databases, so "no late deadline" is stored as this far
+// date. loadLeague turns it into null, and nothing else reads the column.
+export const NO_LATE_DEADLINE = "9999-12-31T23:59:59.000Z";
+
 // Leagues the server creates when their tournament exists; later changes go through the settings route.
 // Deadlines are the last second of 23:59, so pages can show "November 27 at 23:59 UTC";
 // a deadline is passed at that second.
@@ -115,9 +120,22 @@ export const SEED_LEAGUES = [
     main_deadline: "2026-11-27T23:59:59.000Z",
     late_deadline: "2026-12-04T23:59:59.000Z",
   },
+  {
+    id: "CCL-2027",
+    tournament_id: "CCL-2027",
+    name: "Fantasy CCL 2027",
+    // Main is the League Stage (players split between EARTH and SPACE), then Playoffs.
+    stages: "Main,Playoffs",
+    team_size: 5,
+    budget: 50,
+    // The qualifiers end on December 27.
+    opens_at: "2026-12-28T00:00:00.000Z",
+    main_deadline: "2027-01-08T23:59:59.000Z",
+    late_deadline: null,
+  },
 ];
 
-export const FANTASY_STAGES = ["Q1", "Q2", "Q3", "Main"];
+export const FANTASY_STAGES = ["Q1", "Q2", "Q3", "Main", "Playoffs"];
 export const TEAM_NAME_MAX = 40;
 export const BGA_NICKNAME_MAX = 40;
 export const DEACTIVATION_REASON_MAX = 300;
@@ -193,29 +211,35 @@ export async function ensureFantasySchema(db) {
       `,
       [
         league.id, league.name, league.stages, league.team_size, league.budget, league.opens_at,
-        league.main_deadline, league.late_deadline, league.tournament_id,
+        league.main_deadline, league.late_deadline || NO_LATE_DEADLINE, league.tournament_id,
       ]
     );
   }
 }
 
-// A league row with its stages as a list, or null.
+// A league row with its stages as a list, or null. late_deadline is null when the league has none.
 export async function loadLeague(db, leagueId) {
   const id = text(leagueId);
   if (!id) return null;
   const row = await dbGet(db, "SELECT * FROM fantasy_leagues WHERE upper(trim(id)) = upper(trim(?))", [id]);
   if (!row) return null;
-  return { ...row, budget: Number(row.budget), team_size: Number(row.team_size), stages: parseStages(row.stages) };
+  return {
+    ...row,
+    budget: Number(row.budget),
+    team_size: Number(row.team_size),
+    stages: parseStages(row.stages),
+    late_deadline: row.late_deadline === NO_LATE_DEADLINE ? null : row.late_deadline,
+  };
 }
 
 const parseStages = (value) => String(value || "").split(",").map(text).filter(Boolean);
 
-// upcoming → open (main teams) → late (late teams) → closed.
+// upcoming → open (main teams) → late (late teams) → closed. Without a late deadline it stays late.
 export function getFantasyStatus(league, now) {
   const time = now.getTime();
   if (time < Date.parse(league.opens_at)) return "upcoming";
   if (time < Date.parse(league.main_deadline)) return "open";
-  if (time < Date.parse(league.late_deadline)) return "late";
+  if (!league.late_deadline || time < Date.parse(league.late_deadline)) return "late";
   return "closed";
 }
 
@@ -324,8 +348,9 @@ export function normalizeLeagueSettings(body, current) {
     value[field] = parsed.value;
   }
   const next = { ...current, ...value };
-  if (!(Date.parse(next.opens_at) < Date.parse(next.main_deadline) && Date.parse(next.main_deadline) <= Date.parse(next.late_deadline))) {
-    return { error: "Dates must go in order: opens, main deadline, late deadline" };
+  if (!(Date.parse(next.opens_at) < Date.parse(next.main_deadline))
+    || (next.late_deadline && !(Date.parse(next.main_deadline) <= Date.parse(next.late_deadline)))) {
+    return { error: `Dates must go in order: opens, main deadline${next.late_deadline ? ", late deadline" : ""}` };
   }
   if (!Object.keys(value).length) return { error: "Nothing to change" };
   return { value };

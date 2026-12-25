@@ -9,6 +9,7 @@ import {
   describeTeamState,
   ensureFantasySchema,
   getFantasyStatus,
+  loadLeague,
   matchPoints,
   normalizeLeagueSettings,
   normalizeTeamInput,
@@ -175,13 +176,20 @@ const teams = (api, user) => api.call("GET /fantasy/:leagueId/teams", { user });
 
 const CHEAP_FIVE = ["s3", "s4", "s5", "s6", "s7"]; // 10 + 8 + 6 + 5 + 3.5 = 32.5
 
-test("the qualifiers league is created once its tournament exists", async (t) => {
+test("the leagues are created once their tournament exists", async (t) => {
   const db = await createDatabase(t);
-  const rows = await all(db, "SELECT id, tournament_id, stages, team_size, budget, main_deadline FROM fantasy_leagues");
+  const rows = await all(db, "SELECT id, tournament_id, stages, team_size, budget, main_deadline FROM fantasy_leagues ORDER BY main_deadline");
   assert.deepEqual(rows, [{
     id: "CCL-2027-Q", tournament_id: "CCL-2027", stages: "Q1,Q2,Q3", team_size: 5, budget: 50,
     main_deadline: "2026-11-27T23:59:59.000Z",
+  }, {
+    id: "CCL-2027", tournament_id: "CCL-2027", stages: "Main,Playoffs", team_size: 5, budget: 50,
+    main_deadline: "2027-01-08T23:59:59.000Z",
   }]);
+  const league = await loadLeague(db, "ccl-2027");
+  assert.equal(league.name, "Fantasy CCL 2027");
+  assert.equal(league.late_deadline, null);
+  assert.equal((await loadLeague(db, "CCL-2027-Q")).late_deadline, "2026-12-04T23:59:59.000Z");
 
   const empty = new sqlite3.Database(":memory:");
   t.after(() => close(empty));
@@ -197,6 +205,22 @@ test("league status moves through upcoming, open, late and closed at the deadlin
   assert.equal(getFantasyStatus(LEAGUE, new Date(LEAGUE.main_deadline)), "late");
   assert.equal(getFantasyStatus(LEAGUE, new Date(Date.parse(LEAGUE.late_deadline) - 1000)), "late");
   assert.equal(getFantasyStatus(LEAGUE, new Date(LEAGUE.late_deadline)), "closed");
+});
+
+test("a league without a late deadline keeps late entry open after the main deadline", () => {
+  const league = { ...SEED_LEAGUES[1], stages: ["Main", "Playoffs"] };
+  assert.equal(getFantasyStatus(league, new Date("2026-12-27T23:59:59Z")), "upcoming");
+  assert.equal(getFantasyStatus(league, new Date("2027-01-08T23:59:58Z")), "open");
+  assert.equal(getFantasyStatus(league, new Date("2027-01-08T23:59:59Z")), "late");
+  assert.equal(getFantasyStatus(league, new Date("2027-12-31T00:00:00Z")), "late");
+  assert.deepEqual(
+    normalizeLeagueSettings({ main_deadline: "2027-01-09T23:59:59Z" }, league).value,
+    { main_deadline: "2027-01-09T23:59:59.000Z" }
+  );
+  assert.equal(
+    normalizeLeagueSettings({ main_deadline: "2026-12-01T00:00:00Z" }, league).error,
+    "Dates must go in order: opens, main deadline"
+  );
 });
 
 test("team state: full main teams lock at the main deadline, late teams only by Commit", () => {
@@ -541,7 +565,10 @@ test("managed leagues: site admins see all, league admins their own, others none
   const managed = (user) => api.call("GET /fantasy/leagues/managed", { user });
   const admin = await managed(USERS.admin);
   assert.equal(admin.body.can_manage_settings, true);
-  assert.deepEqual(admin.body.leagues.map((league) => league.id), ["CCL-2027-Q"]);
+  assert.deepEqual(
+    admin.body.leagues.map((league) => [league.id, league.status, league.late_deadline]),
+    [["CCL-2027", "upcoming", null], ["CCL-2027-Q", "open", "2026-12-04T23:59:59.000Z"]]
+  );
   const matt = await managed(USERS.leagueAdmin);
   assert.equal(matt.body.can_manage_settings, false);
   assert.deepEqual(matt.body.leagues.map((league) => [league.id, league.status]), [["CCL-2027-Q", "open"]]);
