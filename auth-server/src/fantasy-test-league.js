@@ -2,7 +2,8 @@
 // GG Elo, invented matches and results, rival teams, and a clock its admins can move. The matches live in
 // fantasy_test_matches, so nothing outside Fantasy sees them.
 import { dbAll, dbExec, dbRun, halves, idKey, inTransaction, loadLeagueSlots, text } from "./fantasy.js";
-import { defaultRounds, indexMatches, PRICE_MAX, PRICE_MIN, priceByElo, scoreTeam, timeOf } from "./fantasy-rules.js";
+import { loadStartPrices } from "./fantasy-prices.js";
+import { defaultRounds, indexMatches, PRICE_MAX, PRICE_MIN, scoreTeam, timeOf } from "./fantasy-rules.js";
 
 const TEST_SQL = `
   CREATE TABLE IF NOT EXISTS fantasy_test_matches (
@@ -78,7 +79,7 @@ export function inventSeason(players, rounds, seed = 20270104) {
   const matches = [];
   const drawAt = timeOf(rounds[0].starts_at) - 10 * HOUR;
 
-  const play = (round, group, a, b, format, visibleAt) => {
+  const play = (round, a, b, format, visibleAt) => {
     const wins = format === "Bo5" ? 3 : 2;
     const chance = 1 / (1 + 10 ** ((eloOf.get(b) - eloOf.get(a)) / 300));
     const score = [0, 0];
@@ -99,7 +100,7 @@ export function inventSeason(players, rounds, seed = 20270104) {
     const agreed = Math.max(visibleAt, time - (4 + Math.floor(random() * 60)) * HOUR);
     const proposed = random() < 0.25 && agreed - visibleAt > 6 * HOUR ? agreed - 3 * HOUR : null;
     matches.push({
-      stage: round.stage, group_name: group, round_name: round.name, round_order: round.stage_round, duel_format: format,
+      stage: round.stage, round_name: round.name, round_order: round.stage_round, duel_format: format,
       player_1_id: a, player_2_id: b, dw1: score[0], dw2: score[1], games: JSON.stringify(games),
       visible_at: iso(visibleAt), agreed_at: iso(agreed), proposed_time_utc: proposed ? iso(proposed) : null, time_utc: iso(time),
       round: round.number,
@@ -111,12 +112,12 @@ export function inventSeason(players, rounds, seed = 20270104) {
   const shuffled = shuffle(players.map((player) => player.id));
   const half = 2 * Math.ceil(shuffled.length / 4);
   const league = rounds.filter((round) => round.stage === "Main");
-  for (const [group, ids] of [["EARTH", shuffled.slice(0, half)], ["SPACE", shuffled.slice(half)]]) {
+  for (const ids of [shuffled.slice(0, half), shuffled.slice(half)]) {
     const ring = ids.length % 2 ? [...ids, null] : [...ids];
     for (const round of league) {
       for (let i = 0; i < ring.length / 2; i += 1) {
         const [a, b] = [ring[i], ring[ring.length - 1 - i]];
-        if (a && b) play(round, group, a, b, "Bo3", drawAt);
+        if (a && b) play(round, a, b, "Bo3", drawAt);
       }
       ring.splice(1, 0, ring.pop());
     }
@@ -133,13 +134,13 @@ export function inventSeason(players, rounds, seed = 20270104) {
   if (ranked.length >= 24 && final) {
     const seen = (round) => timeOf(round.starts_at) - HOUR / 2;
     const pairs = (ids) => ids.slice(0, ids.length / 2).map((id, i) => [id, ids[ids.length - 1 - i]]);
-    const winners = (round, ids, format) => pairs(ids).map(([a, b]) => play(round, null, a, b, format, seen(round)));
+    const winners = (round, ids, format) => pairs(ids).map(([a, b]) => play(round, a, b, format, seen(round)));
     let left = [...ranked.slice(0, 8), ...winners(r24, ranked.slice(8, 24), "Bo3").map(([winner]) => winner)];
     left = winners(r16, left, "Bo3").map(([winner]) => winner);
     left = winners(quarter, left, "Bo5").map(([winner]) => winner);
     const [first, second] = winners(semi, left, "Bo5");
-    play({ ...final, name: "Bronze Match" }, null, first[1], second[1], "Bo5", seen(final));
-    play({ ...final, name: "Final" }, null, first[0], second[0], "Bo5", seen(final));
+    play({ ...final, name: "Bronze Match" }, first[1], second[1], "Bo5", seen(final));
+    play({ ...final, name: "Final" }, first[0], second[0], "Bo5", seen(final));
   }
   return { matches, pick, random };
 }
@@ -151,7 +152,7 @@ const RIVALS = [
 ];
 
 // Creates the test league of `league`, or starts it again. Its clock starts when team building opens.
-export async function resetTestLeague(db, league, { now, actor, insertRounds }) {
+export async function resetTestLeague(db, league, { now, actor, insertRounds, priceHistory }) {
   const id = `${league.id}-TEST`;
   const at = now.toISOString();
   const slots = await loadLeagueSlots(db, league);
@@ -162,7 +163,9 @@ export async function resetTestLeague(db, league, { now, actor, insertRounds }) 
     "SELECT slot_id, price FROM fantasy_prices WHERE upper(trim(league_id)) = upper(trim(?)) ORDER BY effective_from DESC",
     [league.id]
   )).map((row) => [idKey(row.slot_id), Number(row.price)]));
-  const priced = slots.map((slot) => ({ slot, price: real.get(idKey(slot.slot_id)) ?? priceByElo(slot.gg_elo) ?? PRICE_MIN }));
+  // The starting prices by the formula; for a player it does not know, the price of the real league.
+  const start = await loadStartPrices(db, slots, priceHistory);
+  const priced = slots.map((slot) => ({ slot, price: start.get(idKey(slot.slot_id))?.price ?? real.get(idKey(slot.slot_id)) ?? PRICE_MIN }));
   const { matches, pick, random } = inventSeason(slots.map((slot) => ({ id: text(slot.player_id), elo: slot.gg_elo })), rounds);
   const insert = (table, row) => dbRun(
     db,
@@ -208,7 +211,7 @@ export async function resetTestLeague(db, league, { now, actor, insertRounds }) 
       // Accounts below zero do not exist, so nobody signs in as a rival.
       const { lastID } = await insert("fantasy_teams", {
         league_id: id, user_id: -1 - position, team_name: name, entry_type: "main", claimed_bga_nickname: `test_${position + 1}`,
-        logo_kind: "set", logo_index: (position * 5 + 1) % 12, created_at: at, updated_at: at,
+        logo_kind: "set", logo_index: position * 9 + 4, created_at: at, updated_at: at,
       });
       for (const { slot, price } of team) {
         await insert("fantasy_stints", {

@@ -45,14 +45,30 @@ export function underdogMultiplier(diff) {
 export const PRICE_MIN = 5;
 export const PRICE_MAX = 20;
 
-// The price of a player by GG Elo, in steps of 0.5: the curve behind Matt Hiely-Rayner's prices of November 2026
-// (Contestants_with_prices_v2.csv). It gives 34 of his 36 League Stage prices from 5 up; the other two differ by 0.5.
-export function priceByElo(elo) {
+// Fantasy Elo: how strong a player is expected to be in the main stage. The scheme by adrear, agreed on 27 December
+// 2026 (tab "Pricing method" of the sheet "CCL Fantasy. Players price").
+// average, now: GG Elo, the average of 2026 and today's; duels, duelsYear: Elo duels ever and in 2026;
+// from: the stage the player came from; bgaPeak: the best BGA Elo of 2026, or null.
+export function fantasyElo({ average, now, duels, duelsYear, from, bgaPeak }) {
+  const base = (average + now) / 2;
+  const experience = 20 * (1 - Math.exp(-duels / 40)) + 20 * (1 - Math.exp(-duelsYear / 15));
+  const qualifier = ["Q1", "Q3"].includes(from) ? 15 : 0;
+  // The BGA Elo against the one usual for this GG Elo. It says more about players with few duels.
+  const bga = bgaPeak === null || bgaPeak === undefined ? 0
+    : (bgaPeak - (729.1 + 0.523 * (base - 1584))) * (0.15 + 0.2 * Math.exp(-duels / 25));
+  return base + experience + qualifier + Math.max(-25, Math.min(25, bga));
+}
+
+// Fantasy Elo → credits, straight lines in between.
+const PRICE_SCALE = [[1350, 5], [1500, 6.5], [1600, 9], [1700, 14], [1780, 19], [1900, 20]];
+
+export function priceByFantasyElo(elo) {
   if (elo === null || elo === undefined || !Number.isFinite(Number(elo))) return null;
-  // The curve turns up again below about 1364, where everybody is at the minimum anyway.
-  const d = (Math.max(1400, Math.round(Number(elo))) - 1600) / 100;
-  const price = Math.round((9.93 + 5.28 * d + 1.12 * d * d) * 2) / 2;
-  return Math.min(PRICE_MAX, Math.max(PRICE_MIN, price));
+  const upper = PRICE_SCALE.findIndex(([point]) => elo < point);
+  if (upper === 0) return PRICE_MIN;
+  if (upper < 0) return PRICE_MAX;
+  const [[x1, y1], [x2, y2]] = [PRICE_SCALE[upper - 1], PRICE_SCALE[upper]];
+  return Math.round((y1 + ((elo - x1) * (y2 - y1)) / (x2 - x1)) * 2) / 2;
 }
 
 // ---- Rounds

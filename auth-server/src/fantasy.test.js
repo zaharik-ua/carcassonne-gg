@@ -1003,7 +1003,7 @@ test("main stage: lists Main slots at once and a qualifier as soon as they quali
   assert.ok(qualifiers.every((player) => !("stage_label" in player)));
 });
 
-test("main stage: a player's stage is EARTH or SPACE after the draw, then Playoffs", async (t) => {
+test("main stage: a player's stage is empty until the Playoffs", async (t) => {
   const db = await createDatabase(t);
   await exec(db, `
     UPDATE tournament_players SET league_status = 'qualified' WHERE id IN ('s3', 's4');
@@ -1013,12 +1013,12 @@ test("main stage: a player's stage is EARTH or SPACE after the draw, then Playof
   `);
   const api = createApi(db, { now: MAIN_UPCOMING });
   const labels = async () => Object.fromEntries((await mainState(api)).body.players.map((player) => [player.nickname, player.stage_label]));
-  assert.deepEqual(await labels(), { "Main Star": "EARTH", Olena: "SPACE", Taras: "EARTH" });
+  assert.deepEqual(await labels(), { "Main Star": null, Olena: null, Taras: null });
   await exec(db, `
     INSERT INTO duels (id, tournament_id, source_type, stage, group_name, player_1_id, player_2_id, status)
     VALUES ('f1', 'CCL-2027', 'ccl', 'Playoffs', NULL, 'p9', 'p4', 'Planned')
   `);
-  assert.deepEqual(await labels(), { "Main Star": "Playoffs", Olena: "Playoffs", Taras: "EARTH" });
+  assert.deepEqual(await labels(), { "Main Star": "Playoffs", Olena: "Playoffs", Taras: null });
 });
 
 test("main stage: before the league opens a team is only a name", async (t) => {
@@ -1081,5 +1081,5 @@ test("main stage: a qualified player is not shown as qualified in the leaderboar
   const details = await api.call("GET /public/fantasy/:leagueId/teams/:teamId", { leagueId: MAIN_LEAGUE, params: { teamId: String(saved.body.team.id) } });
   assert.equal(details.body.team.points, 3);
   const taras = details.body.team.players.find((player) => player.slot_id === "s3");
-  assert.deepEqual([taras.points, taras.status, taras.stage_label, taras.matches.length], [2, "playing", "EARTH", 1]);
+  assert.deepEqual([taras.points, taras.status, taras.stage_label, taras.matches.length], [2, "playing", null, 1]);
 });

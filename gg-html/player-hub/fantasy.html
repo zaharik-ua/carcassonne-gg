@@ -934,7 +934,7 @@
   const contentEl = document.getElementById("fantasyContent");
   const STATUS_LABELS = { upcoming: "Not open yet", open: "Open", late: "Late entry", closed: "Closed" };
   // League stages as the site names them; other stages (Q1–Q3, Playoffs) are shown as they are.
-  const STAGE_LABELS = { Main: "League Stage (EARTH, SPACE)" };
+  const STAGE_LABELS = { Main: "League Stage" };
   // Team states: label and the chip color of the registrations table.
   const TEAM_STATES = [
     { value: "complete", label: "Complete", chip: "approved" },
@@ -1745,7 +1745,7 @@
     return { root, tools, body, setStatus, button, table };
   }
 
-  // Prices by GG Elo in one step, or a CSV with the columns player (or player_id) and price. Both show what
+  // The starting prices in one step (the formula is on the server, fantasy-prices.js), or a CSV with the columns player (or player_id) and price. Both show what
   // changes before anything is saved.
   function createPricesSection(league) {
     const { root, tools, body, setStatus, button, table } = createSection("Prices");
@@ -1792,8 +1792,8 @@
       actions.appendChild(button("Cancel", async () => showCurrent()));
       body.appendChild(actions);
       if (plan.changes.length) {
-        body.appendChild(table(["Player", "GG Elo", "Price now", "New price"], [...plan.changes].sort((a, b) => b.price - a.price).map((row) => [
-          row.player, row.elo ?? state.players.find((player) => player.nickname === row.player)?.elo ?? "", row.old_price ?? "—", row.price,
+        body.appendChild(table(["Player", "GG Elo", "Fantasy Elo", "Price now", "New price"], [...plan.changes].sort((a, b) => b.price - a.price).map((row) => [
+          row.player, row.elo ?? state.players.find((player) => player.nickname === row.player)?.elo ?? "", row.fantasy_elo ?? "", row.old_price ?? "—", row.price,
         ])));
       }
     };
@@ -1810,7 +1810,7 @@
       }
     });
     start.addEventListener("change", showCurrent);
-    tools.append(start, button("Prices by GG Elo", () => preview({ elo: true })), button("Upload CSV", async () => file.click()), button("Download CSV", async () => {
+    tools.append(start, button("Starting prices", () => { start.value = "now"; return preview({ start: true }); }), button("Upload CSV", async () => file.click()), button("Download CSV", async () => {
       const cell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
       const rows = [["player", "player_id", "country", "elo", "price"], ...state.players.map((row) => [row.nickname, row.player_id, row.country, row.elo, row.price])];
       const link = el("a");

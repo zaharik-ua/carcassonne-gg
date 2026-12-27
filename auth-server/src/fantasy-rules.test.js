@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  currentRound, defaultRounds, indexMatches, lateStint, liveCards, matchState, nextWindow, openWindow, planTransfer, planWildcard, priceByElo,
+  currentRound, defaultRounds, fantasyElo, indexMatches, lateStint, liveCards, matchState, nextWindow, openWindow, planTransfer, planWildcard, priceByFantasyElo,
   rankSeasonTeams, roundOfMatch, scoreTeam, seasonPoints, underdogMultiplier, underdogProblem,
 } from "./fantasy-rules.js";
+import { eloOf2026 } from "./fantasy-prices.js";
 import { inventSeason } from "./fantasy-test-league.js";
 
 const ROUNDS = defaultRounds();
@@ -25,10 +26,31 @@ test("points by the format of the match", () => {
   assert.deepEqual(scale(null, [[2, 1], [3, 1]]), [3, 6]);
 });
 
-test("prices by GG Elo follow Matt's curve, from 5 to 20", () => {
-  const known = [[1475, 5], [1493, 5.5], [1508, 6], [1524, 6.5], [1557, 8], [1590, 9.5], [1600, 10], [1613, 10.5], [1628, 11.5], [1650, 13], [1678, 14.5], [1688, 15.5], [1700, 16.5], [1717, 17.5], [1721, 18]];
-  assert.deepEqual(known.map(([elo]) => priceByElo(elo)), known.map(([, price]) => price));
-  assert.deepEqual([900, 1349, 1746, 1867, null, undefined].map(priceByElo), [5, 5, 20, 20, null, null]);
+test("starting prices: Fantasy Elo and the price scale, as in the sheet", () => {
+  // Someone_you_know, f kenta, Helge_H, Pronom feble, Norberts96 and a player without BGA data.
+  const known = [
+    [{ average: 1842, now: 1872, bgaPeak: 798, duels: 100, duelsYear: 16, from: "Q3" }, 1892.1, 20],
+    [{ average: 1593, now: 1746, bgaPeak: 780, duels: 18, duelsYear: 18, from: "Q3" }, 1707.3, 14.5],
+    [{ average: 1571, now: 1654, bgaPeak: 806, duels: 18, duelsYear: 15, from: "Q2" }, 1647.7, 11.5],
+    [{ average: 1604, now: 1604, bgaPeak: 767, duels: 20, duelsYear: 0, from: "Main" }, 1618.5, 10],
+    [{ average: 1477, now: 1476, bgaPeak: 683, duels: 32, duelsYear: 4, from: "Main" }, 1494.3, 6.5],
+    [{ average: 1500, now: 1500, bgaPeak: null, duels: 0, duelsYear: 0, from: "Main" }, 1500, 6.5],
+  ];
+  for (const [input, elo, price] of known) {
+    assert.equal(Math.round(fantasyElo(input) * 10) / 10, elo);
+    assert.equal(priceByFantasyElo(fantasyElo(input)), price);
+  }
+  assert.deepEqual([900, 1350, 1500, 1600, 1700, 1780, 1900, 2100, null, undefined].map(priceByFantasyElo), [5, 5, 6.5, 9, 14, 19, 20, 20, null, null]);
+});
+
+test("the average GG Elo of 2026 is counted by days", () => {
+  const at = (day) => Date.parse(`${day}T18:00:00Z`);
+  // 181 days of 1500, then 1600 from 1 October (88 days of the 180 left).
+  const old = eloOf2026([1500, 181, 1500, 10, 4], [{ at: at("2026-10-01"), elo: 1600 }]);
+  assert.deepEqual([Math.round(old.average * 100) / 100, old.duels, old.duelsYear], [1524.38, 11, 5]);
+  // A newcomer: the days start on the first duel.
+  assert.equal(eloOf2026([1500, 0, 1500, 0, 0], [{ at: at("2026-12-26"), elo: 1520 }, { at: at("2026-12-27"), elo: 1540 }]).average, 1530);
+  assert.deepEqual(eloOf2026([1500, 0, 1500, 0, 0], []), { average: 1500, duels: 0, duelsYear: 0 });
 });
 
 test("the Underdog multiplier by the Elo gap", () => {

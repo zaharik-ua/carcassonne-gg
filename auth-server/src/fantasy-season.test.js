@@ -25,6 +25,10 @@ const REVEALED = new Date("2027-01-10T14:00:00Z");
 const WINDOW2 = new Date("2027-01-11T12:00:00Z");
 const WINDOW3 = new Date("2027-01-18T12:00:00Z");
 
+// GG Elo before July: nobody but p1, whom the price formula does not know, has played.
+const HISTORY = Object.fromEntries(Array.from({ length: 59 }, (_, i) => i + 2)
+  .map((n) => [`p${n}`, [n < 14 ? 1460 + n * 20 : 1450 + n * 4, 181, n < 14 ? 1460 + n * 20 : 1450 + n * 4, 0, 0]]));
+
 // Twelve League Stage players p1–p12 in the slots s1–s12: prices 12, 11.5, … 6.5; Elo 1500, 1520, … 1720.
 async function createDatabase(t) {
   const db = new sqlite3.Database(":memory:");
@@ -35,7 +39,7 @@ async function createDatabase(t) {
     INSERT INTO tournaments VALUES ('CCL-2027', 'Carcassonne Champions League 2027', 'Individuals', 'CCL', NULL);
     CREATE TABLE associations (association_row_id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, name TEXT NOT NULL, flag TEXT);
     INSERT INTO associations (code, name, flag) VALUES ('POL', 'Poland', 'pl.png');
-    CREATE TABLE profiles (id TEXT PRIMARY KEY, bga_nickname TEXT, name TEXT, deleted_at TEXT, avatar TEXT, bga_elo REAL, gg_elo REAL, gg_rating_position INTEGER);
+    CREATE TABLE profiles (id TEXT PRIMARY KEY, bga_nickname TEXT, name TEXT, deleted_at TEXT, avatar TEXT, bga_elo REAL, gg_elo REAL, gg_rating_position INTEGER, bga_peak_elo_2026 INTEGER);
     INSERT INTO profiles (id, bga_nickname, gg_elo) VALUES ${[...n, 13].map((i) => `('p${i}', 'P${i}', ${1480 + i * 20})`).join(", ")};
     CREATE TABLE tournament_players (
       id TEXT PRIMARY KEY COLLATE NOCASE, tournament_id TEXT NOT NULL, team_id TEXT, player_id TEXT,
@@ -47,7 +51,8 @@ async function createDatabase(t) {
     CREATE TABLE duels (
       id TEXT PRIMARY KEY, tournament_id TEXT, source_type TEXT, deleted_at TEXT, stage TEXT, group_name TEXT, round_name TEXT,
       round_order INTEGER, player_1_id TEXT, player_2_id TEXT, status TEXT, dw1 INTEGER, dw2 INTEGER, time_utc TEXT,
-      is_test INTEGER NOT NULL DEFAULT 0, deadline_utc TEXT, duel_format TEXT, proposed_time_utc TEXT, proposed_time_status TEXT, result_type TEXT
+      is_test INTEGER NOT NULL DEFAULT 0, deadline_utc TEXT, duel_format TEXT, proposed_time_utc TEXT, proposed_time_status TEXT, result_type TEXT,
+      ranking INTEGER, player1_elo_after REAL, player2_elo_after REAL
     );
     CREATE TABLE games (id TEXT PRIMARY KEY, duel_id TEXT, game_number INTEGER, player_1_score INTEGER, player_2_score INTEGER, deleted_at TEXT);
     CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, name TEXT, bga_id TEXT, picture TEXT);
@@ -88,7 +93,7 @@ function createApi(db, { now = OPEN } = {}) {
   const options = {
     db, now: () => clock.now, logger: { error: (...args) => errors.push(args) },
     getAuditActor: (user) => ({ actor_user_id: user?.id ?? null }), logAuditEvent: (entry, done) => { audit.push(entry); done(); },
-    resizeLogo: async (buffer) => buffer,
+    resizeLogo: async (buffer) => buffer, priceHistory: HISTORY,
   };
   registerFantasySeasonRoutes(app, options);
   registerFantasyRoutes(app, options);
@@ -430,19 +435,64 @@ test("prices from a CSV: a preview first, then the import, now or from a window"
   assert.equal(ok(await api.call("GET /fantasy/:leagueId/prices", { user: USERS.leagueAdmin })).players.length, 12);
 });
 
-test("prices by GG Elo in one step", async (t) => {
+test("starting prices in one step, until the teams lock", async (t) => {
   const db = await createDatabase(t);
-  await exec(db, "DELETE FROM fantasy_prices; UPDATE profiles SET gg_elo = NULL WHERE id = 'p1';");
+  await exec(db, "DELETE FROM fantasy_prices; UPDATE tournament_players SET entry_stage = 'Q1', league_status = 'qualified' WHERE id = 's6'; UPDATE profiles SET bga_peak_elo_2026 = 900 WHERE id = 'p7';");
+  // An Elo duel of the autumn counts, a friendly one does not.
+  await match(db, "elo", 1, "p12", "x", "2026-10-01T10:00:00Z", { source_type: "duel", status: "Done", ranking: 1, player1_elo_after: 1720, player2_elo_after: 1400 });
+  await match(db, "friendly", 1, "p12", "x", "2026-10-02T10:00:00Z", { source_type: "duel", status: "Done", ranking: 0, player1_elo_after: 1000, player2_elo_after: 1400 });
   const api = createApi(db, { now: BEFORE });
   const send = (body) => api.call("POST /fantasy/:leagueId/prices", { user: USERS.leagueAdmin, body });
-  const plan = ok(await send({ elo: true }));
+  const plan = ok(await send({ start: true }));
   assert.equal(plan.applied, false);
   assert.equal(plan.changes.length, 11);
   assert.deepEqual(plan.missing, ["P1"]);
-  ok(await send({ elo: true, apply: true }));
+  const elo = Object.fromEntries(plan.changes.map((row) => [row.slot_id, row.fantasy_elo]));
+  // p5: 1580 now, 1560 on average. p6: +15 for Q1. p7: +25 at most for the BGA Elo. p12: +0.5 and +1.3 for one duel.
+  assert.deepEqual([elo.s5, elo.s6, elo.s7, elo.s12], [1570, 1605, 1635, 1714]);
+  ok(await send({ start: true, apply: true }));
   const price = async (id) => ok(await api.as(null).state()).players.find((player) => player.slot_id === id).price;
-  assert.deepEqual([await price("s6"), await price("s12"), await price("s1")], [10, 18, null]);
-  assert.equal(ok(await send({ elo: true })).changes.length, 0);
+  assert.deepEqual([await price("s6"), await price("s12"), await price("s1")], [9.5, 15, null]);
+  assert.equal(ok(await send({ start: true })).changes.length, 0);
+  refused(await send({ start: true, from: 2 }), 400, /only start now/);
+  api.clock.now = LOCKED;
+  refused(await send({ start: true }), 409, /teams are locked/);
+});
+
+test("logos: a new team has one of ours, no two teams have the same", async (t) => {
+  const db = await createDatabase(t);
+  const api = createApi(db);
+  const logos = async (user) => ok(await api.call("GET /fantasy/:leagueId/season/logos", { user })).logos;
+  const offer = await logos(USERS.fan);
+  assert.equal(new Set(offer).size, 12);
+  assert.ok(offer.every((index) => index >= 0 && index < 100));
+  let body = ok(await api.as(USERS.fan).save(TEAM, { logo: { kind: "set", index: 42 } }));
+  assert.deepEqual(mine(body).logo, { kind: "set", index: 42 });
+  assert.equal((await logos(USERS.fan))[0], 42);
+  // Taken: neither a new team nor another one can have it.
+  const taken = await api.as(USERS.other).save(TEAM, { logo: { kind: "set", index: 42 } });
+  refused(taken, 409, /just taken this logo/);
+  assert.equal(taken.body.logo_taken, true);
+  refused(await api.as(USERS.other).save(TEAM, { logo: { kind: "set", index: 100 } }), 400, /Unknown logo/);
+  // Without a choice (the page of before) a free one.
+  body = ok(await api.as(USERS.other).save(TEAM));
+  assert.equal(mine(body).logo.kind, "set");
+  assert.notEqual(mine(body).logo.index, 42);
+  refused(await api.as(USERS.other).brand({ team_name: "B", logo: { kind: "set", index: 42 } }), 409, /just taken/);
+  // A Google photo gives the place back.
+  ok(await api.as(USERS.fan).brand({ team_name: "A", logo: { kind: "google" } }));
+  body = ok(await api.as(USERS.other).brand({ team_name: "B", logo: { kind: "set", index: 42 } }));
+  assert.equal(mine(body).logo.index, 42);
+  // Teams from before the rule: the first one keeps the logo, the second gets another.
+  await exec(db, "DROP INDEX idx_fantasy_teams_logo; UPDATE fantasy_teams SET logo_kind = 'set', logo_index = 7;");
+  await ensureFantasySeasonSchema(db);
+  const rows = await all(db, "SELECT logo_index FROM fantasy_teams ORDER BY id");
+  assert.equal(rows[0].logo_index, 7);
+  assert.ok(rows[1].logo_index !== 7 && rows[1].logo_index !== null);
+  // All 100 are taken: nothing to offer, a new team shows its letter.
+  await exec(db, `DELETE FROM fantasy_teams; ${Array.from({ length: 100 }, (_, i) => `INSERT INTO fantasy_teams (league_id, user_id, team_name, entry_type, logo_kind, logo_index) VALUES ('CCL-2027', ${-1 - i}, 'T', 'main', 'set', ${i});`).join(" ")}`);
+  assert.deepEqual(await logos(USERS.fan), []);
+  assert.deepEqual(mine(ok(await api.as(USERS.fan).save(TEAM))).logo, { kind: "letter", letter: "M" });
 });
 
 test("league admins see the teams and can leave a round of a player out", async (t) => {
@@ -492,7 +542,12 @@ test("the test league: admins only, its own clock and matches, a whole season", 
   assert.equal(body.matches.length, 0);
   assert.equal(body.teams_in_game, 10);
   const move = (value) => api.call("POST /fantasy/:leagueId/test-clock", { user: USERS.admin, leagueId: id, body: { at: value } });
+  // The prices are the ones of the formula; p1, unknown to it, has the price of the real league.
+  const priceIn = (slot) => body.players.find((player) => player.slot_id === slot).price;
+  assert.deepEqual([priceIn("s1"), priceIn("s5"), priceIn("s12")], [12, 8.5, 14.5]);
+  assert.equal(new Set((await all(db, "SELECT logo_index FROM fantasy_teams WHERE league_id = 'CCL-2027-TEST'")).map((row) => row.logo_index)).size, 10);
   body = ok(await move("2027-01-20T12:00:00Z"));
+  assert.ok(!JSON.stringify(body).match(/EARTH|SPACE/));
   assert.equal(body.round, 3);
   assert.ok(body.matches.some((row) => row.state === "done"));
   const board = async () => ok(await api.call("GET /public/fantasy/:leagueId/season/leaderboard", { user: USERS.admin, leagueId: id }));

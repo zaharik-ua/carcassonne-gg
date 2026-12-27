@@ -125,7 +125,7 @@ export const SEED_LEAGUES = [
     id: "CCL-2027",
     tournament_id: "CCL-2027",
     name: "Fantasy CCL 2027",
-    // Main is the League Stage (players split between EARTH and SPACE), then Playoffs.
+    // Main is the League Stage, then Playoffs.
     stages: "Main,Playoffs",
     team_size: 5,
     budget: 50,
@@ -421,32 +421,23 @@ export async function loadPlayerGroups(db, tournamentId) {
   return groups;
 }
 
-// What the main stage league shows as a player's stage: player id → "EARTH" or "SPACE" (the half of the
-// League Stage, from the group of their Main matches), then "Playoffs" once they have a Playoffs match.
-// A player without such matches (before the draw) is not in the map.
+// What the main stage league shows as a player's stage: player id → "Playoffs" once they have a Playoffs match.
+// Nobody is in the map during the League Stage.
 export async function loadMainStageLabels(db, tournamentId) {
   const rows = await dbAll(
     db,
     `
-      SELECT stage, group_name, trim(player_1_id) AS p1, trim(player_2_id) AS p2
+      SELECT trim(player_1_id) AS p1, trim(player_2_id) AS p2
       FROM duels
       WHERE upper(trim(tournament_id)) = upper(trim(?))
         AND source_type = 'ccl'
         AND deleted_at IS NULL
         AND COALESCE(is_test, 0) = 0
-        AND stage IN ('Main', 'Playoffs')
+        AND stage = 'Playoffs'
     `,
     [tournamentId]
   );
-  const labels = new Map();
-  for (const row of rows) {
-    const label = row.stage === "Playoffs" ? "Playoffs" : /\b(earth|space)\b/i.exec(text(row.group_name))?.[1].toUpperCase();
-    if (!label) continue;
-    for (const playerId of [row.p1, row.p2]) {
-      if (playerId && labels.get(playerId) !== "Playoffs") labels.set(playerId, label);
-    }
-  }
-  return labels;
+  return new Map(rows.flatMap((row) => [row.p1, row.p2]).filter(Boolean).map((id) => [id, "Playoffs"]));
 }
 
 // Filled slots of the league (see leagueSlotCondition), with the player's nickname. In the main stage league
@@ -457,7 +448,7 @@ export async function loadLeagueSlots(db, league) {
   return dbAll(
     db,
     `
-      SELECT tp.id AS slot_id, trim(tp.player_id) AS player_id, ${stage} AS stage, tp.association_id,
+      SELECT tp.id AS slot_id, trim(tp.player_id) AS player_id, ${stage} AS stage, tp.entry_stage, tp.association_id,
              tp.league_status, p.bga_nickname, p.name AS profile_name, e.seed,
              p.avatar, p.bga_elo, p.gg_elo, p.gg_rating_position
       FROM tournament_players tp
@@ -493,7 +484,7 @@ async function loadFantasyPlayers(db, league, at) {
         player_id: slot.player_id,
         nickname: slot.bga_nickname || slot.profile_name || slot.player_id,
         stage: slot.stage,
-        // Main stage league only: EARTH, SPACE or Playoffs; null before the draw.
+        // Main stage league only: "Playoffs", or null during the League Stage.
         ...(mainStage ? { stage_label: stageLabels.get(slot.player_id) || null } : {}),
         group: groups.get(`${idKey(slot.stage)}|${slot.player_id}`) || null,
         seed: slot.seed || null,

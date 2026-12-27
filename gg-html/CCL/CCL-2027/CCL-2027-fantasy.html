@@ -291,7 +291,7 @@
     background: #f0f6fb;
     align-items: center;
   }
-  .ff-filters.three { grid-template-columns: 1.4fr repeat(2, 1fr); }
+  .ff-filters.two { grid-template-columns: 1.4fr 1fr; }
   /* Our dropdown (cp-dd on player-hub/tournaments.html) in place of native selects. */
   .ff-dd { position: relative; display: inline-flex; flex-direction: column; width: 100%; }
   .ff-dd-btn {
@@ -1062,7 +1062,7 @@
     .ff-lb-detail { padding-left: 12px; }
     .ff-lb-player { grid-template-columns: 1fr; }
     .ff-lb-score { justify-content: flex-start; }
-    .ff-filters, .ff-filters.three { grid-template-columns: 1fr 1fr; }
+    .ff-filters, .ff-filters.two { grid-template-columns: 1fr 1fr; }
     .ff-filters .ff-search { grid-column: 1 / -1; }
     .ff-table-wrap { max-height: none; }
     .ff-table .ff-group-cell, .ff-table .ff-assoc-cell, .ff-table .ff-stage-cell { display: none; }
@@ -1142,8 +1142,7 @@ function mountCclFantasy(LEAGUE_ID, root) {
   const season = () => data.league;
   // The main CCL stage (League Stage and Playoffs); otherwise the qualifiers.
   const isMainStage = () => season().stages.includes("Main");
-  const STAGE_LABELS = ["EARTH", "SPACE", "Playoffs"];
-  // "EARTH" / "SPACE" / "Playoffs" in the main stage (empty before the draw), "Q1 · Group A" in the qualifiers.
+  // "Playoffs" in the main stage once a player is in them, "Q1 · Group A" in the qualifiers.
   const stageText = (player) => (isMainStage()
     ? player.stage_label || ""
     : [player.stage, player.group ? `Group ${player.group}` : ""].filter(Boolean).join(" · "));
@@ -1568,7 +1567,7 @@ function mountCclFantasy(LEAGUE_ID, root) {
     const search = filters.search.trim().toLowerCase();
     const rows = data.players.filter((player) => (
       (!search || String(player.nickname).toLowerCase().includes(search))
-      && (!filters.stage || (isMainStage() ? player.stage_label : player.stage) === filters.stage)
+      && (!filters.stage || player.stage === filters.stage)
       && (!filters.group || player.group === filters.group)
       && (!filters.association || player.association?.id === filters.association)
     ));
@@ -1718,7 +1717,7 @@ function mountCclFantasy(LEAGUE_ID, root) {
     panel.appendChild(head);
 
     // The main stage has no groups: name, stage and association.
-    const bar = el("div", `ff-filters${isMainStage() ? " three" : ""}`);
+    const bar = el("div", `ff-filters${isMainStage() ? " two" : ""}`);
     const search = el("input", "ff-input ff-search");
     search.type = "search";
     search.placeholder = "Search player…";
@@ -1728,7 +1727,7 @@ function mountCclFantasy(LEAGUE_ID, root) {
       filters.search = search.value;
       renderPoolTable(tableBox);
     });
-    const stages = (isMainStage() ? STAGE_LABELS : season().stages).map((stage) => ({ value: stage, label: stage }));
+    const stages = season().stages.map((stage) => ({ value: stage, label: stage }));
     const groups = [...new Set(data.players.filter((player) => !filters.stage || player.stage === filters.stage)
       .map((player) => player.group).filter(Boolean))].sort();
     const associations = new Map();
@@ -1746,8 +1745,7 @@ function mountCclFantasy(LEAGUE_ID, root) {
     };
     bar.append(
       search,
-      dropdown([{ value: "", label: "All stages" }, ...stages], filters.stage, (value) => setFilter("stage", value), { ariaLabel: "Stage" }),
-      ...(isMainStage() ? [] : [dropdown(
+      ...(isMainStage() ? [] : [dropdown([{ value: "", label: "All stages" }, ...stages], filters.stage, (value) => setFilter("stage", value), { ariaLabel: "Stage" }), dropdown(
         [{ value: "", label: "All groups" }, ...groups.map((group) => ({ value: group, label: `Group ${group}` }))],
         filters.group,
         (value) => setFilter("group", value),
@@ -2461,8 +2459,7 @@ function mountCclFantasy(LEAGUE_ID, root) {
     let when = "";
     if (match.time_utc) when = formatPopupTime(match.time_utc);
     else if (match.deadline_utc) when = `Play by ${formatPopupTime(match.deadline_utc)}`;
-    // The halves of the League Stage are named EARTH and SPACE, not "Group EARTH".
-    const group = match.group && (match.stage === "Main" || match.stage === "Playoffs" ? match.group : `Group ${match.group}`);
+    const group = match.group && match.stage !== "Main" && match.stage !== "Playoffs" && `Group ${match.group}`;
     const stage = match.stage === "Main" ? "League Stage" : match.stage;
     return [stage, group, match.round_name, when].filter(Boolean).join(" · ");
   }

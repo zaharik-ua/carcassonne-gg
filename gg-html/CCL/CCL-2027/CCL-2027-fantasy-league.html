@@ -9,7 +9,7 @@
   a:hover{color:#165e93}
   .ff,.ov{--ink:#172232;--mut:#5c6675;--bd:#e0e0e0;--ln:#edf1f6;--soft:#f6f8fb;--blue:#1a73b7;--bink:#155d95;--bl:#cfe1f3;--gs:#e8f6ef;--gi:#12633e;--gl:#9dd7b9;--red:#a83241;--rs:#fff0f2;--rl:#f0b8c1;--as:#fffbeb;--ai:#8a3d0c;--al:#e7c47a}
   .ff{font-family:"Montserrat",sans-serif;color:#222;font-size:14px;line-height:1.45;max-width:778px;margin:0 auto;padding:10px 8px 32px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;box-sizing:border-box}
-  .ff.full{max-width:1440px}
+  .ff.full{max-width:1440px;padding-top:0}
   .ff *,.mock *,.ov *{box-sizing:border-box}
   .ff button,.ff input,.ff select,.ff textarea,.ov button,.ov input,.mock button{font-family:inherit}
   .ff h1,.ff h2,.ff h3,.ff p,.ov h2,.ov h3,.ov p,.ff ul{margin:0}
@@ -119,8 +119,7 @@
   .lg.l{width:84px;height:84px;border-radius:8px}
   .lg.f{width:100%;aspect-ratio:1}
   .lg i{position:absolute;inset:0;font-style:normal}
-  .lg .ls{background-size:1200% 100%;background-repeat:no-repeat}
-  .lg .lc{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:22px}
+  .lg .lc{background:#475569;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:22px}
   .lg.s .lc{font-size:15px}
   .lg.l .lc{font-size:38px}
   .lg img{position:absolute;max-width:none;height:auto}
@@ -340,7 +339,6 @@
   @media (min-width:1200px) {
     .full .slot.filled>.who{flex:1 1 150px}
   }
-  .lg .ls{background-image:url(%%SPRITE%%)}
   .lg.xs{width:16px;height:16px;border-radius:3px}
   .who .lg.xs{margin-left:4px}
   .lg.xs .lc{font-size:9px}
@@ -357,6 +355,22 @@
     .lks{margin-left:0}
   }
   /* Additions to the mockup */
+  .flt:not(:has(.segs)) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .dd { position: relative; min-width: 0; }
+  .ddb { display: flex; width: 100%; min-height: 36px; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 10px; border: 1px solid #c8ced8; border-radius: 4px; background: #fff; color: #2f3947; font-size: 14px; text-align: left; }
+  .ddb:hover, .ddb[aria-expanded="true"] { border-color: #9ea7b3; }
+  .ddb > span:first-child, .ddo { display: flex; gap: 7px; align-items: center; min-width: 0; }
+  .ddb span span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ddb .ic { width: 14px; height: 14px; color: #6f7785; }
+  .ddb[aria-expanded="true"] .ic { transform: rotate(180deg); }
+  .ddm { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 280px; max-height: 300px; overflow: hidden auto; border: 1px solid #d5dbe4; border-radius: 4px; background: #fff; box-shadow: 0 8px 18px rgba(15, 28, 48, .14); }
+  .ddo { width: 100%; min-height: 30px; padding: 5px 10px; border: 0; border-top: 1px solid #edf1f6; background: #fff; color: #2f3947; font-size: 13px; text-align: left; }
+  .ddo:first-child { border-top: 0; }
+  .ddo:hover { background: #f5f5f5; }
+  .ddo[aria-selected="true"] { background: #e4f0fb; }
+  .ddo:focus-visible { outline-offset: -2px !important; }
+  .ddm .fl, .ddb .fl { width: 16px; height: 16px; }
+  @media (max-width: 640px) { .ddo { min-height: 44px; } }
   #page { display: block; }
   .lg img.lw { width: 100%; height: 100%; left: 0; top: 0; object-fit: cover; }
   .bal { display: table !important; margin-top: 2px; padding: 1px 10px; border: 1.5px solid #c8ced8; border-radius: 4px; background: #fff; }
@@ -390,13 +404,23 @@
   const LEAGUE = "CCL-2027";
   const TEAM_SIZE = 5;
   const REFRESH_MS = 120000;
-  const LOGO_SPRITE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAACQAAAADACAMAAABm8KwRAAAAwFBMVEX///////7+///9/f389/L1+fnt8/P57u325tHl7OjU5+jt28vo0tXqztHnyLfrx5vK29jLzMiqzc7ywU66wavduYzcqWWstKykqqSapn6aoavij6/dmDDLlHeDt7SNnIheo6NAkpnZihXZihRGiouTgWtwfGZrejoygn4fhI4fek0bgowXgIq9ZDu1VBzJTHdtcoVoX3hbP4zGOG2oMkHEI2PCGFtLY2EvXTogd7kac7dNWmxHVGdSTTksMTQXIjKwgLXuAAA0mElEQVR42u3de1viSrYG8NiBQEJvCNGgdIcYQEiDos6cM93D3kf9/t/q4KVtLpVKXZNK8tbzzPzh1kArlx9V71rL+rvi638rvv5d8bWu+EoVr561t4ZvX7rY/5Kl+PbuKr7+W/E1r/h6qfi6r/j6WfH1fxVfFgAEAAFA6tZwHzu9ty+NDwC0AIAAIAAIAAKAACAACACqGYAOtnscAoDGABAABAABQAAQAAQAAUA1A9CRdq4uhm774EsXABAABAABQAAQAAQAAUC1BhBhDQEgAAgAAoAAIAAIAAKAagagZR6AXAAIAAKAACAACAACgACgmgEoPcsTEAAEAAFAABAABAABQABQ3QDk5AFoDAABQAAQAAQAAUAAEABUMwB9zQPQBQAEAAFAABAABAABQABQzQB0kQegHgAEAAFAABAABAABQABQzQCUWwZmA0AAEAAEAAFAABAABADVDEALq9AQEAAEAAFAABAABAABQABQ+QBKW4V2AgKAACAACAACgAAgAAgAMgBAfqFnYAAQAAQAAUAAEAAEAAFABgAoNwVtXQFAABAABAABQAAQAAQA1QtAhBS0O9TWDBoAAoAAIAAIAAKAACAAyAAApcdl71fLNLV1xaABoBoDKAr7/TACgAAgAAgAAoAAoEoAyD3AzuLta0NdMWgAqLYAmg3eHy2DGQBUDoAmrwCdAEAAEAAEAAFAQiGgC9K52AIAAoDy/NP9/WjpzgCgEgAUftRztkIACAACgKoGoMD/XAEAVCCADjsBOaQRYT0AqBgALZeVBdDgz8NlAAAVDqBJ58/vvzMBgAAgAKhaANorx/YBoAIBdISdMak2bAwAFQGgX47zq6IAmu03TogAoIIBNDlI7dkTAAgAAoAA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";
-  const LOGO_NAMES = ["Meeple", "Castle", "Cloister", "Shield", "Road", "River", "Forest", "Sun", "Crown", "Wheat", "Flag", "Tiles"];
+  // Our logos by number: auth-server/src/fantasy-logos/00.svg … 99.svg.
+  const LOGO_NAMES = [
+    "Meeple", "Castle", "Cloister", "Shield", "Road", "River", "Forest", "Sun", "Crown", "Wheat", "Flag", "Tiles",
+    "Crossed swords", "Knight shield", "Battle axe", "Bow", "Knight", "Tower", "Queen", "Bishop", "Mace", "Spear",
+    "Horse", "Sheep", "Pig", "Cow", "Owl", "Duck", "Elephant", "Dolphin", "Bee", "Turtle", "Unicorn", "Penguin",
+    "Kangaroo", "Koala", "Panda", "Shark", "Jellyfish", "Rabbit", "Mouse", "Cat", "Dog", "Bat", "Spider", "Butterfly",
+    "Ladybird", "Bird", "Fish", "Snake", "Snail", "Scales", "Donkey", "Turkey", "Paw", "Anchor", "Mushroom", "Grapes",
+    "Cherries", "Apple", "Carrot", "Corn", "Cheese", "Pumpkin", "Pretzel", "Bread", "Wizard hat", "Treasure", "Key",
+    "Bell", "Candle", "Compass", "Feather", "Potion", "Ghost", "Hammer", "Ship", "Telescope", "Tent", "Torch",
+    "Volcano", "Horseshoe", "Puzzle", "Dice", "Lighthouse", "Bridge", "Fountain", "Fire", "Snowflake", "Lightning",
+    "Moon", "Tulip", "Clover", "Oak", "Cactus", "Palm", "Pirate", "Guitar", "Trophy", "Crystal ball",
+  ];
   const MIN = 60000;
   const DAY = 86400000;
 
   const host = document.getElementById("cclFantasyLeague");
-  const css = document.getElementById("cclFantasyLeagueStyles").textContent.replace("%%SPRITE%%", LOGO_SPRITE);
+  const css = document.getElementById("cclFantasyLeagueStyles").textContent;
   const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
   shadow.innerHTML = `<style>${css}</style><div id="page"><div class="ff"><p class="sm">Loading Fantasy…</p></div></div>`;
   // Dialogs and the phone sheet are children of <body>, above the header of the site.
@@ -407,6 +431,34 @@
   const over = overHost.attachShadow({ mode: "open" });
   over.innerHTML = `<style>${css}</style><div id="page"></div>`;
   const pageBox = shadow.getElementById("page");
+
+  // Full view: the page sits in a narrow column of the site, so its host moves into a window over the whole site
+  // (as in player-hub/in-person.html). The same shadow root goes along with everything on the page.
+  let closeFull = null;
+  function openFull() {
+    if (closeFull) return;
+    const place = document.createElement("div");
+    place.style.height = `${host.offsetHeight}px`;
+    host.before(place);
+    const box = document.createElement("div");
+    box.id = "cclFantasyLeagueFull";
+    const root = box.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+        .back{position:fixed;inset:0;z-index:2147483000;box-sizing:border-box;padding:12px;background:rgba(0,0,0,.75)}
+        .win{height:100%;box-sizing:border-box;overflow:auto;padding:48px 12px 12px;border-radius:6px;background:#fff}
+        .x{position:absolute;top:20px;left:20px;z-index:1;width:28px;height:28px;padding:0;border:1px solid #c8ced8;border-radius:3px;background:#eef2f6;color:#2f3947;font-size:18px;line-height:1;cursor:pointer;box-shadow:1.4px 1.4px 2px rgba(0,0,0,.25)}
+        .x:focus-visible{outline:2px solid #1a73b7;outline-offset:2px}
+      </style><div class="back" role="dialog" aria-modal="true" aria-label="Fantasy League, full view">
+      <button type="button" class="x" aria-label="Close full view" title="Close (Esc)">×</button><div class="win"><slot></slot></div></div>`;
+    box.append(host);
+    // Before the host of the dialogs, which open above this window.
+    overHost.before(box);
+    const close = () => { A.full(); draw(); };
+    root.querySelector(".x").addEventListener("click", close);
+    root.querySelector(".back").addEventListener("click", (event) => { if (event.target === event.currentTarget) close(); });
+    closeFull = () => { place.replaceWith(host); box.remove(); closeFull = null; };
+    root.querySelector(".x").focus();
+  }
   const overBox = over.getElementById("page");
   const phone = window.matchMedia("(max-width: 640px)");
 
@@ -420,7 +472,7 @@
   let busy = false;
   const S = {
     league: LEAGUE, tab: "team", full: false, team: Array(TEAM_SIZE).fill(null), sel: null, sheet: false, modal: null, toast: null,
-    search: "", stage: "All", country: "", onlyFit: true, onlyOpen: true, onlyIn: true, sort: "price", desc: true, exp: null, phase: null,
+    search: "", stage: "All", country: "", countries: false, onlyFit: true, onlyOpen: true, onlyIn: true, sort: "price", desc: true, exp: null, phase: null,
     wild: null, hold: [], ack: false, pickUd: null, draft: null, fb: "", fbText: "", fbErr: "", board: null, open: null, details: {},
   };
 
@@ -533,7 +585,7 @@
         if (known && !known.forfeit) continue;
         M.set(`${me}|${row.round}`, {
           id: row.id, r: row.round, me, opp: first ? row.p2 : row.p1, t: ms(row.time_utc), prop: ms(row.proposed_time_utc), state: row.state,
-          x: first ? row.dw1 : row.dw2, y: first ? row.dw2 : row.dw1, forfeit: Boolean(row.forfeit), format: row.format, group: row.group, name: row.name,
+          x: first ? row.dw1 : row.dw2, y: first ? row.dw2 : row.dw1, forfeit: Boolean(row.forfeit), format: row.format, name: row.name,
           games: (row.games || []).map(([a, b]) => (first ? [a, b] : [b, a])),
         });
       }
@@ -569,7 +621,7 @@
     const answer = await response.json().catch(() => ({}));
     if (!response.ok || !answer.ok) {
       const message = response.status === 401 ? "You are signed out. Sign in again to go on." : answer.message || "Something went wrong. Please try again.";
-      throw Object.assign(new Error(message), { reload: Boolean(answer.reload), status: response.status });
+      throw Object.assign(new Error(message), { reload: Boolean(answer.reload), logoTaken: Boolean(answer.logo_taken), status: response.status });
     }
     return answer;
   }
@@ -623,6 +675,7 @@
       done = true;
     } catch (error) {
       S.toast = { text: error.message, bad: true };
+      if (error.logoTaken && S.draft) loadLogos();
       if (error.reload) {
         S.ack = false;
         try { take(await request(`/public${leaguePath("season")}`), { keep: true }); } catch (_error) { /* The message is enough. */ }
@@ -648,7 +701,8 @@
       const url = value.url.startsWith("/") ? API_BASE + value.url : value.url;
       return `<span class="lg ${size}" aria-hidden="true"><img class="lw" src="${esc(url)}" alt="" referrerpolicy="no-referrer"></span>`;
     }
-    return `<span class="lg ${size}" aria-hidden="true"><i class="ls" style="background-position:${((value?.index || 0) / 11) * 100}% 0"></i></span>`;
+    if (value?.kind !== "set") return `<span class="lg ${size}" aria-hidden="true"><i class="lc">${esc(value?.letter || "?")}</i></span>`;
+    return `<span class="lg ${size}" aria-hidden="true"><img class="lw" src="${API_BASE}/public/fantasy/logo-set/${String(value.index).padStart(2, "0")}.svg" alt=""></span>`;
   };
   const who = (id, extra = "") => `<div class="who">${flag(id)}<b>${esc(name(id))}</b>${extra}</div>`;
   const stageTag = (id) => `<span class="tag">${esc(player(id).stage || "")}</span>`;
@@ -934,6 +988,15 @@
     return { r: short(r), v: `${id}|${r}|`, opp: name(m.opp), elo: eloText(m.opp), extra, mark, cls: cls + (r === D.round ? " cur" : ""), title };
   }
 
+  // The country filter, in the style of the dropdowns of the Player Hub.
+  function countryHtml(list) {
+    const flags = new Map(list.filter((row) => row.country).map((row) => [row.country, row.flag]));
+    const label = (item) => `${item && flags.get(item) ? `<img class="fl" src="${esc(flags.get(item))}" alt="">` : ""}<span>${esc(item || "All countries")}</span>`;
+    const options = ["", ...[...flags.keys()].sort((a, b) => a.localeCompare(b))];
+    return `<div class="dd">${button("countries", "", "ddb", `<span>${label(S.country)}</span>${I.down}`, `aria-haspopup="listbox" aria-expanded="${S.countries}" aria-label="Country: ${esc(S.country || "all")}"`)}
+      ${S.countries ? `<div class="ddm" role="listbox" aria-label="Country" data-scroll="countries">${options.map((item) => button("country", item, "ddo", label(item), `role="option" aria-selected="${item === S.country}"`)).join("")}</div>` : ""}</div>`;
+  }
+
   function poolHtml() {
     const pick = picking();
     const browse = !pick;
@@ -949,7 +1012,7 @@
     const query = S.search.trim().toLowerCase();
     const list = D.players.filter((row) => row.slot_id);
     const base = list.filter((row) => (browse || !S.team.includes(row.player_id)) && (!query || row.nickname.toLowerCase().includes(query))
-      && (stage === "All" || (stage === "My Team" ? S.team.includes(row.player_id) : row.stage === stage)) && (!S.country || row.country === S.country));
+      && (stage === "All" || S.team.includes(row.player_id)) && (!S.country || row.country === S.country));
     const lockedCount = base.filter((row) => lockedNow(row.player_id)).length;
     const outCount = base.filter((row) => row.out).length;
     const rows = base.filter((row) => (browse || !S.onlyFit || row.price === null || fits(row.player_id)) && (!S.onlyOpen || !lockedNow(row.player_id)) && (!S.onlyIn || !row.out || browse));
@@ -1004,12 +1067,11 @@
       lockedCount ? `<label><input type="checkbox" data-c="onlyOpen" ${S.onlyOpen ? "checked" : ""}>Hide locked (${lockedCount})</label>` : "",
       outCount && !browse ? `<label><input type="checkbox" data-c="onlyIn" ${S.onlyIn ? "checked" : ""}>Hide players who are out (${outCount})</label>` : "",
     ].join("");
-    const stages = ["All", ...(pick || !team() ? [] : ["My Team"]), ...(list.some((row) => row.stage) ? ["EARTH", "SPACE"] : [])];
-    const countries = [...new Set(list.map((row) => row.country).filter(Boolean))].sort();
+    const stages = ["All", ...(pick || !team() ? [] : ["My Team"])];
     return `<section class="panel pool${S.sheet ? " sheet" : ""}"><div class="ph"><div><h2>${esc(title)}</h2><div class="sm">${esc(sub)}</div></div><span class="sm hide-s">${rows.length} shown</span>
       ${button("closeSheet", "", "btn light only-s", "Back to team")}${transfer && pick ? button("closeSheet", "", "btn light small hide-s", "Cancel") : ""}</div>
       <div class="flt"><input class="inp" type="search" placeholder="Search player" aria-label="Search player" data-i="search" value="${esc(S.search)}">
-      <select class="inp" aria-label="Country" data-i="country"><option value="">All countries</option>${countries.map((item) => `<option ${item === S.country ? "selected" : ""}>${esc(item)}</option>`).join("")}</select>
+      ${countryHtml(list)}
       ${stages.length > 1 ? `<div class="segs" role="group" aria-label="Show players">${stages.map((item) => seg("stage", item, item, stage === item)).join("")}</div>` : ""}</div>
       ${checks ? `<div class="flt2">${checks}</div>` : ""}
       ${list.some((row) => row.price !== null) ? "" : `<div class="ibox" style="margin:10px 0">${I.info}<span><b>Prices are not published yet.</b> You will be able to choose players as soon as they are.</span></div>`}
@@ -1154,7 +1216,7 @@
       const whose = context === "me" ? "your team" : context ? detail?.team_name : name(id);
       const raw = done ? points(m.x, m.y, m.format) : 0;
       const mult = cell?.multiplier || 1;
-      const meta = [round(r).stage === "Main" ? round(r).name : m.name || round(r).name, m.group, bestOf5(m.format) ? "Bo5" : "Bo3"].filter(Boolean).join(", ");
+      const meta = [round(r).stage === "Main" ? round(r).name : m.name || round(r).name, bestOf5(m.format) ? "Bo5" : "Bo3"].filter(Boolean).join(", ");
       const side = (pid, right) => `<div class="box"><div style="display:flex;gap:7px;align-items:center;${right ? "justify-content:flex-end" : ""}">${right ? "" : flag(pid)}<b style="overflow-wrap:anywhere">${esc(name(pid))}</b>${right ? flag(pid) : ""}</div><div style="font-size:12px;color:#5c6675;margin-top:3px;${right ? "text-align:right" : ""}">GG Elo ${eloText(pid)}</div></div>`;
       return `<p id="dlgt" class="sm" style="color:#5c6675;font-size:13px;padding-right:40px">${esc(meta)}</p>${m.t !== null ? `<p style="font-size:13px;color:#344054">${at(m.t)} (${esc(ZONE)})</p>` : m.prop !== null && !done ? `<p style="font-size:13px;color:#344054">Proposed time: ${at(m.prop)}. Not agreed yet</p>` : ""}
         <div class="duo">${side(id, false)}<b style="font-size:24px;white-space:nowrap">${done ? `${m.x} - ${m.y}` : "vs"}</b>${side(m.opp, true)}</div>
@@ -1284,35 +1346,76 @@
         ${acts(back(), button("commitOk", "", "btn", "Enter the game", busy ? "disabled" : ""))}`;
     },
 
-    // The first save: the team needs a name, and an account without a BGA profile also a BGA nickname.
+    // The first save: the team needs a name and a logo, and an account without a BGA profile also a BGA nickname.
     first({ commit }) {
       const nick = !D.viewer.bga_linked;
-      return `<h2 id="dlgt">Name your team</h2><div><label class="lab" for="tn">Team name</label><input class="inp" id="tn" maxlength="40" data-i="draftName" value="${esc(S.draft.name)}"></div>
+      return `<h2 id="dlgt">Name your team and choose a logo</h2>${brandFields()}
         ${nick ? `<div><label class="lab" for="nk">Your BGA nickname</label><input class="inp" id="nk" maxlength="60" data-i="draftNick" value="${esc(S.draft.nick)}"><p class="sm" style="margin-top:4px">It is shown next to your team.</p></div>` : ""}
-        <p class="sm">You can change the name and choose a logo later.</p>
-        ${acts(back("Cancel"), button("firstOk", commit ? "commit" : "save", "btn", commit ? "Next" : "Save", busy || !S.draft.name.trim() || (nick && !S.draft.nick.trim()) ? "disabled" : ""))}`;
+        <p class="sm">You can change the name and the logo later.</p>
+        ${acts(back("Cancel"), button("firstOk", commit ? "commit" : "save", "btn", commit ? "Next" : "Save", busy || !draftReady() ? "disabled" : ""))}`;
     },
 
     brand() {
-      const d = S.draft;
-      const u = d.up;
-      const picture = D.viewer.picture;
-      const preview = d.src === "google" ? logo(picture ? { kind: "image", url: picture } : null, "l") : d.src === "upload" ? (u ? cropLogo(u, "l") : logo(team().logo, "l")) : logo({ kind: "set", index: d.index }, "l");
-      let body = "";
-      if (d.src === "google") body = `<div class="box" style="display:flex;gap:12px;align-items:center">${picture ? logo({ kind: "image", url: picture }, "m") : ""}<span style="font-size:13px">${picture ? "The photo of the Google account you signed in with. If you change it in Google, it changes here too." : "Your Google account has no photo."}</span></div>`;
-      if (d.src === "set") body = `<div class="lset">${LOGO_NAMES.map((label, i) => button("logoSet", i, `lp${d.index === i ? " on" : ""}`, logo({ kind: "set", index: i }, "f"), `aria-label="${label}" aria-pressed="${d.index === i}"`)).join("")}</div>`;
-      const file = '<input type="file" accept="image/png,image/jpeg,image/webp" class="vh" data-i="file">';
-      if (d.src === "upload" && !u) body = `<div class="drop"><b>Upload your picture</b><span class="sm" style="color:#5c6675;font-size:13px">JPG, PNG or WebP, up to 5 MB. You will choose the square part to use.</span><label class="btn">Choose a file${file}</label></div>`;
-      if (d.src === "upload" && u) {
-        body = `<div><p style="font-size:13px;margin-bottom:8px">Drag the square to the part you want to use.</p><div class="stage" data-stage="1" style="width:${Math.round(Math.min(540, (320 * u.w) / u.h))}px;aspect-ratio:${u.w} / ${u.h}"><img src="${u.src}" alt="Your picture" draggable="false"><button type="button" class="sq" data-a="none" data-v="sq" aria-label="Selected part. Move it with the arrow keys" style="${squareStyle(u)}"></button></div>
-          <div class="zm"><label for="zm">Size</label><input id="zm" type="range" data-i="cropSize" min="${Math.round(Math.min(u.w, u.h) * 0.15)}" max="${Math.min(u.w, u.h)}" value="${u.size}"><label class="btn light small">Another file${file}</label></div></div>`;
-      }
-      return `<h2 id="dlgt">Team name and logo</h2><div class="bprev"><span id="preview">${preview}</span><div style="flex:1;min-width:0"><label class="lab" for="tn">Team name</label><input class="inp" id="tn" maxlength="40" data-i="draftName" value="${esc(d.name)}"></div></div>
-        <div><span class="lab">Logo</span><div class="segs three" role="group" aria-label="Logo">${seg("logoSrc", "google", "Google photo", d.src === "google")}${seg("logoSrc", "set", "Our logos", d.src === "set")}${seg("logoSrc", "upload", "My picture", d.src === "upload")}</div></div>${body}
-        ${d.err ? `<div class="wbox" role="alert">${esc(d.err)}</div>` : ""}
-        ${acts(back("Cancel"), button("brandOk", "", "btn", "Save", busy || !d.name.trim() || (d.src === "google" && !picture) || (d.src === "upload" && !u) ? "disabled" : ""))}`;
+      return `<h2 id="dlgt">Team name and logo</h2>${brandFields()}
+        ${acts(back("Cancel"), button("brandOk", "", "btn", "Save", busy || !draftReady() ? "disabled" : ""))}`;
     },
   };
+
+  // S.draft: { name, nick (first save only), src: "set" | "google" | "upload", index, logos, up, err }.
+  const draftReady = () => {
+    const d = S.draft;
+    const logoReady = { set: d.index !== null, google: Boolean(D.viewer.picture), upload: Boolean(d.up) }[d.src];
+    return Boolean(d.name.trim()) && logoReady && (S.modal.type !== "first" || D.viewer.bga_linked || Boolean(d.nick.trim()));
+  };
+
+  // Name, preview and the three sources of a logo.
+  function brandFields() {
+    const d = S.draft;
+    const u = d.up;
+    const picture = D.viewer.picture;
+    const empty = '<span class="lg l" aria-hidden="true"></span>';
+    const preview = d.src === "google" ? (picture ? logo({ kind: "image", url: picture }, "l") : empty)
+      : d.src === "upload" ? (u ? cropLogo(u, "l") : team() ? logo(team().logo, "l") : empty)
+        : d.index === null ? empty : logo({ kind: "set", index: d.index }, "l");
+    let body = "";
+    if (d.src === "google") body = `<div class="box" style="display:flex;gap:12px;align-items:center">${picture ? logo({ kind: "image", url: picture }, "m") : ""}<span style="font-size:13px">${picture ? "The photo of the Google account you signed in with. If you change it in Google, it changes here too." : "Your Google account has no photo."}</span></div>`;
+    if (d.src === "set") {
+      body = !d.logos ? '<p class="sm">Loading logos…</p>'
+        : !d.logos.length ? infoBox("All our logos are taken. Use your Google photo or upload your picture.")
+          : `<div><p class="sm" style="margin-bottom:8px">Every team has its own logo. These are free now.</p><div class="lset">${d.logos.map((i) => button("logoSet", i, `lp${d.index === i ? " on" : ""}`, logo({ kind: "set", index: i }, "f"), `aria-label="${esc(LOGO_NAMES[i])}" title="${esc(LOGO_NAMES[i])}" aria-pressed="${d.index === i}"`)).join("")}</div></div>`;
+    }
+    const file = '<input type="file" accept="image/png,image/jpeg,image/webp" class="vh" data-i="file">';
+    if (d.src === "upload" && !u) body = `<div class="drop"><b>Upload your picture</b><span class="sm" style="color:#5c6675;font-size:13px">JPG, PNG or WebP, up to 5 MB. You will choose the square part to use.</span><label class="btn">Choose a file${file}</label></div>`;
+    if (d.src === "upload" && u) {
+      body = `<div><p style="font-size:13px;margin-bottom:8px">Drag the square to the part you want to use.</p><div class="stage" data-stage="1" style="width:${Math.round(Math.min(540, (320 * u.w) / u.h))}px;aspect-ratio:${u.w} / ${u.h}"><img src="${u.src}" alt="Your picture" draggable="false"><button type="button" class="sq" data-a="none" data-v="sq" aria-label="Selected part. Move it with the arrow keys" style="${squareStyle(u)}"></button></div>
+        <div class="zm"><label for="zm">Size</label><input id="zm" type="range" data-i="cropSize" min="${Math.round(Math.min(u.w, u.h) * 0.15)}" max="${Math.min(u.w, u.h)}" value="${u.size}"><label class="btn light small">Another file${file}</label></div></div>`;
+    }
+    return `<div class="bprev"><span id="preview">${preview}</span><div style="flex:1;min-width:0"><label class="lab" for="tn">Team name</label><input class="inp" id="tn" maxlength="40" data-i="draftName" value="${esc(d.name)}"></div></div>
+      <div><span class="lab">Logo</span><div class="segs three" role="group" aria-label="Logo">${seg("logoSrc", "google", "Google photo", d.src === "google")}${seg("logoSrc", "set", "Our logos", d.src === "set")}${seg("logoSrc", "upload", "My picture", d.src === "upload")}</div></div>${body}
+      ${d.err ? `<div class="wbox" role="alert">${esc(d.err)}</div>` : ""}`;
+  }
+
+  // Opens a dialog with a name and a logo, and asks the server for free logos.
+  function openDraft(type, draft, data) {
+    S.draft = { name: "", nick: "", src: "set", index: null, logos: null, up: null, err: "", ...draft };
+    open(type, data);
+    loadLogos();
+  }
+  async function loadLogos() {
+    const draft = S.draft;
+    try {
+      draft.logos = (await request(leaguePath("season/logos"))).logos;
+      if (!draft.logos.includes(draft.index)) draft.index = null;
+    } catch (error) {
+      Object.assign(draft, { logos: draft.logos || [], err: error.message });
+    }
+    if (S.draft === draft) draw();
+  }
+  async function draftLogo() {
+    const d = S.draft;
+    if (d.src === "upload") return { kind: "upload", image: await cropImage(d.up) };
+    return d.src === "set" ? { kind: "set", index: d.index } : { kind: "google" };
+  }
 
   const squareStyle = (u) => `left:${(u.x / u.w) * 100}%;top:${(u.y / u.h) * 100}%;width:${(u.size / u.w) * 100}%;height:${(u.size / u.h) * 100}%`;
   const cropLogo = (u, size) => `<span class="lg ${size}" aria-hidden="true"><img src="${u.src}" alt="" style="width:${(u.w / u.size) * 100}%;left:${(-u.x / u.size) * 100}%;top:${(-u.y / u.size) * 100}%"></span>`;
@@ -1339,15 +1442,24 @@
   const slotIds = (ids) => ids.map((id) => player(id).slot_id || team()?.roster.find((row) => row.player_id === id)?.slot_id).filter(Boolean);
   const teamBody = () => ({ team_name: S.draft?.name.trim() || team()?.team_name, bga_nickname: S.draft?.nick?.trim() || team()?.claimed_bga_nickname || "", slot_ids: slotIds(S.team.filter(Boolean)) });
   const open = (type, data = {}) => { S.modal = { type, ...data }; S.ack = false; S.toast = null; };
-  const saveTeam = () => send("season/team", teamBody(), () => (S.team.every(Boolean)
+  const saveTeam = (logoValue) => send("season/team", { ...teamBody(), ...(logoValue ? { logo: logoValue } : {}) }, () => (S.team.every(Boolean)
     ? D.league.building ? `Team saved. You can still replace players whose match has not started, until ${at(ms(D.league.main_deadline))}.` : "Draft saved. Press Enter the game to start scoring."
     : "Draft saved. A team scores only with 5 players."), { method: "PUT" });
 
+  // After drawing: to the chosen country of the open list, or back to its button.
+  const focusCountry = () => setTimeout(() => {
+    const box = phone.matches && S.sheet ? over : shadow;
+    box.querySelector(S.countries ? '.ddo[aria-selected="true"]' : ".ddb")?.focus({ preventScroll: !S.countries });
+  });
   const A = {
     none() {},
     reload() { load(); },
     tab(value) { Object.assign(S, { tab: value, modal: null, sheet: false, toast: null, fb: "" }); if (value === "rivals" && D.league.revealed && !S.board) loadBoard(); },
-    full() { S.full = !S.full; },
+    full() {
+      S.full = !S.full;
+      if (S.full) openFull();
+      else { closeFull(); setTimeout(() => shadow.querySelector('[data-a="full"]')?.focus({ preventScroll: true })); }
+    },
     toast() { S.toast = null; },
     signin() {
       const popup = window.open(`${API_BASE}/auth/google`, "googleAuth", "width=520,height=640,left=100,top=100");
@@ -1387,14 +1499,16 @@
       Object.assign(S, { sel: next >= 0 ? next : null, sheet: S.sheet && next >= 0, toast: null });
     },
     undo() { const ids = savedIds(); S.team = S.team.map((_, i) => ids[i] || null); S.sel = null; S.toast = null; },
-    save() { if (team()) saveTeam(); else { S.draft = { name: "", nick: "" }; open("first"); } },
-    commit() { if (team()) open("commit"); else { S.draft = { name: "", nick: "" }; open("first", { commit: true }); } },
-    async firstOk(value) { if (await saveTeam() && value === "commit") { open("commit"); draw(); } },
+    save() { if (team()) saveTeam(); else openDraft("first"); },
+    commit() { if (team()) open("commit"); else openDraft("first", {}, { commit: true }); },
+    async firstOk(value) { if (await saveTeam(await draftLogo()) && value === "commit") { open("commit"); draw(); } },
     commitOk() { send("season/team/commit", teamBody(), "Your team is in the game. Its matches count from now on."); },
     sheet() { S.sheet = true; },
     closeSheet() { S.sheet = false; if (canTransfer()) S.sel = null; },
     exp(id) { S.exp = S.exp === id ? null : id; },
     stage(value) { S.stage = value; },
+    countries() { S.countries = !S.countries; focusCountry(); },
+    country(value) { S.country = value; S.countries = false; focusCountry(); },
     phase(value) { S.phase = value; },
     sort(value) { S.desc = S.sort === value ? !S.desc : value !== "name"; S.sort = value; },
     match(value) { const [id, r, context] = value.split("|"); open("match", { id, r: Number(r), context }); },
@@ -1430,17 +1544,14 @@
     },
     brand() {
       const mine = team();
-      S.draft = { name: mine.team_name, src: mine.logo_kind, index: mine.logo.kind === "set" ? mine.logo.index : 0, up: null, err: "" };
       // The uploaded picture itself is on the server only as a small square: a new one is chosen here.
-      open("brand");
+      openDraft("brand", { name: mine.team_name, src: mine.logo_kind, index: mine.logo.kind === "set" ? mine.logo.index : null });
     },
     logoSrc(value) { S.draft.src = value; S.draft.err = ""; },
     logoSet(value) { S.draft.index = Number(value); },
     async brandOk() {
-      const d = S.draft;
-      let value = d.src === "set" ? { kind: "set", index: d.index } : { kind: d.src };
-      if (d.src === "upload") value = { kind: "upload", image: await cropImage(d.up) };
-      send("season/brand", { team_name: d.name.trim(), logo: value }, "Team name and logo saved.", { method: "PUT" });
+      const name = S.draft.name.trim();
+      send("season/brand", { team_name: name, logo: await draftLogo() }, "Team name and logo saved.", { method: "PUT" });
     },
     league(value) { Object.assign(S, { league: value, tab: "team", modal: null, toast: null, wild: null, sel: null, sheet: false, phase: null, board: null, open: null, details: {} }); D = null; load({ keep: false }); return false; },
     async clock(value) { S.phase = null; S.wild = null; await send("test-clock", { at: value }, `The clock of the test league is at ${value.replace("T", " ").slice(0, 16)} UTC.`); if (S.tab === "rivals") loadBoard(); },
@@ -1545,12 +1656,14 @@
       opener = null;
     }
     openDialog = type;
-    document.documentElement.style.overflow = type || sheet ? "hidden" : "";
+    document.documentElement.style.overflow = type || sheet || S.full ? "hidden" : "";
   }
 
+  // Draws the dialog only when Save turns on or off, so the logos do not blink on every letter.
+  const typed = (field, value) => { const before = draftReady(); S.draft[field] = value; return draftReady() !== before; };
   const INPUTS = {
-    search(value) { S.search = value; }, country(value) { S.country = value; }, fbText(value) { S.fbText = value; S.fbErr = ""; return false; },
-    draftName(value) { S.draft.name = value; }, draftNick(value) { S.draft.nick = value; }, cropSize(value) { crop({ size: Number(value) }); return false; },
+    search(value) { S.search = value; }, fbText(value) { S.fbText = value; S.fbErr = ""; return false; },
+    draftName(value) { return typed("name", value); }, draftNick(value) { return typed("nick", value); }, cropSize(value) { crop({ size: Number(value) }); return false; },
     file(_value, node) { readFile(node.files?.[0]); return false; },
     clockAt() { return false; },
   };
@@ -1559,7 +1672,9 @@
     rootNode.addEventListener("click", (event) => {
       if (event.target.dataset?.back) { A.close(); draw(); return; }
       const node = event.target.closest("[data-a]");
-      if (!node || node.disabled || busy) return;
+      const outside = S.countries && !event.target.closest(".dd");
+      if (outside) S.countries = false;
+      if (!node || node.disabled || busy) { if (outside) draw(); return; }
       if (A[node.dataset.a](node.dataset.v) !== false) draw();
     });
     rootNode.addEventListener("input", (event) => {
@@ -1577,6 +1692,11 @@
         const move = { ArrowLeft: { dx: -step }, ArrowRight: { dx: step }, ArrowUp: { dy: -step }, ArrowDown: { dy: step } }[event.key];
         if (move) { event.preventDefault(); crop(move); }
       }
+      if (["ArrowUp", "ArrowDown"].includes(event.key) && event.target.closest(".dd")) {
+        event.preventDefault();
+        if (!S.countries) { A.countries(); draw(); return; }
+        event.target[event.key === "ArrowDown" ? "nextElementSibling" : "previousElementSibling"]?.focus();
+      }
       if (event.key === "Tab" && S.modal) {
         const nodes = [...over.querySelectorAll(".dlg button:not(:disabled), .dlg input, .dlg a")];
         const edge = event.shiftKey ? nodes[0] : nodes.at(-1);
@@ -1584,9 +1704,12 @@
       }
     });
   }
+  document.addEventListener("click", (event) => {
+    if (S.countries && ![host, overHost].includes(event.target)) { S.countries = false; draw(); }
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !D) return;
-    if (S.modal) A.close(); else if (S.sheet && phone.matches) A.closeSheet(); else return;
+    if (S.modal) A.close(); else if (S.countries) A.countries(); else if (S.sheet && phone.matches) A.closeSheet(); else if (S.full) A.full(); else return;
     draw();
   });
   // Dragging the square over the picture.

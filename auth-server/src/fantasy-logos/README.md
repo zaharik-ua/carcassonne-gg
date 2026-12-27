@@ -1,0 +1,108 @@
+# Fantasy team logos
+
+100 logos of the main stage Fantasy league, served by `/public/fantasy/logo-set/:file` (fantasy-season.js).
+The number is stored in `fantasy_teams.logo_index`: do not renumber the files while a season is on.
+
+The meeple (00) and the road (04) are our own drawings. The other shapes come from Material Design Icons 7.4.47 by
+Pictogrammers (https://pictogrammers.com), Apache License 2.0; the colours and the layout are ours.
+
+- 00 Meeple
+- 01 Castle
+- 02 Cloister
+- 03 Shield
+- 04 Road
+- 05 River
+- 06 Forest
+- 07 Sun
+- 08 Crown
+- 09 Wheat
+- 10 Flag
+- 11 Tiles
+- 12 Crossed swords
+- 13 Knight shield
+- 14 Battle axe
+- 15 Bow
+- 16 Knight
+- 17 Tower
+- 18 Queen
+- 19 Bishop
+- 20 Mace
+- 21 Spear
+- 22 Horse
+- 23 Sheep
+- 24 Pig
+- 25 Cow
+- 26 Owl
+- 27 Duck
+- 28 Elephant
+- 29 Dolphin
+- 30 Bee
+- 31 Turtle
+- 32 Unicorn
+- 33 Penguin
+- 34 Kangaroo
+- 35 Koala
+- 36 Panda
+- 37 Shark
+- 38 Jellyfish
+- 39 Rabbit
+- 40 Mouse
+- 41 Cat
+- 42 Dog
+- 43 Bat
+- 44 Spider
+- 45 Butterfly
+- 46 Ladybird
+- 47 Bird
+- 48 Fish
+- 49 Snake
+- 50 Snail
+- 51 Scales
+- 52 Donkey
+- 53 Turkey
+- 54 Paw
+- 55 Anchor
+- 56 Mushroom
+- 57 Grapes
+- 58 Cherries
+- 59 Apple
+- 60 Carrot
+- 61 Corn
+- 62 Cheese
+- 63 Pumpkin
+- 64 Pretzel
+- 65 Bread
+- 66 Wizard hat
+- 67 Treasure
+- 68 Key
+- 69 Bell
+- 70 Candle
+- 71 Compass
+- 72 Feather
+- 73 Potion
+- 74 Ghost
+- 75 Hammer
+- 76 Ship
+- 77 Telescope
+- 78 Tent
+- 79 Torch
+- 80 Volcano
+- 81 Horseshoe
+- 82 Puzzle
+- 83 Dice
+- 84 Lighthouse
+- 85 Bridge
+- 86 Fountain
+- 87 Fire
+- 88 Snowflake
+- 89 Lightning
+- 90 Moon
+- 91 Tulip
+- 92 Clover
+- 93 Oak
+- 94 Cactus
+- 95 Palm
+- 96 Pirate
+- 97 Guitar
+- 98 Trophy
+- 99 Crystal ball

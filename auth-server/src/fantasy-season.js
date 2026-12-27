@@ -18,11 +18,13 @@ import {
   leagueView, loadLeague, loadLeagueSlots, loadMainStageLabels, loadTeam, normalizeTeamInput, ownerName, requestError,
   TEAM_NAME_MAX, text, userId,
 } from "./fantasy.js";
+import { readFile } from "node:fs/promises";
 import { loadAssociationsById } from "./ccl-routes.js";
 import { parseCsv } from "./fantasy-import.js";
+import { loadStartPrices } from "./fantasy-prices.js";
 import {
   covers, currentRound, defaultRounds, hasStarted, indexMatches, inRounds, isOpen, lateStint, liveCards, matchOf,
-  matchState, nextWindow, openWindow, planTransfer, planWildcard, priceByElo, rankSeasonTeams, roundOfMatch, scoreTeam, timeOf,
+  matchState, nextWindow, openWindow, planTransfer, planWildcard, rankSeasonTeams, roundOfMatch, scoreTeam, timeOf,
   UNDERDOG_CARDS, underdogMultiplier, underdogProblem,
 } from "./fantasy-rules.js";
 import { ensureTestLeagueSchema, loadTestMatches, resetTestLeague } from "./fantasy-test-league.js";
@@ -98,7 +100,9 @@ const SEASON_SQL = `
 `;
 
 const DEFAULT_REVEAL = "2027-01-10T14:00:00.000Z";
-const LOGO_COUNT = 12;
+// Our logos: fantasy-logos/00.svg … 99.svg. A team holds its own; nobody else in the league can take it.
+const LOGO_COUNT = 100;
+const LOGO_CHOICE = 12;
 const LOGO_SIZE = 256;
 const LOGO_MAX_BYTES = 90000;
 const PRICE_LIMIT = 100;
@@ -145,6 +149,39 @@ export async function ensureFantasySeasonSchema(db) {
   if (await dbGet(db, "SELECT 1 AS found FROM fantasy_leagues WHERE id = 'CCL-2027'")) {
     await insertRounds(db, "CCL-2027", defaultRounds());
   }
+  await shareOutLogos(db);
+}
+
+const isSetLogo = (index) => Number.isInteger(index) && index >= 0 && index < LOGO_COUNT;
+
+// The numbers of our logos that no team has, in random order. teams: rows of fantasy_teams of one league.
+function freeLogos(teams) {
+  const taken = new Set(teams.filter((team) => (team.logo_kind || "set") === "set").map((team) => team.logo_index));
+  const free = Array.from({ length: LOGO_COUNT }, (_, index) => index).filter((index) => !taken.has(index));
+  for (let i = free.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [free[i], free[j]] = [free[j], free[i]];
+  }
+  return free;
+}
+
+// Teams from before the logos were unique: the first one keeps a logo, the others get a free one.
+async function shareOutLogos(db) {
+  for (const league of (await dbAll(db, "SELECT id, stages FROM fantasy_leagues")).filter((row) => text(row.stages).split(",").includes("Main"))) {
+    const teams = await dbAll(db, "SELECT id, logo_kind, logo_index FROM fantasy_teams WHERE upper(trim(league_id)) = upper(trim(?)) ORDER BY id", [league.id]);
+    const free = freeLogos(teams);
+    const taken = new Set();
+    for (const team of teams) {
+      const own = (team.logo_kind || "set") === "set";
+      if (own && isSetLogo(team.logo_index) && !taken.has(team.logo_index)) {
+        taken.add(team.logo_index);
+        continue;
+      }
+      const index = own ? free.pop() ?? null : null;
+      await dbRun(db, "UPDATE fantasy_teams SET logo_kind = ?, logo_index = ? WHERE id = ?", [own ? "set" : team.logo_kind, index, team.id]);
+    }
+  }
+  await dbRun(db, "CREATE UNIQUE INDEX IF NOT EXISTS idx_fantasy_teams_logo ON fantasy_teams(league_id, logo_index) WHERE logo_kind = 'set' AND logo_index IS NOT NULL");
 }
 
 // ---- Loading
@@ -245,11 +282,6 @@ export async function loadSeason(db, league, now) {
     )),
   ]);
   const matches = rawMatches.map((match) => ({ ...match, round: roundOfMatch(match, rounds) }));
-  if (league.is_test) {
-    for (const match of matches) {
-      for (const id of [match.player_1_id, match.player_2_id]) if (match.stage === "Main") labels.set(id, match.group_name);
-    }
-  }
   const index = indexMatches(matches);
   const status = getFantasyStatus(league, now);
   const over = rounds.length > 0 && nowMs >= timeOf(rounds.at(-1).ends_at);
@@ -326,8 +358,9 @@ function logoView(team) {
   if (team.logo_kind === "upload" && team.logo_updated_at) {
     return { kind: "image", url: `/public/fantasy/logos/${team.id}.webp?v=${Date.parse(team.logo_updated_at) || 0}` };
   }
-  const index = Number.isInteger(team.logo_index) ? team.logo_index : Number(team.id) % LOGO_COUNT;
-  return { kind: "set", index };
+  if (team.logo_kind !== "google" && team.logo_kind !== "upload" && isSetLogo(team.logo_index)) return { kind: "set", index: team.logo_index };
+  // All our logos are taken, or the Google photo is gone.
+  return { kind: "letter", letter: [...text(team.team_name)][0]?.toUpperCase() || "?" };
 }
 
 const stintView = (row) => ({
@@ -455,7 +488,6 @@ const matchView = (season) => (match) => ({
   id: match.id,
   round: match.round,
   stage: match.stage,
-  group: text(match.group_name) || null,
   name: text(match.round_name) || null,
   format: text(match.duel_format) || "Bo3",
   p1: text(match.player_1_id),
@@ -497,6 +529,8 @@ export function registerFantasySeasonRoutes(app, {
   logAuditEvent = null,
   logger = console,
   now = () => new Date(),
+  // GG Elo before July 2026 for the starting prices; replaced in tests.
+  priceHistory = undefined,
   // The uploaded logo as a square WebP; replaced in tests.
   resizeLogo = async (buffer) => {
     const { default: sharp } = await import("sharp");
@@ -649,6 +683,19 @@ export function registerFantasySeasonRoutes(app, {
     }
   });
 
+  // Our logos, the same for every league. A changed picture needs a new number: browsers keep them for a week.
+  app.get("/public/fantasy/logo-set/:file", async (req, res) => {
+    const [, number] = /^(\d{2})\.svg$/.exec(req.params.file) || [];
+    if (!number) return res.status(404).json({ ok: false, message: "Logo not found" });
+    try {
+      const image = await readFile(new URL(`./fantasy-logos/${number}.svg`, import.meta.url));
+      res.set({ "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff" });
+      return res.send(image);
+    } catch (error) {
+      return fail(res, error, "Failed to load the logo");
+    }
+  });
+
   // ---- The old page knows only the trial rules: for a main stage league it can read the players, nothing else.
   app.get("/public/fantasy/:leagueId", async (req, res, next) => {
     try {
@@ -701,9 +748,52 @@ export function registerFantasySeasonRoutes(app, {
     return { slot, price };
   };
 
+  // ---- Logos
+
+  const readPicture = async (value) => {
+    const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(value || ""));
+    const buffer = match ? Buffer.from(match[2], "base64") : null;
+    if (!buffer?.length) throw requestError(400, "Choose a JPG, PNG or WebP picture");
+    if (buffer.length > LOGO_MAX_BYTES) throw requestError(400, "The picture is too large");
+    try {
+      return await resizeLogo(buffer);
+    } catch (_error) {
+      throw requestError(400, "This picture could not be opened. Choose another one");
+    }
+  };
+
+  // body.logo: { kind: "set", index }, { kind: "google" } or { kind: "upload", image }; without image the picture
+  // uploaded before stays. Returns null when there is none.
+  const readLogo = async (body) => {
+    const logo = body?.logo && typeof body.logo === "object" ? body.logo : null;
+    if (!logo) return null;
+    if (!["set", "google", "upload"].includes(logo.kind)) throw requestError(400, "Unknown logo");
+    const index = logo.kind === "set" ? Number(logo.index ?? -1) : null;
+    if (logo.kind === "set" && !isSetLogo(index)) throw requestError(400, "Unknown logo");
+    return { kind: logo.kind, index, image: logo.kind === "upload" && logo.image ? await readPicture(logo.image) : null };
+  };
+  const checkLogo = (logo, season, mine) => {
+    if (logo?.kind === "upload" && !logo.image && !mine?.team.logo_updated_at) throw requestError(400, "Choose a picture");
+    const holder = logo?.kind === "set" && season.teams.find(({ team }) => (team.logo_kind || "set") === "set" && team.logo_index === logo.index);
+    if (holder && holder !== mine) throw requestError(409, "Another team has just taken this logo. Choose another one", { logo_taken: true });
+  };
+  // With a Google photo or an own picture the team gives its place in our set back.
+  const writeLogo = async (teamId, logo) => {
+    await dbRun(db, "UPDATE fantasy_teams SET logo_kind = ?, logo_index = ? WHERE id = ?", [logo.kind, logo.index, teamId]);
+    if (!logo.image) return;
+    // The wall clock, not the league's: it makes the address of the picture new.
+    await dbRun(
+      db,
+      `INSERT INTO fantasy_logos (team_id, image, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (team_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`,
+      [teamId, logo.image, now().toISOString()]
+    );
+  };
+  const randomLogo = (season) => ({ kind: "set", index: freeLogos(season.teams.map(({ team }) => team))[0] ?? null });
+
   // Before the main deadline: Save, as often as wanted; a player whose first match has started can neither leave
   // nor join. After it: Save keeps a late draft, Commit puts it in the game for good.
-  const saveTeam = (req, league, { commit }) => change(req, league, async ({ season, mine, accountId, at }) => {
+  const saveTeam = (req, league, { commit, sentLogo }) => change(req, league, async ({ season, mine, accountId, at }) => {
     if (season.over) throw requestError(409, "The season is over");
     if (commit && season.building) throw requestError(409, "Until the main deadline a full team enters the game by itself");
     if (mine?.plays) throw requestError(409, "Your team is in the game: change it with a transfer");
@@ -735,6 +825,10 @@ export function registerFantasySeasonRoutes(app, {
     const cost = sumHalves(picks.map((pick) => pick.price));
     if (halves(cost) > halves(league.budget)) throw requestError(400, `The team costs ${cost}, over the budget of ${league.budget}`);
 
+    // A new team without a chosen logo gets a free one.
+    const logo = mine ? null : sentLogo || randomLogo(season);
+    checkLogo(logo, season, mine);
+
     const entryType = season.building ? "main" : "late";
     const lockedAt = commit ? at : null;
     return async () => {
@@ -759,6 +853,7 @@ export function registerFantasySeasonRoutes(app, {
           if (isUniqueViolation(error)) throw requestError(409, "You already have a team; reload the page");
           throw error;
         }
+        await writeLogo(teamId, logo);
       }
       for (const pick of picks) {
         const rounds = season.building ? { from_round: 1, skip_rounds: [] } : lateStint(pick.player_id, season);
@@ -775,59 +870,40 @@ export function registerFantasySeasonRoutes(app, {
   });
 
   app.put("/fantasy/:leagueId/season/team", requireAuthenticated, requireTrustedJsonRequest, forSeason("Failed to save the team", async (req, res, league) => {
-    await saveTeam(req, league, { commit: false });
+    await saveTeam(req, league, { commit: false, sentLogo: await readLogo(req.body) });
     return answer(req, res, league);
   }));
   app.post("/fantasy/:leagueId/season/team/commit", requireAuthenticated, requireTrustedJsonRequest, forSeason("Failed to confirm the team", async (req, res, league) => {
-    await saveTeam(req, league, { commit: true });
+    await saveTeam(req, league, { commit: true, sentLogo: await readLogo(req.body) });
     return answer(req, res, league);
   }));
 
   // ---- Name and logo, at any time
 
-  const readLogo = async (value) => {
-    const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(value || ""));
-    const buffer = match ? Buffer.from(match[2], "base64") : null;
-    if (!buffer?.length) throw requestError(400, "Choose a JPG, PNG or WebP picture");
-    if (buffer.length > LOGO_MAX_BYTES) throw requestError(400, "The picture is too large");
-    try {
-      return await resizeLogo(buffer);
-    } catch (_error) {
-      throw requestError(400, "This picture could not be opened. Choose another one");
-    }
-  };
-
   app.put("/fantasy/:leagueId/season/brand", requireAuthenticated, requireTrustedJsonRequest, forSeason("Failed to save the name and logo", async (req, res, league) => {
     const name = text(req.body?.team_name);
     if (!name) throw requestError(400, "Enter a team name");
     if (name.length > TEAM_NAME_MAX) throw requestError(400, `Team name must be at most ${TEAM_NAME_MAX} characters`);
-    const logo = req.body?.logo && typeof req.body.logo === "object" ? req.body.logo : null;
-    if (logo && !["set", "google", "upload"].includes(logo.kind)) throw requestError(400, "Unknown logo");
-    const index = Number(logo?.index);
-    if (logo?.kind === "set" && !(Number.isInteger(index) && index >= 0 && index < LOGO_COUNT)) throw requestError(400, "Unknown logo");
-    const image = logo?.kind === "upload" && logo.image ? await readLogo(logo.image) : null;
-    await change(req, league, async ({ mine }) => {
+    const logo = await readLogo(req.body);
+    await change(req, league, async ({ season, mine }) => {
       if (!mine) throw requestError(404, "Save your team first");
       const { id } = mine.team;
-      if (logo?.kind === "upload" && !image && !mine.team.logo_updated_at) throw requestError(400, "Choose a picture");
+      checkLogo(logo, season, mine);
       return async () => {
         await dbRun(db, "UPDATE fantasy_teams SET team_name = ? WHERE id = ?", [name, id]);
-        if (logo) {
-          await dbRun(db, "UPDATE fantasy_teams SET logo_kind = ?, logo_index = COALESCE(?, logo_index) WHERE id = ?", [logo.kind, logo.kind === "set" ? index : null, id]);
-        }
-        if (image) {
-          // The wall clock, not the league's: it makes the address of the picture new.
-          await dbRun(
-            db,
-            `INSERT INTO fantasy_logos (team_id, image, updated_at) VALUES (?, ?, ?)
-             ON CONFLICT (team_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`,
-            [id, image, now().toISOString()]
-          );
-        }
+        if (logo) await writeLogo(id, logo);
         auditTeam(req, league, id, "branded", { team_name: { old: mine.team.team_name, new: name }, ...(logo ? { logo: { new: logo.kind } } : {}) });
       };
     });
     return answer(req, res, league);
+  }));
+
+  // What the page offers: 12 random logos nobody has, the team's own one first.
+  app.get("/fantasy/:leagueId/season/logos", requireAuthenticated, forSeason("Failed to load the logos", async (req, res, league) => {
+    const teams = await dbAll(db, "SELECT user_id, logo_kind, logo_index FROM fantasy_teams WHERE upper(trim(league_id)) = upper(trim(?))", [league.id]);
+    const mine = teams.find((team) => Number(team.user_id) === userId(req.user));
+    const own = mine && (mine.logo_kind || "set") === "set" && isSetLogo(mine.logo_index) ? [mine.logo_index] : [];
+    return res.json({ ok: true, logos: [...own, ...freeLogos(teams)].slice(0, LOGO_CHOICE) });
   }));
 
   // ---- Transfers and the Wildcard
@@ -1077,11 +1153,18 @@ export function registerFantasySeasonRoutes(app, {
   })));
 
   app.post("/fantasy/:leagueId/teams/:teamId/logo-reset", requireAuthenticated, requireTrustedJsonRequest, forSeason("Failed to remove the logo", admin(async (req, res, league) => {
-    const team = await dbGet(db, "SELECT id FROM fantasy_teams WHERE id = ? AND upper(trim(league_id)) = upper(trim(?))", [Number(req.params.teamId), league.id]);
-    if (!team) throw requestError(404, "Team not found");
-    await dbRun(db, "UPDATE fantasy_teams SET logo_kind = 'set' WHERE id = ?", [team.id]);
-    await dbRun(db, "DELETE FROM fantasy_logos WHERE team_id = ?", [team.id]);
-    auditTeam(req, league, team.id, "logo_reset", { logo: { new: "set" } });
+    const id = Number(req.params.teamId);
+    await serial(async () => {
+      const teams = await dbAll(db, "SELECT id, logo_kind, logo_index FROM fantasy_teams WHERE upper(trim(league_id)) = upper(trim(?))", [league.id]);
+      const team = teams.find((row) => row.id === id);
+      if (!team) throw requestError(404, "Team not found");
+      if ((team.logo_kind || "set") === "set") return;
+      await inTransaction(db, async () => {
+        await writeLogo(id, { kind: "set", index: freeLogos(teams)[0] ?? null });
+        await dbRun(db, "DELETE FROM fantasy_logos WHERE team_id = ?", [id]);
+      });
+    });
+    auditTeam(req, league, id, "logo_reset", { logo: { new: "set" } });
     return res.json({ ok: true });
   })));
 
@@ -1188,15 +1271,22 @@ export function registerFantasySeasonRoutes(app, {
     };
   };
 
-  // Every player by the GG Elo they have now. A player without an Elo keeps the price they have.
-  const eloPrices = async (league, body) => {
+  // The starting prices by Fantasy Elo (fantasy-prices.js). A player it does not know keeps the price they have.
+  // How prices change before a transfer window is not decided yet, so this works only until the teams lock.
+  const startPrices = async (league, body) => {
+    if (text(body?.from) && text(body.from) !== "now") throw requestError(400, "Starting prices can only start now. For a transfer window upload a CSV");
+    if (!["upcoming", "open"].includes(getFantasyStatus(league, clockOf(league)))) throw requestError(409, "The teams are locked: upload a CSV to change prices");
     const slots = await loadLeagueSlots(db, league);
-    const effective = await priceTime(league, body?.from);
+    const known = await loadStartPrices(db, slots, priceHistory);
+    const effective = await priceTime(league, "now");
     const current = await loadPrices(db, league.id, effective);
-    const list = slots.map((slot) => ({
-      slot_id: slot.slot_id, stage: "Main", player: slot.bga_nickname || slot.player_id, elo: slot.gg_elo === null ? null : Math.round(slot.gg_elo),
-      price: priceByElo(slot.gg_elo), old_price: current.get(idKey(slot.slot_id))?.price ?? null,
-    })).filter((row) => row.price !== null);
+    const list = slots.filter((slot) => known.has(idKey(slot.slot_id))).map((slot) => {
+      const { elo, price } = known.get(idKey(slot.slot_id));
+      return {
+        slot_id: slot.slot_id, stage: "Main", player: slot.bga_nickname || slot.player_id, elo: Math.round(slot.gg_elo),
+        fantasy_elo: Math.round(elo), price, old_price: current.get(idKey(slot.slot_id))?.price ?? null,
+      };
+    });
     return pricePlan({ slots, current, effective, issues: [], list });
   };
 
@@ -1240,9 +1330,9 @@ export function registerFantasySeasonRoutes(app, {
     return pricePlan({ slots, current, effective, issues, list: [...prices.values()] });
   };
 
-  // { csv, from: "now" | round number, apply } or { elo: true, from, apply } for prices by GG Elo. Without apply: only what would change.
+  // { csv, from: "now" | round number, apply } or { start: true, apply } for the starting prices. Without apply: only what would change.
   app.post("/fantasy/:leagueId/prices", requireAuthenticated, requireTrustedJsonRequest, forSeason("Failed to import the prices", admin(async (req, res, league) => {
-    const plan = req.body?.elo === true ? await eloPrices(league, req.body) : await readPrices(league, req.body);
+    const plan = req.body?.start === true ? await startPrices(league, req.body) : await readPrices(league, req.body);
     if (req.body?.apply !== true) return res.json({ ok: true, applied: false, ...plan });
     if (plan.issues.length) throw requestError(400, plan.issues.join(". "));
     await serial(() => inTransaction(db, async () => {
@@ -1267,7 +1357,7 @@ export function registerFantasySeasonRoutes(app, {
   app.post("/fantasy/:leagueId/test-league", requireAuthenticated, requireTrustedJsonRequest, forSeason("Failed to create the test league", async (req, res, league) => {
     if (!isGlobalAdmin(req.user)) throw requestError(403, "Only site admins can do this");
     if (league.is_test) throw requestError(400, "Reset the test league from the real one");
-    const created = await serial(() => resetTestLeague(db, league, { now: now(), actor: actorLabel(req.user), insertRounds }));
+    const created = await serial(() => resetTestLeague(db, league, { now: now(), actor: actorLabel(req.user), insertRounds, priceHistory }));
     return res.json({ ok: true, league_id: created });
   }));
 
