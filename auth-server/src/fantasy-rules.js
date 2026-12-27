@@ -45,14 +45,17 @@ export function underdogMultiplier(diff) {
 export const PRICE_MIN = 5;
 export const PRICE_MAX = 20;
 
+// The harder ways into the main stage; Q2 and a direct place give nothing.
+const QUALIFIER_BONUS = { Q1: 15, Q3: 60 };
+
 // Fantasy Elo: how strong a player is expected to be in the main stage. The scheme by adrear, agreed on 27 December
-// 2026 (tab "Pricing method" of the sheet "CCL Fantasy. Players price").
+// 2026 (sheet "CCL Fantasy. Players price", column "Fantasy Elo (Q3 +60)", details on the tab "Pricing method").
 // average, now: GG Elo, the average of 2026 and today's; duels, duelsYear: Elo duels ever and in 2026;
 // from: the stage the player came from; bgaPeak: the best BGA Elo of 2026, or null.
 export function fantasyElo({ average, now, duels, duelsYear, from, bgaPeak }) {
   const base = (average + now) / 2;
   const experience = 20 * (1 - Math.exp(-duels / 40)) + 20 * (1 - Math.exp(-duelsYear / 15));
-  const qualifier = ["Q1", "Q3"].includes(from) ? 15 : 0;
+  const qualifier = QUALIFIER_BONUS[from] ?? 0;
   // The BGA Elo against the one usual for this GG Elo. It says more about players with few duels.
   const bga = bgaPeak === null || bgaPeak === undefined ? 0
     : (bgaPeak - (729.1 + 0.523 * (base - 1584))) * (0.15 + 0.2 * Math.exp(-duels / 25));
