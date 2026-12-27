@@ -39,7 +39,7 @@ function failure(code, message) {
 const hashOf = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 // RFC 4180: quoted fields, "" inside quotes, CRLF or LF, an optional BOM. Returns objects keyed by the header.
-export function parseCsv(source) {
+export function parseCsv(source, { required = REQUIRED_COLUMNS, delimiter = "," } = {}) {
   const input = String(source ?? "").replace(/^﻿/, "");
   const records = [];
   let record = [];
@@ -58,7 +58,7 @@ export function parseCsv(source) {
       }
     } else if (char === "\"") {
       quoted = true;
-    } else if (char === ",") {
+    } else if (char === delimiter) {
       record.push(field);
       field = "";
     } else if (char === "\n" || char === "\r") {
@@ -78,7 +78,7 @@ export function parseCsv(source) {
   }
   const [header = [], ...body] = records.filter((row) => row.some((value) => text(value) !== ""));
   const columns = header.map(text);
-  const missing = REQUIRED_COLUMNS.filter((column) => !columns.includes(column));
+  const missing = required.filter((column) => !columns.includes(column));
   if (missing.length) throw failure("INVALID_CSV", `The CSV has no column ${missing.join(", ")}`);
   return body.map((row) => Object.fromEntries(columns.map((column, index) => [column, row[index] ?? ""])));
 }

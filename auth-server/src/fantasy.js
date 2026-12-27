@@ -130,7 +130,7 @@ export const SEED_LEAGUES = [
     team_size: 5,
     budget: 50,
     // The qualifiers end on December 27.
-    opens_at: "2026-12-28T00:00:00.000Z",
+    opens_at: "2026-12-28T12:00:00.000Z",
     main_deadline: "2027-01-08T23:59:59.000Z",
     late_deadline: null,
   },
@@ -142,24 +142,24 @@ export const BGA_NICKNAME_MAX = 40;
 export const DEACTIVATION_REASON_MAX = 300;
 const LEAGUE_NAME_MAX = 80;
 
-const text = (value) => String(value ?? "").trim().replace(/\s+/g, " ");
-const idKey = (value) => text(value).toUpperCase();
+export const text = (value) => String(value ?? "").trim().replace(/\s+/g, " ");
+export const idKey = (value) => text(value).toUpperCase();
 // Prices are in steps of 0.5: sums are counted in halves, so no float error decides a budget.
-const halves = (price) => Math.round(Number(price) * 2);
+export const halves = (price) => Math.round(Number(price) * 2);
 
-function dbGet(db, sql, params = []) {
+export function dbGet(db, sql, params = []) {
   return new Promise((resolve, reject) => {
     db.get(sql, params, (error, row) => (error ? reject(error) : resolve(row || null)));
   });
 }
 
-function dbAll(db, sql, params = []) {
+export function dbAll(db, sql, params = []) {
   return new Promise((resolve, reject) => {
     db.all(sql, params, (error, rows) => (error ? reject(error) : resolve(rows || [])));
   });
 }
 
-function dbRun(db, sql, params = []) {
+export function dbRun(db, sql, params = []) {
   return new Promise((resolve, reject) => {
     db.run(sql, params, function onRun(error) {
       if (error) reject(error);
@@ -168,13 +168,13 @@ function dbRun(db, sql, params = []) {
   });
 }
 
-function dbExec(db, sql) {
+export function dbExec(db, sql) {
   return new Promise((resolve, reject) => {
     db.exec(sql, (error) => (error ? reject(error) : resolve()));
   });
 }
 
-async function inTransaction(db, work) {
+export async function inTransaction(db, work) {
   await dbRun(db, "BEGIN IMMEDIATE TRANSACTION");
   try {
     const result = await work();
@@ -186,11 +186,11 @@ async function inTransaction(db, work) {
   }
 }
 
-function requestError(status, message, extra = {}) {
+export function requestError(status, message, extra = {}) {
   return Object.assign(new Error(message), { status, extra });
 }
 
-const isUniqueViolation = (error) => String(error?.code) === "SQLITE_CONSTRAINT" && /UNIQUE/i.test(String(error?.message));
+export const isUniqueViolation = (error) => String(error?.code) === "SQLITE_CONSTRAINT" && /UNIQUE/i.test(String(error?.message));
 
 export async function ensureFantasySchema(db) {
   await dbExec(db, FANTASY_SQL);
@@ -199,6 +199,12 @@ export async function ensureFantasySchema(db) {
   for (const column of ["claimed_bga_nickname", "deactivated_at", "deactivation_reason", "deactivated_by"]) {
     if (!teamColumns.has(column)) await dbRun(db, `ALTER TABLE fantasy_teams ADD COLUMN ${column} TEXT`);
   }
+  // The main stage league was first seeded to open at midnight; a date changed by an admin stays.
+  await dbRun(
+    db,
+    `UPDATE fantasy_leagues SET opens_at = '2026-12-28T12:00:00.000Z'
+     WHERE id = 'CCL-2027' AND opens_at = '2026-12-28T00:00:00.000Z' AND updated_by = 'seed'`
+  );
   for (const league of SEED_LEAGUES) {
     await dbRun(
       db,
@@ -234,11 +240,11 @@ export async function loadLeague(db, leagueId) {
 }
 
 // The main stage league: its players are the CCL participants of the League Stage.
-const isMainStageLeague = (league) => league.stages.includes("Main");
+export const isMainStageLeague = (league) => league.stages.includes("Main");
 
 // SQL condition for the tournament_players rows (alias tp) of the league: slots that entered at its stages and,
 // for the main stage, the Q slots that qualified. A qualifier joins the pool as soon as league_status is set.
-function leagueSlotCondition(league) {
+export function leagueSlotCondition(league) {
   const entered = `tp.entry_stage IN (${league.stages.map(() => "?").join(", ")})`;
   return {
     sql: isMainStageLeague(league) ? `(${entered} OR tp.league_status = 'qualified')` : entered,
@@ -312,14 +318,14 @@ export function normalizeClaimedNickname(body) {
   return { value: nickname || null };
 }
 
-const DEACTIVATED_MESSAGE = "Your team has been deactivated by the league organisers and cannot be changed";
+export const DEACTIVATED_MESSAGE = "Your team has been deactivated by the league organisers and cannot be changed";
 
 // An account is linked to BGA when it has a player profile (users.bga_id → profiles).
-const hasLinkedBga = (user) => Boolean(text(user?.player_id));
+export const hasLinkedBga = (user) => Boolean(text(user?.player_id));
 
 // The claimed nickname to store for a team: none for a linked account; otherwise the one sent,
 // else the one saved before. Without either the team cannot be saved.
-function claimedNicknameFor(user, sent, existing) {
+export function claimedNicknameFor(user, sent, existing) {
   if (hasLinkedBga(user)) return null;
   const nickname = sent || text(existing?.claimed_bga_nickname) || null;
   if (!nickname) {
@@ -356,7 +362,7 @@ export function normalizeLeagueSettings(body, current) {
     }
     value.budget = budget;
   }
-  for (const field of ["opens_at", "main_deadline", "late_deadline"]) {
+  for (const field of ["opens_at", "main_deadline", "late_deadline", "reveal_at"]) {
     if (!Object.prototype.hasOwnProperty.call(input, field)) continue;
     const parsed = parseIsoTime(input[field], field);
     if (parsed.error) return parsed;
@@ -499,7 +505,7 @@ async function loadFantasyPlayers(db, league, at) {
     .sort((left, right) => (right.price ?? 0) - (left.price ?? 0) || String(left.nickname).localeCompare(String(right.nickname)));
 }
 
-async function loadTeam(db, leagueId, userId) {
+export async function loadTeam(db, leagueId, userId) {
   return dbGet(
     db,
     "SELECT * FROM fantasy_teams WHERE upper(trim(league_id)) = upper(trim(?)) AND user_id = ?",
@@ -522,7 +528,7 @@ async function loadTeamPlayers(db, teamId) {
 // the loser gets the games they won (1:2 → 1, 0:2 → 0).
 export const matchPoints = (own, opp) => (own > opp ? Math.max(0, 3 - opp) : own);
 
-const timeOf = (value) => {
+export const timeOf = (value) => {
   const time = Date.parse(text(value));
   return Number.isFinite(time) ? time : null;
 };
@@ -765,12 +771,12 @@ async function loadLeagueScores(db, league, current) {
   };
 }
 
-function userId(user) {
+export function userId(user) {
   const id = Number(user?.id);
   return user?.id != null && Number.isInteger(id) ? id : null;
 }
 
-const isGlobalAdmin = (user) => Number(user?.admin) === 1;
+export const isGlobalAdmin = (user) => Number(user?.admin) === 1;
 
 export async function hasFantasyLeagueAccess(db, user, leagueId) {
   if (!user) return false;
@@ -785,16 +791,16 @@ export async function hasFantasyLeagueAccess(db, user, leagueId) {
   return Number(row?.allowed) === 1;
 }
 
-function actorLabel(user) {
+export function actorLabel(user) {
   return text(user?.email) || (userId(user) !== null ? `user:${userId(user)}` : null);
 }
 
 // The name shown for a team owner: the linked BGA nickname, else the account name.
-function ownerName(user) {
+export function ownerName(user) {
   return text(user?.player_id ? user?.bga_nickname : "") || text(user?.name) || null;
 }
 
-function leagueView(league, status) {
+export function leagueView(league, status) {
   return {
     id: league.id,
     tournament_id: league.tournament_id,
@@ -802,6 +808,8 @@ function leagueView(league, status) {
     opens_at: league.opens_at,
     main_deadline: league.main_deadline,
     late_deadline: league.late_deadline,
+    // Main stage league only (fantasy-season.js): when the teams become public.
+    ...(league.reveal_at ? { reveal_at: league.reveal_at } : {}),
     stages: league.stages,
     team_size: league.team_size,
     budget: league.budget,
