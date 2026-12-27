@@ -1570,11 +1570,53 @@
       return { row, focus: null };
     };
 
+    // The main stage league: the rounds a player is in the team for, e.g. ", R1–R3, not R2".
+    const roundsText = (player) => {
+      if (!player.from_round) return "";
+      const span = player.to_round === null ? (player.from_round > 1 ? `, from R${player.from_round}` : "") : `, R${player.from_round}–R${player.to_round}`;
+      return `${span}${player.skip_rounds.length ? `, not ${player.skip_rounds.map((round) => `R${round}`).join(", ")}` : ""}`;
+    };
+
+    // Decided by hand: one round of one player does not count for the team, or counts again.
+    const createManualTools = (team) => {
+      const wrap = el("div", "fl-tools");
+      const playerSelect = el("select", "cp-tournament-config-input");
+      playerSelect.setAttribute("aria-label", "Player");
+      team.players.forEach((player) => {
+        const option = el("option", "", player.player || player.slot_id);
+        option.value = player.stint_id;
+        playerSelect.appendChild(option);
+      });
+      const roundInput = el("input", "cp-tournament-config-input");
+      Object.assign(roundInput, { type: "number", min: 1, max: 10, placeholder: "Round 1–10" });
+      roundInput.setAttribute("aria-label", "Round number, 6 to 10 are the playoffs");
+      const send = (skip) => {
+        const round = Number(roundInput.value);
+        const name = playerSelect.selectedOptions[0]?.textContent;
+        if (!round || !window.confirm(`Round ${round} of ${name} will ${skip ? "not count" : "count"} for "${team.team_name}". Save?`)) return;
+        run(() => post(team, "skip", { stint_id: Number(playerSelect.value), round, skip }), "Saved.", "Failed to save.");
+      };
+      const button = (text, onClick) => {
+        const node = el("button", "cp-btn cp-btn-secondary", text);
+        node.type = "button";
+        node.disabled = busy;
+        node.addEventListener("click", onClick);
+        return node;
+      };
+      if (team.players.length) wrap.append(playerSelect, roundInput, button("Do not count", () => send(true)), button("Count", () => send(false)));
+      if (team.logo_kind !== "set") {
+        wrap.appendChild(button("Remove logo", () => {
+          if (window.confirm(`Remove the logo of "${team.team_name}"? The team gets one of our logos.`)) run(() => post(team, "logo-reset", {}), "Logo removed.", "Failed to remove the logo.");
+        }));
+      }
+      return wrap;
+    };
+
     const renderDetailsRow = (team) => {
       const row = el("tr", "cp-ccl-registration-details");
       const details = el("dl", "cp-ccl-registration-details-list");
       const players = team.players.map((player) => (
-        `${player.player || player.slot_id} (${player.price_at_pick}${player.points === null ? "" : `, ${player.points} pts`})`
+        `${player.player || player.slot_id} (${player.price_at_pick}${player.points === null ? "" : `, ${player.points} pts`}${roundsText(player)})`
       )).join(", ");
       [
         ["Account", accountText(team)],
@@ -1588,7 +1630,9 @@
       ].filter(([, value]) => value).forEach(([label, value]) => {
         details.append(el("dt", "", label), el("dd", "", value));
       });
-      addCell(row, details).colSpan = 5;
+      const cell = addCell(row, details);
+      cell.colSpan = 5;
+      if (league.reveal_at) cell.appendChild(createManualTools(team));
       return row;
     };
 
@@ -1645,6 +1689,182 @@
   }
 
   // ---- Pages
+
+  // ---- Main stage league: prices and rounds (auth-server/src/fantasy-season.js)
+
+  function createSection(titleText) {
+    const root = el("section", "cp-tournament-section cp-ccl cp-ccl--admin");
+    const head = el("div", "cp-tournament-section-head");
+    const tools = el("div", "fl-tools");
+    const status = el("div", "cp-edit-error");
+    const body = el("div", "cp-ccl-body");
+    head.append(el("div", "cp-tournament-section-title", titleText), tools);
+    root.append(head, status, body);
+    const setStatus = (message, success = false) => {
+      status.textContent = message;
+      status.className = success ? "cp-edit-success" : "cp-edit-error";
+    };
+    const button = (text, onClick, primary = false) => {
+      const node = el("button", `cp-btn ${primary ? "cp-btn-primary" : "cp-btn-secondary"}`, text);
+      node.type = "button";
+      node.addEventListener("click", async () => {
+        setStatus("");
+        root.querySelectorAll("button").forEach((item) => { item.disabled = true; });
+        try {
+          await onClick();
+        } catch (error) {
+          setStatus(error?.message || "Something went wrong.");
+        } finally {
+          root.querySelectorAll("button").forEach((item) => { item.disabled = false; });
+        }
+      });
+      return node;
+    };
+    const table = (headers, rows) => {
+      const wrap = el("div", "cp-ccl-table-wrap");
+      const node = el("table", "cp-ccl-table");
+      const headRow = el("tr");
+      headers.forEach((text) => headRow.appendChild(el("th", "", text)));
+      const thead = el("thead");
+      thead.appendChild(headRow);
+      const tbody = el("tbody");
+      rows.forEach((cells) => {
+        const tr = el("tr");
+        cells.forEach((content) => {
+          const td = el("td");
+          if (content instanceof Node) td.appendChild(content);
+          else td.textContent = String(content ?? "");
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      node.append(thead, tbody);
+      wrap.appendChild(node);
+      return wrap;
+    };
+    return { root, tools, body, setStatus, button, table };
+  }
+
+  // Prices by GG Elo in one step, or a CSV with the columns player (or player_id) and price. Both show what
+  // changes before anything is saved.
+  function createPricesSection(league) {
+    const { root, tools, body, setStatus, button, table } = createSection("Prices");
+    const start = el("select", "cp-tournament-config-input");
+    start.style.width = "auto";
+    start.setAttribute("aria-label", "When the prices start");
+    const file = el("input");
+    Object.assign(file, { type: "file", accept: ".csv,text/csv", hidden: true });
+    let state = null;
+
+    const post = (payload) => request(leagueUrl(league.id, "/prices"), { method: "POST", body: JSON.stringify({ ...payload, from: start.value }) });
+    const showCurrent = () => {
+      const priced = state.players.filter((player) => player.price !== null).length;
+      body.innerHTML = "";
+      body.appendChild(el("div", "cp-ccl-muted", `${priced} of ${state.players.length} players have a price.${state.planned.map((item) => ` ${item.prices} new prices start ${formatUtc(item.effective_from)}.`).join("")}`));
+    };
+    const load = async () => {
+      state = await request(leagueUrl(league.id, "/prices"));
+      const chosen = start.value;
+      start.innerHTML = "";
+      [["now", "From now"], ...state.windows.map((item) => [String(item.number), `${item.name}: ${formatUtc(item.transfer_opens_at)}`])].forEach(([value, text]) => {
+        const option = el("option", "", text);
+        option.value = value;
+        start.appendChild(option);
+      });
+      if ([...start.options].some((option) => option.value === chosen)) start.value = chosen;
+      showCurrent();
+    };
+    const preview = async (payload) => {
+      const plan = await post(payload);
+      body.innerHTML = "";
+      const when = start.selectedOptions[0].textContent;
+      body.appendChild(el("div", "", `${plan.changes.length} prices change, ${plan.unchanged} stay. ${when}.`));
+      if (plan.missing.length) body.appendChild(el("div", "cp-edit-error", `Still without a price: ${plan.missing.join(", ")}`));
+      plan.issues.forEach((issue) => body.appendChild(el("div", "cp-edit-error", issue)));
+      const actions = el("div", "fl-tools");
+      if (plan.changes.length && !plan.issues.length) {
+        actions.appendChild(button("Save prices", async () => {
+          const saved = await post({ ...payload, apply: true });
+          await load();
+          setStatus(`${saved.changes.length} prices saved.`, true);
+        }, true));
+      }
+      actions.appendChild(button("Cancel", async () => showCurrent()));
+      body.appendChild(actions);
+      if (plan.changes.length) {
+        body.appendChild(table(["Player", "GG Elo", "Price now", "New price"], [...plan.changes].sort((a, b) => b.price - a.price).map((row) => [
+          row.player, row.elo ?? state.players.find((player) => player.nickname === row.player)?.elo ?? "", row.old_price ?? "—", row.price,
+        ])));
+      }
+    };
+
+    file.addEventListener("change", async () => {
+      const [chosen] = file.files;
+      file.value = "";
+      if (!chosen) return;
+      setStatus("");
+      try {
+        await preview({ csv: await chosen.text() });
+      } catch (error) {
+        setStatus(error?.message || "Failed to read the file.");
+      }
+    });
+    start.addEventListener("change", showCurrent);
+    tools.append(start, button("Prices by GG Elo", () => preview({ elo: true })), button("Upload CSV", async () => file.click()), button("Download CSV", async () => {
+      const cell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+      const rows = [["player", "player_id", "country", "elo", "price"], ...state.players.map((row) => [row.nickname, row.player_id, row.country, row.elo, row.price])];
+      const link = el("a");
+      link.href = URL.createObjectURL(new Blob([`\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`], { type: "text/csv" }));
+      link.download = `${league.id}-prices.csv`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    }), file);
+    body.textContent = "Loading prices...";
+    load().catch((error) => { body.textContent = ""; setStatus(error?.message || "Failed to load the prices."); });
+    return root;
+  }
+
+  // The rounds with their transfer windows, all in UTC. A round ends when the next one starts.
+  function createRoundsSection(league) {
+    const { root, tools, body, setStatus, button, table } = createSection("Rounds and transfer windows, UTC");
+    const FIELDS = ["starts_at", "transfer_opens_at", "transfer_closes_at"];
+    const load = async () => {
+      const data = await request(leagueUrl(league.id, "/rounds"));
+      body.innerHTML = "";
+      if (data.unmatched.length) {
+        body.appendChild(el("div", "cp-edit-error", `Matches without a round, they score nothing: ${data.unmatched.map((match) => `${match.stage} "${match.round_name || "no round name"}"`).join(", ")}. Set their round name, for example "Round 2" or "Quarter-final".`));
+      }
+      body.appendChild(table(["Round", "Starts", "Transfers open", "Transfers close", "Matches", ""], data.rounds.map((round) => {
+        const inputs = Object.fromEntries(FIELDS.map((field) => {
+          const input = el("input", "cp-tournament-config-input");
+          input.type = "datetime-local";
+          input.value = round[field] ? toDatetimeLocalFromUtc(round[field]) : "";
+          input.setAttribute("aria-label", `${round.name}: ${field.replace(/_/g, " ")}`);
+          return [field, input];
+        }));
+        const before = Object.fromEntries(FIELDS.map((field) => [field, inputs[field].value]));
+        const save = button("Save", async () => {
+          const changes = Object.fromEntries(FIELDS.filter((field) => inputs[field].value && inputs[field].value !== before[field]).map((field) => [field, toUtcIsoFromDatetimeLocal(inputs[field].value)]));
+          if (!Object.keys(changes).length) { setStatus("Nothing changed."); return; }
+          if (!window.confirm(`Change the times of ${round.name} for everyone?`)) return;
+          await request(leagueUrl(league.id, `/rounds/${round.number}`), { method: "PATCH", body: JSON.stringify(changes) });
+          await load();
+          setStatus(`${round.name} updated.`, true);
+        });
+        return [round.name, inputs.starts_at, round.transfer_opens_at ? inputs.transfer_opens_at : "—", round.transfer_closes_at ? inputs.transfer_closes_at : "—", round.matches, save];
+      })));
+    };
+    body.textContent = "Loading rounds...";
+    if (managed.can_manage_settings && !/-TEST$/i.test(league.id)) {
+      tools.appendChild(button("Create or restart the test league", async () => {
+        if (!window.confirm("The test league starts again from the beginning. The real league does not change. Go on?")) return;
+        await request(leagueUrl(league.id, "/test-league"), { method: "POST", body: "{}" });
+        setStatus("The test league is ready: open it from the link on the Fantasy League page.", true);
+      }));
+    }
+    load().catch((error) => { body.textContent = ""; setStatus(error?.message || "Failed to load the rounds."); });
+    return root;
+  }
 
   function showPage(title, count) {
     pageVersion += 1;
@@ -1753,6 +1973,8 @@
       main_deadline: dateRow("Main deadline, UTC", "main_deadline"),
       // A league without a late deadline (late_deadline = null) does not show it at all.
       ...(league.late_deadline ? { late_deadline: dateRow("Late deadline, UTC", "late_deadline") } : {}),
+      // The main stage league only: teams stay hidden until this time.
+      ...(league.reveal_at ? { reveal_at: dateRow("Teams reveal, UTC", "reveal_at") } : {}),
     };
     const initial = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.input.value]));
     form.append(
@@ -1766,6 +1988,7 @@
       fields.main_deadline.row
     );
     if (fields.late_deadline) form.appendChild(fields.late_deadline.row);
+    if (fields.reveal_at) form.appendChild(fields.reveal_at.row);
 
     const accessUsers = canManage ? createAccessUsersEditor(references.users, references.admins) : null;
     const setStatus = (message) => {
@@ -1788,7 +2011,7 @@
         if (input.value === initial[key]) return;
         if (key === "budget") changes[key] = Number(input.value);
         else if (key === "name") changes[key] = input.value.trim();
-        else if (key === "opens_at") changes[key] = toUtcIsoFromDatetimeLocal(input.value);
+        else if (key === "opens_at" || key === "reveal_at") changes[key] = toUtcIsoFromDatetimeLocal(input.value);
         else changes[key] = toDeadlineIso(input.value);
       });
       if (accessUsers.hasEmptyRow()) {
@@ -1800,8 +2023,8 @@
         setStatus("Nothing changed.");
         return;
       }
-      if ((changes.opens_at || changes.main_deadline || changes.late_deadline)
-        && !window.confirm("Changing the dates opens or closes team building for everyone. Save?")) return;
+      if ((changes.opens_at || changes.main_deadline || changes.late_deadline || changes.reveal_at)
+        && !window.confirm("Changing the dates opens or closes team building, or shows the teams, for everyone. Save?")) return;
       const version = pageVersion;
       setBusy(true);
       try {
@@ -1830,6 +2053,7 @@
     contentEl.innerHTML = "";
     contentEl.appendChild(form);
     if (accessUsers) contentEl.appendChild(accessUsers.root);
+    if (league.reveal_at) contentEl.append(createPricesSection(league), createRoundsSection(league));
     contentEl.appendChild(createTeamsSection(league));
   }
 

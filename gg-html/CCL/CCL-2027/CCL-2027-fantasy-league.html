@@ -1,0 +1,1635 @@
+<!-- CCL 2027 Fantasy League: League Stage and Playoffs. The qualifiers trial: CCL-2027-fantasy.html -->
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<div id="cclFantasyLeague"></div>
+
+<!-- Styles of the shadow root of the page and of its dialogs; not applied to the site itself -->
+<style id="cclFantasyLeagueStyles" media="not all">
+  a{color:#155d95}
+  a:hover{color:#165e93}
+  .ff,.ov{--ink:#172232;--mut:#5c6675;--bd:#e0e0e0;--ln:#edf1f6;--soft:#f6f8fb;--blue:#1a73b7;--bink:#155d95;--bl:#cfe1f3;--gs:#e8f6ef;--gi:#12633e;--gl:#9dd7b9;--red:#a83241;--rs:#fff0f2;--rl:#f0b8c1;--as:#fffbeb;--ai:#8a3d0c;--al:#e7c47a}
+  .ff{font-family:"Montserrat",sans-serif;color:#222;font-size:14px;line-height:1.45;max-width:778px;margin:0 auto;padding:10px 8px 32px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;box-sizing:border-box}
+  .ff.full{max-width:1440px}
+  .ff *,.mock *,.ov *{box-sizing:border-box}
+  .ff button,.ff input,.ff select,.ff textarea,.ov button,.ov input,.mock button{font-family:inherit}
+  .ff h1,.ff h2,.ff h3,.ff p,.ov h2,.ov h3,.ov p,.ff ul{margin:0}
+  button{cursor:pointer}
+  button:disabled{cursor:not-allowed}
+  .ff :focus-visible,.ov :focus-visible,.mock :focus-visible{outline:2px solid #1a73b7;outline-offset:2px}
+  .ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .fl{display:inline-block;width:18px;height:18px;flex:none;object-fit:contain}
+  .mock{background:#172232;color:#fff;font-family:"Montserrat",sans-serif;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;font-size:12px}
+  .mo{border:1px solid #4a5a70;border-radius:4px;background:transparent;color:#fff;padding:6px 12px;font-size:12px;line-height:1.3;text-align:left;min-height:44px}
+  .mo b{display:block;font-weight:700}
+  .mo.on,.mz.on{background:#fff;color:#172232;border-color:#fff}
+  .mzs{display:inline-flex;gap:6px;align-items:center;margin-left:8px}
+  .mz{border:1px solid #4a5a70;border-radius:4px;background:transparent;color:#fff;padding:6px 10px;font-size:12px;font-weight:700;min-height:44px}
+  .head{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,230px);gap:14px;align-items:center;padding:12px;border:1.5px solid #fff;border-radius:4px;background:linear-gradient(135deg,#f4ded8 0%,#fff4f0 100%);box-shadow:0 4px 14px rgba(102,50,42,.08);color:#000}
+  .head h1{font-size:18px;font-weight:700;line-height:1.2}
+  .head p{font-size:13px;margin-top:4px}
+  .clk{padding:5px 8px;border:1px solid #c8ced8;border-radius:4px;background:#fff;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+  .cl{font-size:12px;font-weight:700;margin-bottom:5px}
+  .cat{font-size:11px;margin-top:4px;color:#3d3230}
+  .tabs{display:flex;flex-wrap:wrap;gap:7px}
+  .tab{min-height:34px;padding:4px 14px;border:1px solid var(--bl);border-radius:4px;background:#fff;color:var(--bink);font-size:13px;font-weight:700}
+  .tab:hover{background:#f3f8fd}
+  .tab.active{border-color:var(--blue);background:var(--blue);color:#fff}
+  .fv{margin-left:auto;display:inline-flex;gap:6px;align-items:center;min-height:34px;padding:4px 10px;border:1px solid #c8ced8;border-radius:4px;background:#fff;color:#2f3947;font-size:12px;font-weight:600}
+  .fv:hover{background:var(--soft)}
+  .lnk{border:0;background:none;padding:2px 0;color:var(--bink);font-size:12px;font-weight:600;text-align:left}
+  .lnk:hover{text-decoration:underline}
+  .fb{display:grid;gap:10px;width:100%;max-width:520px}
+  textarea.inp{display:block;padding:8px 10px;line-height:1.4;resize:vertical}
+  .inp[readonly]{background:var(--soft)}
+  .err{color:var(--red);font-size:13px;font-weight:600}
+  .okbox{padding:10px 12px;border:1px solid var(--gl);border-radius:4px;background:var(--gs);color:var(--gi);font-size:13px;font-weight:600}
+  .moves{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .move{display:flex;gap:10px;align-items:center;text-align:left;padding:10px 12px;border:1px solid var(--bd);border-radius:4px;background:var(--soft);color:var(--mut);min-height:62px;font-size:12px;line-height:1.35}
+  .move b{display:block;color:var(--ink);font-size:14px}
+  .move .st{margin-left:auto;font-weight:700;font-size:12px;white-space:nowrap}
+  .move.hot{background:#fff;border-color:var(--blue)}
+  .move.hot:hover{background:#f3f8fd}
+  .move.hot .ic,.move.hot .st{color:var(--blue)}
+  .move.live{background:#eef6fc;border:2px solid var(--blue);padding:9px 11px}
+  .move.live:hover{background:#e2effa}
+  .move.live .st{padding:3px 8px;border-radius:4px;background:var(--blue);color:#fff}
+  .panel{padding:12px;border:1px solid var(--bd);border-radius:4px;background:#fff;min-width:0}
+  .ph{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+  .panel h2{color:#223040;font-size:15px;font-weight:700;line-height:1.25}
+  .sm{color:var(--mut);font-size:12px}
+  .badge{display:inline-flex;padding:4px 8px;border:1px solid var(--bl);border-radius:4px;color:var(--bink);font-size:11px;font-weight:700;line-height:1.2}
+  .badge.ok{border-color:#7cc9a1;background:#f3faf6;color:#126038}
+  .badge.warn{border-color:var(--al);background:var(--as);color:var(--ai)}
+  .week{display:grid;column-gap:4px}
+  .wh,.wc{min-width:0;padding:5px 4px;background:#fbfcfe;border:0 solid var(--ln);border-width:0 1px}
+  .wh{border-top-width:1px;border-radius:4px 4px 0 0;font-size:12px;color:var(--mut)}
+  .dl{white-space:nowrap}
+  .wh b{color:var(--ink)}
+  .wc{padding-bottom:6px;min-height:34px}
+  .wc:nth-last-child(-n+9){border-bottom-width:1px}
+  .today{background:#e9f3fb}
+  .wh.today,.wh.today .dl b{color:var(--bink)}
+  .gone{background:#f1f3f5}
+  .wh.edge,.wc.edge{border-style:dashed;border-color:#b9c3d0}
+  .lt{grid-column:1/-1;padding:5px 6px;background:var(--soft);border:1px solid var(--ln);color:#475467;font-size:11px;font-weight:700}
+  .ev{display:grid;gap:1px;padding:4px 5px;border:1px solid #d9e2ec;border-radius:3px;background:#fff;margin-top:3px;font-size:11px;line-height:1.3;color:#344054;overflow-wrap:anywhere}
+  .ev b{color:var(--ink);font-weight:700}
+  .ev .yr{color:var(--mut);font-size:10px}
+  .ev.open{border-color:var(--gl);background:var(--gs);color:var(--gi)}
+  .ev.open b{color:var(--gi)}
+  .ev.open.live{border-color:var(--gi);background:var(--gi);color:#fff}
+  .ev.open.live b{color:#fff}
+  .wb{grid-row:2;min-width:0;height:29px;background:#fbfcfe;border:0 solid var(--ln);border-width:0 1px}
+  .wb.gone{background:#f1f3f5}
+  .wb.today{background:#e8f3fc}
+  .band{grid-row:2;align-self:end;display:flex;justify-content:space-between;gap:4px;margin:0 4px;padding:0 5px;height:22px;align-items:center;border:1px solid var(--gl);border-radius:3px;background:var(--gs);color:var(--gi);font-size:11px;line-height:1;white-space:nowrap;overflow:hidden}
+  .band.live{border-color:var(--gi);background:var(--gi);color:#fff}
+  .pv{flex:none;margin-left:auto;padding:0 2px;border:1px solid #98a2b3;border-radius:3px;background:#fff;color:#475467;font-size:10px;font-weight:700;line-height:12px;white-space:nowrap}
+  .er>span{white-space:nowrap}
+  .er{display:flex;flex-wrap:wrap;gap:1px 2px;align-items:center;justify-content:space-between;flex:1}
+  .eu{display:inline-flex;gap:1px;align-items:center;flex:none;height:14px;padding:0 3px 0 1px;border-radius:3px;background:#1d2b3f;color:#fff;font-size:10px;font-weight:700;line-height:1;white-space:nowrap}
+  .eu svg{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .ev.past{background:#e6e9ed}
+  .ev.now{border-color:var(--al);background:var(--as);color:var(--ai);font-weight:600}
+  .ev.sys,.ev.sys b,.ev.sys .yr,.wh .ev.sys b{border-color:var(--ink);background:var(--ink);color:#fff}
+  .agenda{display:none}
+  .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+  .steps li{display:grid;gap:2px;align-content:start;padding:8px 10px;border-top:3px solid var(--blue);background:var(--soft);font-size:13px;color:var(--ink)}
+  .steps .when{font-size:12px;font-weight:700;color:var(--bink)}
+  .lay{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+  .slot{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:9px 10px;border:1px dashed #b9c3d0;border-radius:6px;margin-bottom:6px;min-height:52px}
+  .slot.filled{border:1px solid var(--ln);background:#fbfcfe}
+  .slot.on{border:1.5px solid var(--blue);background:#eef6fc}
+  .who{display:flex;align-items:center;gap:7px;flex:1 1 150px;min-width:0}
+  .who b{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+  .tag{color:var(--mut);font-size:11px;font-weight:600}
+  .mt{flex:2 1 250px;display:flex;flex-wrap:wrap;gap:5px 8px;align-items:center;font-size:12px;color:var(--mut);min-width:0}
+  .rt{display:flex;align-items:center;gap:10px;margin-left:auto}
+  .pr{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;text-align:right;min-width:34px}
+  .trend{font-size:11px;font-weight:700}
+  .trend.up{color:var(--gi)}
+  .trend.down{color:var(--red)}
+  .note-l{flex-basis:100%;font-size:12px;color:var(--mut);display:flex;gap:5px;align-items:center}
+  .note-l.lk{color:var(--ai);font-weight:600}
+  .brand{display:flex;gap:10px;align-items:center;min-width:0}
+  .brand h2{overflow-wrap:anywhere}
+  .lg{position:relative;display:inline-flex;flex:none;overflow:hidden;border-radius:6px;background:#e4e8ee}
+  .lg.m{width:48px;height:48px}
+  .lg.s{width:32px;height:32px;border-radius:4px}
+  .lg.l{width:84px;height:84px;border-radius:8px}
+  .lg.f{width:100%;aspect-ratio:1}
+  .lg i{position:absolute;inset:0;font-style:normal}
+  .lg .ls{background-size:1200% 100%;background-repeat:no-repeat}
+  .lg .lc{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:22px}
+  .lg.s .lc{font-size:15px}
+  .lg.l .lc{font-size:38px}
+  .lg img{position:absolute;max-width:none;height:auto}
+  .bprev{display:flex;gap:14px;align-items:center}
+  .segs.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .lset{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+  .lp{padding:3px;border:2px solid transparent;border-radius:9px;background:none;display:block}
+  .lp:hover{border-color:#b7ccdd}
+  .lp.on{border-color:#1a73b7}
+  .drop{display:grid;gap:10px;justify-items:center;text-align:center;padding:26px 14px;border:1px dashed #9ea7b3;border-radius:6px;background:#fbfcfe}
+  .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+  .ov label.btn{cursor:pointer;position:relative}
+  .stage{position:relative;max-width:100%;margin:0 auto;overflow:hidden;border-radius:4px;touch-action:none;cursor:move;background:#e4e8ee;user-select:none}
+  .stage img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+  .sq{position:absolute;padding:0;border:2px solid #fff;background:none;box-shadow:0 0 0 2000px rgba(23,34,50,.62);cursor:move}
+  .zm{display:flex;gap:12px;align-items:center;margin-top:10px;font-size:13px;font-weight:600}
+  .zm input[type=range]{flex:1;min-width:0;height:32px;accent-color:#1a73b7}
+  .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border:1px solid #d9e2ec;border-radius:4px;background:#fff;color:#344054;font-size:12px;font-weight:600;line-height:1.35;white-space:nowrap}
+  .chip.win,.cell.win,.gm.win{border-color:var(--gl);background:var(--gs);color:var(--gi)}
+  .chip.loss,.cell.loss,.gm.loss{border-color:var(--rl);background:var(--rs);color:var(--red)}
+  .chip.live,.cell.now{border-color:var(--al);background:var(--as);color:var(--ai)}
+  .chip.udc{border-color:#1d2b3f;background:#1d2b3f;color:#fff}
+  button.chip{min-height:28px}
+  .offer{border-style:dashed;border-color:var(--blue);color:var(--bink)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:5px 14px;border:1px solid var(--blue);border-radius:2px;background:var(--blue);color:#fff;font-size:13px;font-weight:600;line-height:1.2}
+  .btn:hover:not(:disabled){background:#165e93;border-color:#165e93}
+  .btn:disabled{background:#e4e8ee;border-color:#d3d9e2;color:#5c6675}
+  .btn.light{border-color:#c8ced8;background:#fff;color:#2f3947}
+  .btn.light:hover:not(:disabled){background:var(--soft);border-color:#9ea7b3}
+  .btn.light:disabled{background:#fff;border-color:#e0e0e0;color:#7a8594}
+  .btn.small{min-height:28px;padding:3px 9px;font-size:12px}
+  .btn.icon{width:30px;padding:0;min-height:30px}
+  .met{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px;padding:8px 10px;border:1px solid var(--ln);border-radius:6px;background:#fbfcfe;color:var(--mut);font-size:12px}
+  .met strong{display:block;color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums}
+  .track{grid-column:1/-1;height:5px;border-radius:3px;background:#dfe6ee;overflow:hidden}
+  .track i{display:block;height:100%;background:var(--blue)}
+  .inp{width:100%;min-height:36px;padding:4px 10px;border:1px solid #c8ced8;border-radius:4px;background:#fff;color:#2f3947;font-size:14px}
+  .lab{display:block;color:#475467;font-size:11px;font-weight:600;margin-bottom:4px}
+  .flt{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;margin:0 -12px 0;padding:8px 12px;border-top:1px solid #b7ccdd;background:#f0f6fb;align-items:center}
+  .flt2{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 -12px 10px;padding:0 12px 8px;border-bottom:1px solid #b7ccdd;background:#f0f6fb;font-size:12px;font-weight:600;color:#344054}
+  .flt2 label{display:inline-flex;gap:6px;align-items:center;min-height:28px}
+  .ibox{display:flex;gap:8px;padding:9px 12px;border:1px solid #cfe1f3;border-radius:4px;background:#f2f7fb;color:#155d95;font-size:13px}
+  .lg2{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:12px;color:var(--mut);margin-bottom:8px}
+  .k{padding:2px 7px;border:1px solid;border-radius:3px;font-weight:600;font-size:11px}
+  .segs{display:inline-flex;border:1px solid var(--blue);border-radius:4px;overflow:hidden}
+  .seg{border:0;border-left:1px solid var(--blue);background:#fff;color:var(--bink);font-size:12px;font-weight:700;padding:0 10px;min-height:34px}
+  .seg:first-child{border-left:0}
+  .seg.on{background:var(--blue);color:#fff}
+  .k.hard,.oc.hard{border-color:#f0c9a0;background:#fff4e6;color:#8a3d0c}
+  .k.easy,.oc.easy{border-color:#b9d9ee;background:#edf6fc;color:#155d95}
+  .oc{display:grid;width:100%;min-height:40px;align-content:center;justify-items:center;gap:0;padding:3px 2px;border:1px solid transparent;border-radius:4px;background:#fff;color:#475467;font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+  .oc b{color:var(--ink);font-weight:600}
+  .oc:hover{border-color:#7d8896}
+  .oc .xt{font-weight:600;color:var(--ink)}
+  .oc.past{background:#f1f3f5}
+  .oc.live{border-color:var(--al);background:var(--as);color:var(--ai)}
+  .oc.live .xt{color:var(--ai)}
+  .oc i{font-style:normal;font-weight:700}
+  .t.pl{table-layout:fixed}
+  .t.pl th,.t.pl td{padding:6px 5px}
+  .t.pl .cp{width:auto}
+  .t.pl .rc{width:11.6%;padding:5px 2px}
+  .t.pl .rc.cur{color:var(--bink)}
+  .t.pl .ce{width:50px}
+  .t.pl .ck{width:60px}
+  .t.pl.pk .rc{width:11.4%}
+  .t.pl.pk.act .rc{width:10%}
+  .t.pl.pk.act.add .rc{width:10.8%}
+  .t.pl.pk.act.add .ca{width:56px}
+  .t.pl .ca{width:80px}
+  .t.pl .who{gap:6px;align-items:flex-start}
+  .t.pl .who .fl{margin-top:1px}
+  .t.bx{border:1px solid var(--bd);border-radius:4px;background:#fff}
+  .t tr.gh>*{padding:6px 8px;background:#e4eef7;color:#155d95;font-size:12px;font-weight:700}
+  .t tr.gh.out>*{background:#e4e8ee;color:#475467}
+  .gt{font-size:12px;font-weight:700;color:#155d95;padding-top:4px}
+  .gt.out{margin-top:6px;color:#475467}
+  .prow.gone{background:#eceff2;color:#5c6675}
+  .prow.gone .who b{color:#475467}
+  .prow.gone .fl{opacity:.6}
+  .warn-t.inf{color:var(--mut)}
+  .tz{display:grid;gap:4px;font-size:13px;color:#344054}
+  .tz>div{display:flex;gap:8px;align-items:center}
+  .tz b{font-size:12px}
+  .tw{max-height:640px;overflow:auto;border:1px solid var(--bd);border-radius:4px}
+  .t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+  .t th,.t td{padding:7px 8px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:middle;font-weight:400}
+  .t thead th{position:sticky;top:0;z-index:1;background:var(--soft);color:#475467;font-size:12px;font-weight:600;border-bottom:1px solid var(--bd)}
+  .t .n{text-align:right;font-variant-numeric:tabular-nums}
+  .t tr.mine>*{background:#eef6fc}
+  .t tr.gone>*{background:#f6f7f8;color:#5c6675}
+  .t tr.gone .who b{color:#475467}
+  .t tr.gone .fl{opacity:.6}
+  .srt{border:0;background:none;padding:4px 0;font-size:12px;font-weight:600;color:inherit;white-space:nowrap}
+  .t tfoot th,.t tfoot td{background:var(--soft);font-weight:700;border-bottom:0}
+  .t .c{text-align:center}
+  .vs{font-size:12px;color:var(--mut);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+  .warn-t{display:flex;gap:4px;align-items:center;color:var(--ai);font-size:11px;font-weight:600;margin-top:3px}
+  .lkd{display:inline-flex;gap:4px;align-items:center;color:var(--mut);font-size:12px;font-weight:600}
+  .cell{position:relative;display:inline-grid;min-width:68px;min-height:44px;align-content:center;justify-items:center;padding:3px 6px;border:1px solid #d9e2ec;border-radius:4px;background:#fff;color:#344054;font-size:12px;line-height:1.3}
+  .cell b{font-size:14px}
+  .cell.skip{background:#eef0f3;color:#5c6675;text-decoration:line-through}
+  .cell.skip b{font-weight:400}
+  .cell:hover{border-color:#7d8896}
+  .x{position:absolute;top:-7px;right:-7px;padding:1px 5px;border-radius:3px;background:#1d2b3f;color:#fff;font-size:10px;font-weight:700}
+  .off{color:#7d8896}
+  .sums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .sum{padding:10px 12px;border:1px solid var(--bl);border-radius:4px;background:#f2f7fb;color:var(--mut);font-size:12px;font-weight:600}
+  .sum strong{display:block;font-size:24px;line-height:1.2;color:var(--bink)}
+  .pc{display:none}
+  .prow{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:9px 10px;border:1px solid var(--ln);border-radius:6px;background:#fbfcfe}
+  .cellz{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto;align-items:center}
+  .hi{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--ln);font-size:13px;color:var(--ink)}
+  .lb{border:1px solid var(--ln);border-radius:6px;margin-bottom:6px;background:#fff;overflow:hidden}
+  .lb.mine{background:var(--gs);border-color:var(--gl)}
+  .lb.open{border-color:var(--blue)}
+  .lbb{width:100%;display:grid;grid-template-columns:28px 32px minmax(0,1fr) auto 44px 54px 16px;gap:10px;align-items:center;padding:9px 12px;border:0;background:none;text-align:left;font-size:14px;color:var(--ink);min-height:50px}
+  .lbh{min-height:0;padding:0 13px 6px;font-size:12px;color:var(--mut);font-weight:600}
+  .lbh:hover{background:none}
+  .lbb:hover{background:rgba(26,115,183,.06)}
+  .lbb .n{text-align:right;font-variant-numeric:tabular-nums}
+  .lbb b{font-weight:700}
+  .fls{display:flex;gap:4px}
+  .lbd{display:grid;gap:6px;padding:10px 12px 12px;background:#f0f6fb;border-top:1px solid var(--bl)}
+  .toast{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:9px 12px;border:1px solid var(--gl);border-radius:4px;background:var(--gs);color:var(--gi);font-size:13px;font-weight:600}
+  .toast button{border:0;background:none;color:inherit;padding:6px;display:inline-flex}
+  .bar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px;border:1px solid var(--blue);border-radius:4px;background:#fff;box-shadow:0 -4px 14px rgba(15,28,48,.1);font-size:13px}
+  .bar .sp{flex:1 1 160px;font-weight:600;color:var(--ink)}
+  .ov{position:fixed;inset:0;z-index:2147483001;display:flex;align-items:flex-start;justify-content:center;padding:56px 12px 12px;background:rgba(24,31,41,.5);overflow:auto;font-family:"Montserrat",sans-serif;font-size:14px;line-height:1.45;color:#222}
+  .dlg{position:relative;width:min(100%,600px);border-radius:8px;background:#fff;box-shadow:0 16px 36px rgba(15,28,48,.22);padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  .dlg h2{font-size:17px;color:#223040;padding-right:36px}
+  .xb{position:absolute;top:10px;right:10px;width:40px;height:40px;border:0;background:none;color:#5c6675;display:inline-flex;align-items:center;justify-content:center}
+  .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+  .duo{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center}
+  .box{padding:10px 12px;border:1px solid #d9e2ec;border-radius:6px;background:#fbfcfe}
+  .ln{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #edf1f6}
+  .ln.tot{border-bottom:0;font-weight:700;font-size:15px}
+  .wbox{padding:10px 12px;border:1px solid #e7c47a;border-radius:4px;background:#fffbeb;color:#8a3d0c;font-size:13px;display:grid;gap:6px}
+  .gm{padding:3px 8px;border:1px solid;border-radius:4px;font-size:12px;font-weight:600}
+  .ud{width:100%;display:flex;gap:10px;align-items:center;text-align:left;padding:9px 12px;border:1px solid #c8ced8;border-radius:6px;background:#fff;min-height:54px;color:#172232;font-size:14px}
+  .ud.sel{border:2px solid #1a73b7;background:#eef6fc}
+  .ud.off{background:#f3f4f6;color:#5c6675;border-color:#e0e0e0}
+  .ud.on{border:2px solid #1d2b3f;background:#f1f3f6}
+  .ud.on.sel{border-color:#1a73b7;background:#eef6fc}
+  .ud .udc{margin-top:4px}
+  .ud .xx{margin-left:auto;font-size:20px;font-weight:700;color:#155d95}
+  .grp{display:flex;flex-wrap:wrap;gap:6px}
+  .only-s{display:none}
+  @media (min-width:1200px) {
+    .full .lay.two{grid-template-columns:minmax(0,430px) minmax(0,1fr)}
+    .full .slot .mt{order:3;flex-basis:100%}
+  }
+  @media (max-width:640px) {
+    .week{display:none}
+    .agenda{display:grid;gap:6px}
+    .ad{display:grid;grid-template-columns:78px minmax(0,1fr);gap:8px;padding:6px;border-radius:4px}
+    .ad .dn{font-size:12px;padding-top:5px}
+    .ad .ev{margin:0 0 3px;display:flex;flex-wrap:wrap;gap:2px 8px}
+    .ad .ev b{flex:1 1 100%}
+    .steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .fv{display:none}
+    .lset{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .t.pl .ca{width:78px}
+    .phx{display:grid!important;gap:4px;margin-top:4px}
+    .ol{display:grid;gap:4px;width:calc(100% + 180px);max-width:calc(100vw - 48px)}
+    .ol .oc{display:flex;gap:8px;justify-items:start;justify-content:flex-start;text-align:left;padding:6px 8px;border-color:#d9e2ec;font-size:12px}
+    .ol .oc .xt{margin-left:auto}
+    .phx .lnk{min-height:36px}
+    .mzs{margin:0}
+    .pool{display:none}
+    .pool.sheet{display:block;position:fixed;inset:0;z-index:2147483000;border:0;border-radius:0;overflow:auto}
+    .only-s{display:inline-flex}
+    .hide-s{display:none!important}
+    .tw{max-height:none;overflow:visible;border:0}
+    .t thead th{position:static}
+    .pt{display:none}
+    .pc{display:grid;gap:6px}
+    .cellz{margin-left:0;flex-basis:100%;order:3}
+    .prow .who{flex:1 1 200px}
+    .btn,.btn.small,.tab,.seg,button.chip{min-height:44px}
+    .btn.icon{width:44px}
+    .ff{padding:10px 8px 24px}
+  }
+  @media (max-width:640px) {
+    .head{grid-template-columns:minmax(0,1fr)}
+    .moves{gap:6px}
+    .move{flex-direction:column;align-items:flex-start;gap:3px;padding:8px}
+    .move .st{margin:0;order:2}
+    .move .dsc{display:none}
+    .tabs{gap:5px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+    .tab{padding:4px 6px;font-size:12px}
+    .mt{order:3;flex-basis:100%}
+    .flt{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    .flt .segs{grid-column:1/-1}
+    .seg{flex:1}
+    .fls{display:none}
+    .lbb{grid-template-columns:22px 32px minmax(0,1fr) 36px 42px 14px;gap:8px;padding:9px 8px}
+    .sums{gap:6px}
+    .sum{padding:8px}
+    .sum strong{font-size:20px}
+    .ov{padding:12px 8px}
+    .dlg{padding:16px 14px}
+    .bar .btn{flex:1}
+    .bar .sp{flex-basis:100%}
+  }
+  .slot.filled>.who{flex:0 0 184px}
+  .flt+.lg2{margin-top:10px}
+  @media (max-width:640px) {
+    .t.pl td{vertical-align:top}
+    .t.pl td>span,.t.pl td>b{display:inline-block;padding-top:11px}
+    .ol .oc{align-items:center;align-content:center}
+    .slot .rt .btn.small{padding:3px 6px}
+    .slot.filled>.who{flex:1 1 104px}
+    .slot.filled>.who .tag{display:none}
+    .slot .rt{gap:7px}
+  }
+  @media (min-width:1200px) {
+    .full .slot.filled>.who{flex:1 1 150px}
+  }
+  .lg .ls{background-image:url(%%SPRITE%%)}
+  .lg.xs{width:16px;height:16px;border-radius:3px}
+  .who .lg.xs{margin-left:4px}
+  .lg.xs .lc{font-size:9px}
+  .cell.nil{border-color:transparent;background:none;color:#7d8896}
+  .lks{display:inline-flex;flex-wrap:wrap;gap:4px 12px;margin-left:auto;color:var(--mut)}
+  .lk2{display:inline-flex;gap:5px;align-items:center}
+  @media (min-width:641px) {
+    .lbd .t td,.lbd .t tbody th{padding:4px 8px}
+    .lbd .t .who{gap:6px}
+    .lbd .cell{display:inline-flex;gap:5px;align-items:center;justify-content:center;min-height:28px;padding:2px 7px;white-space:nowrap}
+    .lbd .cell b{font-size:13px}
+  }
+  @media (max-width:640px) {
+    .lks{margin-left:0}
+  }
+  /* Additions to the mockup */
+  #page { display: block; }
+  .lg img.lw { width: 100%; height: 100%; left: 0; top: 0; object-fit: cover; }
+  .bal { display: table !important; margin-top: 2px; padding: 1px 10px; border: 1.5px solid #c8ced8; border-radius: 4px; background: #fff; }
+  .wl { display: flex; gap: 7px; }
+  .ackl { display: flex; gap: 8px; align-items: center; font-weight: 600; min-height: 32px; }
+  .lbi { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: #344054; font-weight: 600; }
+  .toast.bad { border-color: var(--rl); background: var(--rs); color: var(--red); }
+  .dlg .toast { margin-right: 36px; }
+  .dlg:focus { outline: none; }
+  .ov .inp { width: 100%; }
+  .ov .segs .seg { padding: 0 10px; }
+  .mock .inp { min-height: 44px; }
+  .t.pl tr.gone > * { background: #f6f7f8; }
+  .hide-s.rc .off { color: #98a2b3; }
+  @media (max-width: 640px) {
+    .mock { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; }
+    .mock > * { flex: none; }
+  }
+</style>
+
+<script>
+// Fantasy League of the CCL 2027 main stage (League Stage and Playoffs).
+// Rules and data: auth-server/src/fantasy-season.js. The qualifiers trial has its own page, CCL-2027-fantasy.html.
+//
+// The page lives in a shadow root, so the site's styles and these ones do not meet. Every change of the state S
+// draws the page again from strings: whatever comes from the server goes through esc(). Buttons carry data-a (the
+// name of an action in A) and data-v (its argument); focus returns to the same button after drawing.
+(function () {
+  const API_BASE = "https://api.carcassonne.gg";
+  const DASHBOARD_URL = "https://carcassonne.gg/player-hub/dashboard/";
+  const LEAGUE = "CCL-2027";
+  const TEAM_SIZE = 5;
+  const REFRESH_MS = 120000;
+  const LOGO_SPRITE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAACQAAAADACAMAAABm8KwRAAAAwFBMVEX///////7+///9/f389/L1+fnt8/P57u325tHl7OjU5+jt28vo0tXqztHnyLfrx5vK29jLzMiqzc7ywU66wavduYzcqWWstKykqqSapn6aoavij6/dmDDLlHeDt7SNnIheo6NAkpnZihXZihRGiouTgWtwfGZrejoygn4fhI4fek0bgowXgIq9ZDu1VBzJTHdtcoVoX3hbP4zGOG2oMkHEI2PCGFtLY2EvXTogd7kac7dNWmxHVGdSTTksMTQXIjKwgLXuAAA0mElEQVR42u3de1viSrYG8NiBQEJvCNGgdIcYQEiDos6cM93D3kf9/t/q4KVtLpVKXZNK8tbzzPzh1kArlx9V71rL+rvi638rvv5d8bWu+EoVr561t4ZvX7rY/5Kl+PbuKr7+W/E1r/h6qfi6r/j6WfH1fxVfFgAEAAFA6tZwHzu9ty+NDwC0AIAAIAAIAAKAACAACACqGYAOtnscAoDGABAABAABQAAQAAQAAUA1A9CRdq4uhm774EsXABAABAABQAAQAAQAAUC1BhBhDQEgAAgAAoAAIAAIAAKAagagZR6AXAAIAAKAACAACAACgACgmgEoPcsTEAAEAAFAABAABAABQABQ3QDk5AFoDAABQAAQAAQAAUAAEABUMwB9zQPQBQAEAAFAABAABAABQABQzQB0kQegHgAEAAFAABAABAABQABQzQCUWwZmA0AAEAAEAAFAABAABADVDEALq9AQEAAEAAFAABAABAABQABQ+QBKW4V2AgKAACAACAACgAAgAAgAMgBAfqFnYAAQAAQAAUAAEAAEAAFABgAoNwVtXQFAABAABAABQAAQAAQA1QtAhBS0O9TWDBoAAoAAIAAIAAKAACAAyAAApcdl71fLNLV1xaABoBoDKAr7/TACgAAgAAgAAoAAoEoAyD3AzuLta0NdMWgAqLYAmg3eHy2DGQBUDoAmrwCdAEAAEAAEAAFAQiGgC9K52AIAAoDy/NP9/WjpzgCgEgAUftRztkIACAACgKoGoMD/XAEAVCCADjsBOaQRYT0AqBgALZeVBdDgz8NlAAAVDqBJ58/vvzMBgAAgAKhaANorx/YBoAIBdISdMak2bAwAFQGgX47zq6IAmu03TogAoIIBNDlI7dkTAAgAAoAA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";
+  const LOGO_NAMES = ["Meeple", "Castle", "Cloister", "Shield", "Road", "River", "Forest", "Sun", "Crown", "Wheat", "Flag", "Tiles"];
+  const MIN = 60000;
+  const DAY = 86400000;
+
+  const host = document.getElementById("cclFantasyLeague");
+  const css = document.getElementById("cclFantasyLeagueStyles").textContent.replace("%%SPRITE%%", LOGO_SPRITE);
+  const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
+  shadow.innerHTML = `<style>${css}</style><div id="page"><div class="ff"><p class="sm">Loading Fantasy…</p></div></div>`;
+  // Dialogs and the phone sheet are children of <body>, above the header of the site.
+  document.getElementById("cclFantasyLeagueOver")?.remove();
+  const overHost = document.createElement("div");
+  overHost.id = "cclFantasyLeagueOver";
+  document.body.appendChild(overHost);
+  const over = overHost.attachShadow({ mode: "open" });
+  over.innerHTML = `<style>${css}</style><div id="page"></div>`;
+  const pageBox = shadow.getElementById("page");
+  const overBox = over.getElementById("page");
+  const phone = window.matchMedia("(max-width: 640px)");
+
+  // ---- State
+
+  let D = null;
+  let P = new Map();
+  let M = new Map();
+  let clockShift = 0;
+  let loadedAt = 0;
+  let busy = false;
+  const S = {
+    league: LEAGUE, tab: "team", full: false, team: Array(TEAM_SIZE).fill(null), sel: null, sheet: false, modal: null, toast: null,
+    search: "", stage: "All", country: "", onlyFit: true, onlyOpen: true, onlyIn: true, sort: "price", desc: true, exp: null, phase: null,
+    wild: null, hold: [], ack: false, pickUd: null, draft: null, fb: "", fbText: "", fbErr: "", board: null, open: null, details: {},
+  };
+
+  const now = () => Date.now() + clockShift;
+  const ms = (iso) => (iso ? Date.parse(iso) : null);
+  const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+  const c1 = (value) => (Math.round(value * 2) / 2).toFixed(1);
+  const n1 = (value) => String(Math.round(value * 10) / 10);
+  const plus = (value) => (value > 0 ? "+" : "") + n1(value);
+  const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0] || "");
+
+  // ---- Time: the viewer's own
+
+  const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const ZONE = (Intl.DateTimeFormat().resolvedOptions().timeZone || "your local time").replace("Europe/Kiev", "Europe/Kyiv");
+  const day = (t) => { const d = new Date(t); return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+  const hm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const at = (t) => `${day(t)}, ${hm(t)}`;
+  // Number of the calendar day in the viewer's zone, whole across daylight saving.
+  const dayNo = (t) => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY; };
+  const left = (t) => {
+    const minutes = Math.max(0, Math.ceil((t - now()) / MIN));
+    const days = Math.floor(minutes / 1440);
+    return `${days ? `${days}d ` : ""}${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}h ${String(minutes % 60).padStart(2, "0")}m`;
+  };
+
+  // ---- Data
+
+  const icon = (path) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+  const I = {
+    swap: icon('<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>'), wild: icon('<path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/>'),
+    bolt: icon('<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>'), x: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
+    lock: icon('<rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+    warn: icon('<path d="M12 4L3 20h18zM12 10v4M12 17v.5"/>'), info: icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.5"/>'),
+    ok: icon('<path d="M5 12l5 5 9-10"/>'), arrow: icon('<path d="M4 12h16M14 6l6 6-6 6"/>'), down: icon('<path d="M6 9l6 6 6-6"/>'),
+    full: icon('<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>'), unfull: icon('<path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/>'),
+  };
+
+  const team = () => D.viewer.team;
+  const player = (id) => P.get(id) || { player_id: id, nickname: id, elo: null, price: null, points: 0, picked_by: 0 };
+  const name = (id) => player(id).nickname;
+  const round = (number) => D.rounds.find((row) => row.number === number);
+  // "R4" and "round 4"; in the playoffs "QF" and "the Quarter-finals".
+  const short = (number) => round(number)?.short || "";
+  const long = (number) => {
+    const row = round(number);
+    if (!row) return "the next round";
+    return row.stage === "Main" ? `round ${row.stage_round}` : row.name === "Finals" ? "the Bronze Match or the Final" : `the ${row.name}`;
+  };
+  const cap = (value) => value.charAt(0).toUpperCase() + value.slice(1);
+  const phaseOf = (number) => round(number)?.stage || "Main";
+  const phaseRounds = (stage) => D.rounds.filter((row) => row.stage === stage);
+  const lastRound = () => D.rounds.at(-1).number;
+  const early = () => !D.matches.length;
+  const mode = () => {
+    const mine = team();
+    if (!D.viewer.authenticated) return "guest";
+    if (mine?.state === "deactivated") return "off";
+    if (mine && ["locked", "committed"].includes(mine.state)) return "game";
+    if (D.league.status === "upcoming") return "soon";
+    if (D.league.over) return "over";
+    return D.league.building ? "build" : "late";
+  };
+  const choosing = () => ["build", "late"].includes(mode());
+  const canTransfer = () => mode() === "game" && D.window !== null && !team().transfer_used && !S.wild;
+  const canWild = () => mode() === "game" && D.window !== null && !team().wildcard_used && !S.wild;
+  const savedIds = () => (team()?.roster || []).map((row) => row.player_id);
+  const isDirty = () => choosing() && S.team.filter(Boolean).sort().join() !== savedIds().sort().join();
+  // Players saved before the deadline keep the price they were bought for.
+  const price = (id) => {
+    if (mode() === "build") {
+      const saved = team()?.roster.find((row) => row.player_id === id);
+      if (saved) return saved.price_in;
+    }
+    return player(id).price ?? team()?.stints.find((row) => row.player_id === id)?.price_in ?? 0;
+  };
+  const cost = (skip = -1) => S.team.reduce((sum, id, i) => sum + (id && i !== skip ? price(id) : 0), 0);
+  const budget = () => (S.wild ? S.wild.budget : mode() === "game" ? team().bank + cost() : D.league.budget);
+  // The most a place can cost: the cheapest price is kept back for every other empty place.
+  const slotMax = (i) => budget() - cost(i) - (mode() === "game" && !S.wild ? 0 : D.min_price * S.team.filter((id, k) => !id && k !== i).length);
+
+  const match = (id, number) => M.get(`${id}|${number}`) || null;
+  const status = (m) => (m.state === "soon" && m.t <= now() ? "live" : m.state);
+  const toPlay = (m) => Boolean(m) && ["soon", "tbd"].includes(status(m));
+  const started = (m) => Boolean(m) && !toPlay(m);
+  const maybe = (m) => Boolean(m) && status(m) === "tbd" && m.prop !== null && m.prop <= now();
+  const bestOf5 = (format) => Number(/bo\s*(\d+)/i.exec(format)?.[1]) >= 5;
+  const points = (x, y, format) => (x <= y ? x : (bestOf5(format) ? 7 : 4) - y);
+  const multOf = (gap) => (gap >= 250 ? 3 : gap >= 200 ? 2.5 : gap >= 100 ? 2 : gap >= 30 ? 1.5 : 1);
+  const gapOf = (id, m) => (player(m.opp).elo ?? NaN) - (player(id).elo ?? NaN);
+  const stints = () => team()?.stints || [];
+  const inRounds = (stint, r) => r >= stint.from_round && (stint.to_round === null || r <= stint.to_round);
+  const covers = (stint, r) => inRounds(stint, r) && !stint.skip_rounds.includes(r);
+  const countsFor = (id, r) => stints().some((stint) => stint.player_id === id && covers(stint, r));
+  const openStint = (id) => stints().find((stint) => stint.player_id === id && stint.to_round === null);
+  const cardOn = (id, m) => (m && team()?.cards.find((card) => card.duel_id === m.id && card.player_id === id)) || null;
+  // Before this round: matches that still count for my team and are not finished.
+  const leftover = (id) => D.rounds.map((row) => row.number)
+    .filter((r) => r < D.round && countsFor(id, r) && match(id, r) && status(match(id, r)) !== "done");
+  const shownRound = (id) => (S.wild ? D.round : leftover(id)[0] ?? D.round);
+
+  function indexData() {
+    P = new Map(D.players.map((row) => [row.player_id, row]));
+    M = new Map();
+    for (const row of D.matches) {
+      for (const first of [true, false]) {
+        const me = first ? row.p1 : row.p2;
+        const known = M.get(`${me}|${row.round}`);
+        if (known && !known.forfeit) continue;
+        M.set(`${me}|${row.round}`, {
+          id: row.id, r: row.round, me, opp: first ? row.p2 : row.p1, t: ms(row.time_utc), prop: ms(row.proposed_time_utc), state: row.state,
+          x: first ? row.dw1 : row.dw2, y: first ? row.dw2 : row.dw1, forfeit: Boolean(row.forfeit), format: row.format, group: row.group, name: row.name,
+          games: (row.games || []).map(([a, b]) => (first ? [a, b] : [b, a])),
+        });
+      }
+    }
+  }
+
+  // Takes a new answer of the server. A team being edited stays as it is, unless the change was just saved.
+  function take(answer, { keep = false } = {}) {
+    const editing = D && keep && (S.wild || isDirty());
+    const before = D ? mode() : null;
+    D = answer;
+    clockShift = ms(D.server_now) - Date.now();
+    loadedAt = Date.now();
+    indexData();
+    if (!editing || before !== mode()) {
+      const ids = savedIds();
+      S.team = Array.from({ length: TEAM_SIZE }, (_, i) => ids[i] || null);
+      S.wild = null;
+      const free = S.team.indexOf(null);
+      if (before !== mode() || (S.sel !== null && S.team[S.sel])) S.sel = choosing() && free >= 0 ? free : null;
+    }
+    if (before !== mode()) S.sort = choosing() ? "price" : "points";
+    S.phase = S.phase || phaseOf(D.round);
+  }
+
+  // ---- Requests
+
+  async function request(path, { method = "GET", body } = {}) {
+    const response = await fetch(`${API_BASE}${path}`, {
+      method, credentials: "include",
+      ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+    });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok || !answer.ok) {
+      const message = response.status === 401 ? "You are signed out. Sign in again to go on." : answer.message || "Something went wrong. Please try again.";
+      throw Object.assign(new Error(message), { reload: Boolean(answer.reload), status: response.status });
+    }
+    return answer;
+  }
+  const leaguePath = (path) => `/fantasy/${encodeURIComponent(S.league)}/${path}`;
+
+  async function load({ keep = true } = {}) {
+    try {
+      take(await request(`/public${leaguePath("season")}`), { keep });
+      S.board = null;
+      S.details = {};
+      if (S.tab === "rivals") loadBoard();
+    } catch (error) {
+      if (!D) {
+        pageBox.innerHTML = `<div class="ff"><div class="wbox" role="alert">${esc(error.message)}</div><div><button type="button" class="btn light" data-a="reload">Try again</button></div></div>`;
+        return;
+      }
+    }
+    draw();
+  }
+
+  async function loadBoard() {
+    try {
+      S.board = await request(`/public${leaguePath("season/leaderboard")}`);
+      if (S.open) loadTeam(S.open);
+    } catch (error) {
+      S.board = { error: error.message };
+    }
+    draw();
+  }
+
+  async function loadTeam(id) {
+    try {
+      S.details[id] = (await request(`/public${leaguePath(`season/teams/${id}`)}`)).team;
+    } catch (error) {
+      S.details[id] = { error: error.message };
+    }
+    draw();
+  }
+
+  // Sends a change of the team; the answer is the whole new state.
+  async function send(path, body, toast, { method = "POST" } = {}) {
+    if (busy) return false;
+    busy = true;
+    draw();
+    let done = false;
+    try {
+      const before = D;
+      take(await request(leaguePath(path), { method, body }));
+      Object.assign(S, { modal: null, sel: choosing() ? S.sel : null, sheet: false, ack: false, hold: [], pickUd: null, draft: null, board: null, details: {} });
+      S.toast = { text: typeof toast === "function" ? toast(before) : toast };
+      done = true;
+    } catch (error) {
+      S.toast = { text: error.message, bad: true };
+      if (error.reload) {
+        S.ack = false;
+        try { take(await request(`/public${leaguePath("season")}`), { keep: true }); } catch (_error) { /* The message is enough. */ }
+      }
+    }
+    busy = false;
+    draw();
+    return done;
+  }
+
+  // ---- Small views
+
+  const flag = (id) => {
+    const row = player(id);
+    return row.flag ? `<img class="fl" src="${esc(row.flag)}" alt="${esc(row.country)}" title="${esc(row.country)}" loading="lazy">` : '<span class="fl"></span>';
+  };
+  const button = (action, value, cls, content, extra = "") => (
+    `<button type="button" class="${cls}" data-a="${action}" data-v="${esc(value)}" ${extra}>${content}</button>`
+  );
+  const seg = (action, value, label, on, extra = "") => button(action, value, `seg${on ? " on" : ""}`, esc(label), `aria-pressed="${on}" ${extra}`);
+  const logo = (value, size) => {
+    if (value?.kind === "image") {
+      const url = value.url.startsWith("/") ? API_BASE + value.url : value.url;
+      return `<span class="lg ${size}" aria-hidden="true"><img class="lw" src="${esc(url)}" alt="" referrerpolicy="no-referrer"></span>`;
+    }
+    return `<span class="lg ${size}" aria-hidden="true"><i class="ls" style="background-position:${((value?.index || 0) / 11) * 100}% 0"></i></span>`;
+  };
+  const who = (id, extra = "") => `<div class="who">${flag(id)}<b>${esc(name(id))}</b>${extra}</div>`;
+  const stageTag = (id) => `<span class="tag">${esc(player(id).stage || "")}</span>`;
+  const chipOf = (m) => {
+    const s = status(m);
+    if (s === "live") return { text: "Playing now", cls: "chip live" };
+    if (s === "done") return { text: `${m.x > m.y ? "Won" : "Lost"} ${m.x}:${m.y}`, cls: `chip ${m.x > m.y ? "win" : "loss"}` };
+    return s === "soon" ? { text: at(m.t), cls: "chip" } : null;
+  };
+  const eloText = (id) => (player(id).elo === null ? "no Elo" : player(id).elo);
+
+  // ---- Header and tabs
+
+  function clock() {
+    const league = D.league;
+    if (league.status === "upcoming") return ["Team building opens in", ms(league.opens_at)];
+    if (league.building) return ["Teams lock in", ms(league.main_deadline)];
+    if (!league.revealed) return ["Teams reveal in", ms(league.reveal_at)];
+    if (league.over) return null;
+    if (D.window !== null) return ["Transfer window closes in", ms(round(D.window).transfer_closes_at)];
+    if (D.next_window !== null) return ["Next transfer window in", ms(round(D.next_window).transfer_opens_at)];
+    return ["The season ends in", ms(D.rounds.at(-1).ends_at)];
+  }
+
+  function headHtml() {
+    const target = clock();
+    const start = ms(D.rounds[0].starts_at);
+    const row = round(D.round);
+    let sub = `${row.stage === "Main" ? "League Stage" : "Playoffs"}, ${row.stage === "Main" ? `round ${row.stage_round} of 5` : row.name}`;
+    if (D.league.over) sub = "The season is over";
+    else if (now() < start) sub = `League Stage starts ${day(start)}${early() ? ". The draw is on Sun 3 Jan" : ""}`;
+    return `<header class="head"><div><h1>${esc(D.league.name)}</h1><p>${esc(sub)}</p></div>
+      ${target ? `<div><div class="cl">${target[0]}</div><div class="clk" id="clock">${left(target[1])}</div><div class="cat">${at(target[1])} (${esc(ZONE)})</div></div>` : ""}</header>`;
+  }
+
+  function testBar() {
+    if (!D.league.is_test) return "";
+    const jumps = [["2026-12-28T13:00:00Z", "No opponents yet"], ["2027-01-03T19:00:00Z", "Draw"], ["2027-01-06T12:20:00Z", "Round 1, players lock"],
+      ["2027-01-09T12:00:00Z", "Teams locked"], ["2027-01-10T14:01:00Z", "Teams reveal"], ["2027-01-11T10:00:00Z", "First transfer window"],
+      ["2027-01-25T10:00:00Z", "Transfer window, R4"], ["2027-01-28T14:00:00Z", "Round 4 in play"], ["2027-02-15T10:00:00Z", "Round of 16"], ["2027-03-16T12:00:00Z", "Season over"]];
+    const value = new Date(now()).toISOString().slice(0, 16);
+    return `<div class="mock"><span>Test league, only admins see it. Go to:</span>
+      ${jumps.map(([iso, text]) => button("clock", iso, "mo", `<b>${day(ms(iso))}</b>${text}`)).join("")}
+      <label class="mzs">UTC <input class="inp" type="datetime-local" data-i="clockAt" data-v="" value="${value}" style="width:auto"></label>
+      ${button("reset", "", "mz", "Start again")}${button("league", LEAGUE, "mz", "Leave the test league")}</div>`;
+  }
+
+  function tabsHtml() {
+    const tab = (id, text) => button("tab", id, `tab${S.tab === id && !S.fb ? " active" : ""}`, text, S.tab === id ? 'aria-current="page"' : "");
+    return `<nav class="tabs" aria-label="Fantasy sections">${tab("team", "My team")}${tab("points", "Points")}${tab("rivals", "Leaderboard")}${tab("rules", "How to play")}
+      ${button("fb", "", `tab${S.fb ? " active" : ""}`, "Feedback", `aria-expanded="${Boolean(S.fb)}"`)}
+      ${button("full", "", "fv", S.full ? `${I.unfull}<span>Exit full view</span>` : `${I.full}<span>Full view</span>`)}</nav>
+      ${D.viewer.test_league && !D.league.is_test ? `<div>${button("league", D.viewer.test_league, "lnk", "Open the test league (only admins see this)")}</div>` : ""}`;
+  }
+
+  const signIn = () => button("signin", "", "btn", "Sign in");
+
+  function feedbackHtml() {
+    if (!S.fb) return "";
+    const box = (title, body) => `<section class="panel fb"><h2>${title}</h2>${body}</section>`;
+    if (!D.viewer.authenticated) return box("Feedback", `<p class="sm">Sign in to send feedback to the league organisers.</p><div>${signIn()}</div>`);
+    if (!D.viewer.bga_linked) return box("Feedback", '<p class="sm">Link your BGA profile on carcassonne.gg to send feedback to the league organisers.</p>');
+    if (S.fb === "sent") {
+      return box("Feedback sent", `<div class="okbox">Thank you! Your feedback was sent to the league organisers. You can follow it on the <a href="${DASHBOARD_URL}" target="_top">Dashboard</a>.</div>
+        <div class="acts" style="justify-content:flex-start">${button("fbAgain", "", "btn light", "Send another")}${button("fb", "", "btn light", "Close")}</div>`);
+    }
+    return box("Feedback", `<div><label class="lab" for="fbt">Type</label><input class="inp" id="fbt" value="Feedback" readonly></div>
+      <div><label class="lab" for="fbd">Details</label><textarea class="inp" id="fbd" rows="5" maxlength="5000" data-i="fbText" placeholder="Your feedback about the Fantasy league">${esc(S.fbText)}</textarea></div>
+      ${S.fbErr ? `<div class="err" role="alert">${esc(S.fbErr)}</div>` : ""}
+      <div class="acts" style="justify-content:space-between">${button("fb", "", "btn light", "Cancel")}${button("fbSend", "", "btn", "Send", busy ? "disabled" : "")}</div>`);
+  }
+
+  const toastHtml = () => (S.toast ? `<div class="toast${S.toast.bad ? " bad" : ""}" role="${S.toast.bad ? "alert" : "status"}"><span>${esc(S.toast.text)}</span>${button("toast", "", "", I.x, 'aria-label="Dismiss"')}</div>` : "");
+
+  // ---- My team: moves, calendar
+
+  function movesHtml() {
+    const mine = team();
+    const window = D.window !== null ? round(D.window) : null;
+    const next = D.next_window !== null ? `From ${at(ms(round(D.next_window).transfer_opens_at))}` : "No more windows";
+    const inGame = mode() === "game";
+    const cardsLeft = mine ? mine.cards_left : 3;
+    const canUd = Boolean(mine) && ["complete", "locked", "committed"].includes(mine.state) && !early() && !D.league.over;
+    const move = (action, svg, title, big, small, on, live = false) => button(
+      action, "", `move${on ? " hot" : ""}${live ? " live" : ""}`,
+      `${svg}<span><b>${title}</b><span class="dsc">${esc(small)}</span></span><span class="st">${big}</span>`, on ? "" : "disabled"
+    );
+    const transferBig = !inGame ? "Not open yet" : !window ? "Closed" : mine.transfer_used ? "Used" : "1 available";
+    return `<div class="moves">
+      ${move("moveTransfer", I.swap, "Transfer", transferBig, inGame && window && !mine.transfer_used ? `Until ${at(ms(window.transfer_closes_at))}` : next, canTransfer(), canTransfer())}
+      ${move("wild", I.wild, "Wildcard", mine?.wildcard_used ? "Used" : "1 left", mine?.wildcard_used ? "One per season" : inGame && window ? "Rebuild the whole team" : "On any transfer Monday", canWild())}
+      ${move("underdog", I.bolt, "Underdog", `${cardsLeft} of 3 left`, early() ? "After the League Stage Draw" : !canUd ? "Save a full team first" : "More points for one match", canUd)}</div>`;
+  }
+
+  function stepsHtml() {
+    const league = D.league;
+    const steps = [["Sun 3 Jan", "League Stage Draw", "You see all 5 opponents of every player"], [day(ms(D.rounds[0].starts_at)), "Round 1 starts", "A player locks when their match starts"],
+      [at(ms(league.main_deadline)), "Teams lock", "The last moment to change your team"], [at(ms(league.reveal_at)), "Teams reveal", "You can see the teams of your rivals"]];
+    return `<section class="panel"><div class="ph"><h2>What happens next</h2><span class="sm">Time: ${esc(ZONE)}</span></div>
+      <ol class="steps">${steps.map(([when, a, b]) => `<li><span class="when">${when}</span><b>${a}</b><span class="sm">${b}</span></li>`).join("")}</ol></section>`;
+  }
+
+  // Yesterday, today and six days ahead in the viewer's days: my players' matches and what happens in the league.
+  function weekHtml() {
+    const today = dayNo(now());
+    const from = today - 1;
+    const to = today + 6;
+    const list = [];
+    const wait = [];
+    const seen = new Set();
+    const add = (id, r) => {
+      const m = match(id, r);
+      if (!m || seen.has(`${id}|${r}`)) return;
+      seen.add(`${id}|${r}`);
+      const s = status(m);
+      if (s === "tbd") { if (r === D.round) wait.push(name(id)); return; }
+      if (m.t === null) return;
+      const card = cardOn(id, m);
+      list.push({
+        t: m.t, d: dayNo(m.t), title: `${short(r)} vs ${name(m.opp)}. ${at(m.t)}${card ? `. Underdog x${n1(card.multiplier)}` : ""}`,
+        cls: `ev${s === "done" ? " past" : s === "live" ? " now" : ""}`, a: name(id),
+        b: s === "done" ? `${m.x > m.y ? "Won" : "Lost"} ${m.x}:${m.y}` : s === "live" ? (card ? "Live" : "Playing now") : hm(m.t),
+        tag: r === D.round ? "" : short(r), ud: card ? `x${n1(card.multiplier)}` : "",
+      });
+    };
+    for (const r of [D.round - 1, D.round, D.round + 1]) {
+      if (choosing()) S.team.filter(Boolean).forEach((id) => { if (r >= D.round) add(id, r); });
+      else stints().filter((stint) => covers(stint, r)).forEach((stint) => add(stint.player_id, r));
+    }
+    for (const [t, text] of [[ms(D.league.main_deadline), "Teams lock"], [ms(D.league.reveal_at), "Teams reveal"]]) {
+      list.push({ t, d: dayNo(t), cls: "ev sys", a: text, b: hm(t), title: `${text}: ${at(t)}` });
+    }
+    // A window touches two days: one strip over both, a card on its day when only the opening is in view.
+    let band = null;
+    const small = [];
+    for (const row of D.rounds.filter((item) => item.transfer_opens_at)) {
+      const opens = ms(row.transfer_opens_at);
+      const closes = ms(row.transfer_closes_at);
+      const a = dayNo(opens);
+      const z = dayNo(closes);
+      if (now() >= closes || a > to) continue;
+      const live = now() >= opens;
+      const title = `Transfers open: ${at(opens)}. Transfers close: ${at(closes)}`;
+      const start = Math.max(a, from);
+      if (z <= to && !band) band = { live, title, start, end: z, a: live ? "Transfers are open" : "Transfers open", t1: live ? "" : hm(opens), t2: `${live ? "close" : "to"} ${hm(closes)}` };
+      else list.push({ t: opens, d: a, cls: "ev open", a: "Transfers open", b: hm(opens), title, wide: true });
+      small.push({ t: live ? now() : opens, d: live ? today : a, cls: `ev open${live ? " live" : ""}`, a: live ? "Transfers are open" : "Transfers open", b: `${live ? "" : `${hm(opens)}, `}close ${at(closes)}`, title });
+    }
+    const inView = list.filter((item) => item.d >= from && item.d <= to).sort((a, b) => a.t - b.t);
+    const agenda = inView.filter((item) => !item.wide).concat(small).sort((a, b) => a.t - b.t);
+    const card = (item) => `<div class="${item.cls}" title="${esc(item.title)}"><b>${esc(item.a)}</b><span class="er"><span>${esc(item.b)}</span>${item.tag ? `<span class="pv">${esc(item.tag)}</span>` : ""}${item.ud ? `<span class="eu">${I.bolt}${item.ud}</span>` : ""}</span></div>`;
+    const days = Array.from({ length: 8 }, (_, i) => {
+      const d = new Date((from + i) * DAY);
+      return { d: from + i, k: from + i === today ? " today" : from + i < today ? " gone" : "", wd: WEEKDAYS[d.getUTCDay()], dm: d.getUTCDate(), mo: MONTHS[d.getUTCMonth()] };
+    });
+    const wide = (d) => inView.some((item) => item.d === d) || (band && d >= band.start && d <= band.end);
+    const start = ms(D.rounds[0].starts_at);
+    const title = now() < start ? `Round 1 starts ${day(start)}` : phaseOf(D.round) === "Main" ? `Round ${round(D.round).stage_round} of 5` : round(D.round).name;
+    return `<section class="panel"><div class="ph"><div style="display:flex;align-items:center;gap:8px"><h2>Calendar</h2><span class="badge">${esc(title)}</span></div><span class="sm">Time: ${esc(ZONE)}</span></div>
+      <div class="week hide-s" style="grid-template-columns:${days.map((x) => (wide(x.d) ? "minmax(0,1.9fr)" : "minmax(0,1fr)")).join(" ")}">
+      ${days.map((x) => `<div class="wh${x.k}"><div class="dl"><span>${x.wd}</span> <b>${x.dm}</b></div></div>`).join("")}
+      ${band ? days.map((x, i) => `<div class="wb${x.k}" style="grid-column:${i + 1}"></div>`).join("")
+        + `<div class="band${band.live ? " live" : ""}" style="grid-column:${band.start - from + 1} / ${band.end - from + 2}" title="${esc(band.title)}"><span><b>${band.a}</b> ${band.t1}</span><span>${band.t2}</span></div>` : ""}
+      ${days.map((x) => `<div class="wc${x.k}">${inView.filter((item) => item.d === x.d).map(card).join("")}</div>`).join("")}</div>
+      <div class="agenda">${days.filter((x) => agenda.some((item) => item.d === x.d)).map((x) => `<div class="ad${x.k}"><b class="dn">${x.wd} ${x.dm} ${x.mo}</b><div>${agenda.filter((item) => item.d === x.d).map(card).join("")}</div></div>`).join("")}</div>
+      ${wait.length ? `<p class="sm" style="margin-top:8px">Still agreeing on a match time: ${esc(wait.join(", "))}</p>` : ""}</section>`;
+  }
+
+  // ---- My team: the five places
+
+  function slotHtml(id, i) {
+    const on = S.sel === i;
+    if (!id) {
+      return `<div class="slot${on ? " on" : ""}"><div class="who"><span class="tag">${i + 1}</span><span class="sm">Empty place, up to ${c1(slotMax(i))}</span></div>
+        <div class="rt">${button("slot", i, "btn small", on ? "Choosing" : "Choose player")}</div></div>`;
+    }
+    const r = shownRound(id);
+    const m = match(id, r);
+    const s = m ? status(m) : null;
+    const build = mode() === "build";
+    const lock = build && started(match(id, 1));
+    const row = openStint(id);
+    const cell = m && row?.cells[r];
+    const info = [];
+    if (early()) info.push("<span>Opponents appear on Sun 3 Jan</span>");
+    else if (!m) info.push(`<span>${player(id).out ? "Out of the tournament" : `No match in ${esc(long(r))}`}</span>`);
+    else {
+      info.push(`<span>${short(r)} vs ${esc(name(m.opp))} (${eloText(m.opp)})</span>`);
+      const chip = chipOf(m);
+      if (chip && s === "done") info.push(button("match", `${id}|${r}|me`, chip.cls, chip.text));
+      else if (chip) info.push(`<span class="${chip.cls}">${chip.text}</span>`);
+      const counts = !row || covers(row, r);
+      if (s === "done" && cell && !cell.skipped) info.push(`<b style="color:#12633e">${plus(cell.points)}</b>`);
+      else if (!S.wild && (!counts || (mode() === "late" && started(m)))) info.push('<span style="color:#8a3d0c;font-weight:600">will not count</span>');
+    }
+    // One chip for every card on a match from the shown round on; the offer is only for the shown match.
+    const cards = (team()?.cards || []).filter((card) => card.player_id === id).map((card) => ({ r: D.matches.find((item) => item.id === card.duel_id)?.round, card })).filter((item) => item.r >= r);
+    for (const item of cards) {
+      const label = `${item.r === r && cards.length === 1 ? "" : `${short(item.r)} `}x${n1(item.card.multiplier)}`;
+      info.push(button("underdog", `${item.r}|${id}`, "chip udc", `${I.bolt}${label}`, `title="Underdog ${label}" aria-label="Underdog ${label}"`));
+    }
+    const offer = m && toPlay(m) && countsFor(id, r) && !cardOn(id, m) && team().cards_left > 0 && team().state !== "draft" && !S.wild ? multOf(gapOf(id, m)) : 1;
+    if (offer > 1) info.push(button("underdog", `${r}|${id}`, "chip offer", `${I.bolt}x${n1(offer)}`, `title="Play Underdog x${n1(offer)}" aria-label="Play Underdog x${n1(offer)}"`));
+    const change = player(id).price_change;
+    const game = mode() === "game" && !S.wild;
+    const remove = button("clear", i, "btn light small icon", I.x, `aria-label="Remove ${esc(name(id))}"`);
+    const deadline = ms(D.league.main_deadline);
+    let note = "";
+    if (build && lock) note = `<div class="note-l lk">${status(match(id, 1)) === "done" ? "Locked, match played" : `Locked since ${hm(match(id, 1).t)}`}</div>`;
+    else if (build && m && s === "soon" && m.t < deadline) note = `<div class="note-l lk">${I.warn}<span>After ${at(m.t)} you will not be able to replace this player</span></div>`;
+    return `<div class="slot filled${on ? " on" : ""}"><div class="who">${flag(id)}<b>${esc(name(id))}</b>${stageTag(id)}</div><div class="mt">${info.join("")}</div>
+      <div class="rt">${game ? `<span class="sm"><b style="color:#172232;font-size:14px">${n1(row?.total || 0)}</b> pts</span>` : ""}<span class="pr">${c1(price(id))}</span>
+      ${game || S.wild ? `<span class="trend ${change > 0 ? "up" : "down"}" style="min-width:26px;margin-left:-3px">${change ? (change > 0 ? "+" : "") + c1(change) : ""}</span>` : ""}
+      ${canTransfer() ? button("slot", i, on ? "btn small" : "btn light small", on ? "Going out" : "Transfer out") : ""}
+      ${S.wild ? remove : choosing() && !lock ? `<span style="display:inline-flex;gap:4px;align-items:center">${button("slot", i, "btn light small", "Replace")}${remove}</span>` : ""}
+      ${lock ? `<span style="color:#8a3d0c;display:inline-flex;padding:0 6px" title="Locked">${I.lock}</span>` : ""}</div>${note}</div>`;
+  }
+
+  function teamHtml() {
+    const kind = mode();
+    const mine = team();
+    if (kind === "guest" || kind === "soon" || kind === "off" || kind === "over") {
+      const text = {
+        guest: ["Build your team", D.league.status === "upcoming" ? `Team building opens on ${at(ms(D.league.opens_at))} (${ZONE}). Sign in now to be ready.` : "Sign in to choose 5 players for up to 50 credits. One team per account."],
+        soon: ["Team building opens soon", `You can choose your players from ${at(ms(D.league.opens_at))} (${ZONE}). Until then look at the players and read How to play.`],
+        off: ["Your team is out of the game", `The league organisers have deactivated your team${mine?.deactivation_reason ? `: ${mine.deactivation_reason}` : "."}`],
+        over: ["The season is over", "Your team did not enter the game this season."],
+      }[kind];
+      return `<section class="panel"><h2>${text[0]}</h2><p style="margin:6px 0 10px;max-width:640px">${esc(text[1])}</p>${kind === "guest" ? signIn() : ""}
+        ${button("sheet", "", "btn light only-s", "All players", 'style="margin-top:8px"')}</section>`;
+    }
+    const count = S.team.filter(Boolean).length;
+    const dirty = isDirty();
+    const spent = cost();
+    const total = budget();
+    const locked = kind === "build" ? S.team.filter((id) => id && started(match(id, 1))).length : 0;
+    let badge = ["ok", "In the game"];
+    if (S.wild) badge = ["warn", `${count} of 5 chosen`];
+    else if (kind === "build") badge = count < 5 ? ["warn", `Draft, ${count} of 5`] : dirty ? ["warn", "Not saved"] : locked ? ["ok", `${locked} locked, ${5 - locked} can change`] : ["ok", "Saved"];
+    else if (kind === "late") badge = ["warn", count < 5 ? `Draft, ${count} of 5` : "Not in the game yet"];
+    else if (!canTransfer() && D.next_window !== null) badge = ["ok", `Locked until ${day(ms(round(D.next_window).transfer_opens_at))}`];
+    let actions = "";
+    if (choosing()) {
+      actions = button("undo", "", "btn light small", "Undo changes", dirty && !busy ? "" : "disabled")
+        + button("save", "", kind === "late" && count === 5 ? "btn light small" : "btn small", count === 5 && kind === "build" ? "Save team" : "Save draft", dirty && !busy ? "" : "disabled")
+        + (kind === "late" ? button("commit", "", "btn small", "Enter the game", count === 5 && !busy ? "" : "disabled") : "");
+    } else if (S.wild) actions = button("wildCancel", "", "btn light small", "Keep my old team") + button("wildReview", "", "btn small", "Review new team", count === 5 ? "" : "disabled");
+    const showBar = choosing() || Boolean(S.wild);
+    const free = S.team.indexOf(null);
+    const target = S.sel !== null && !S.team[S.sel] ? S.sel : free;
+    const old = S.wild ? S.wild.old.filter((id) => !S.team.includes(id)) : [];
+    const notes = [];
+    if (kind === "build" && mine?.withdrawn.length) notes.push(`${and(mine.withdrawn.map(name))} will not play in the League Stage. The place is free and the credits are back: choose another player.`);
+    if (kind === "late") notes.push("The main deadline has passed, but you can still enter the game. Only matches that start after you press Enter the game count. After that the team changes by transfers.");
+    return `<section class="panel team"><div class="ph"><div class="brand">${S.wild || !mine ? "" : logo(mine.logo, "m")}<div><h2>${esc(S.wild ? "Rebuild your team" : mine?.team_name || "Your team")}</h2>${S.wild || !mine ? "" : button("brand", "", "lnk", "Edit name and logo")}</div></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:flex-end"><span class="badge ${badge[0]}">${badge[1]}</span>${actions}</div></div>
+      ${notes.map((text) => `<div class="ibox" style="margin-bottom:10px">${I.info}<span>${esc(text)}</span></div>`).join("")}
+      <div class="met" style="grid-template-columns:repeat(2,minmax(0,1fr));align-items:start"><div>Balance<strong class="bal">${c1(total - spent)}</strong></div>
+      <div>${choosing() ? "Cost" : S.wild ? "Spent" : "Team value today"}<div style="display:flex;gap:8px;align-items:center;margin-top:2px;min-height:28px"><strong>${showBar ? `${c1(spent)} / ${c1(total)}` : c1(spent)}</strong>${showBar ? `<div class="track" style="flex:1;min-width:40px;grid-column:auto"><i style="width:${Math.min(100, Math.round((spent / total) * 100))}%"></i></div>` : ""}</div></div></div>
+      ${old.length ? `<div class="box" style="margin-bottom:10px"><div class="sm" style="margin-bottom:6px;font-weight:600">Put back from your old team</div><div class="grp">${old.map((id) => button("choose", id, "chip", `${flag(id)}${esc(name(id))} ${c1(price(id))}`, target < 0 || price(id) > slotMax(target) ? "disabled" : "")).join("")}</div></div>` : ""}
+      ${S.team.map(slotHtml).join("")}
+      ${kind === "build" ? `<p class="sm" style="margin-top:2px">Your whole team locks on ${at(ms(D.league.main_deadline))}. A player whose match starts earlier locks at that moment.</p>` : ""}
+      ${picking() ? "" : button("sheet", "", "btn light only-s", "All players and their points", 'style="width:100%"')}</section>`;
+  }
+
+  // ---- The list of players
+
+  const picking = () => choosing() || Boolean(S.wild) || (canTransfer() && S.sel !== null);
+
+  function opponent(id, r) {
+    const m = match(id, r);
+    if (!m) return { none: true, r: short(r), cur: r === D.round };
+    const s = status(m);
+    const gap = gapOf(id, m);
+    let cls = "oc";
+    let extra = "";
+    let mark = "";
+    if (s === "done") { extra = `${m.x}:${m.y}, ${plus(points(m.x, m.y, m.format))}`; cls += " past"; } else if (s === "live") { extra = "Playing now"; cls += " live"; } else {
+      if (gap >= 100) { mark = "▲"; cls += " hard"; } else if (gap <= -100) { mark = "▼"; cls += " easy"; }
+      if (s === "soon" && r <= D.round) extra = `${day(m.t).slice(0, 3)} ${hm(m.t)}`;
+    }
+    const title = `${short(r)} vs ${name(m.opp)}, GG Elo ${eloText(m.opp)}${s === "soon" ? `. ${at(m.t)}` : ""}`;
+    return { r: short(r), v: `${id}|${r}|`, opp: name(m.opp), elo: eloText(m.opp), extra, mark, cls: cls + (r === D.round ? " cur" : ""), title };
+  }
+
+  function poolHtml() {
+    const pick = picking();
+    const browse = !pick;
+    const transfer = canTransfer();
+    const slot = browse ? -1 : S.sel !== null ? S.sel : S.team.indexOf(null);
+    const max = slot >= 0 ? slotMax(slot) : 0;
+    const showPoints = !D.league.building;
+    const r = D.round;
+    const build = mode() === "build";
+    const lockedNow = (id) => build && started(match(id, 1));
+    const fits = (id) => slot < 0 || price(id) <= max + 0.001;
+    const stage = pick && S.stage === "My Team" ? "All" : S.stage;
+    const query = S.search.trim().toLowerCase();
+    const list = D.players.filter((row) => row.slot_id);
+    const base = list.filter((row) => (browse || !S.team.includes(row.player_id)) && (!query || row.nickname.toLowerCase().includes(query))
+      && (stage === "All" || (stage === "My Team" ? S.team.includes(row.player_id) : row.stage === stage)) && (!S.country || row.country === S.country));
+    const lockedCount = base.filter((row) => lockedNow(row.player_id)).length;
+    const outCount = base.filter((row) => row.out).length;
+    const rows = base.filter((row) => (browse || !S.onlyFit || row.price === null || fits(row.player_id)) && (!S.onlyOpen || !lockedNow(row.player_id)) && (!S.onlyIn || !row.out || browse));
+    const key = { price: (row) => row.price ?? -1, elo: (row) => row.elo ?? 0, points: (row) => row.points, picked: (row) => row.picked_by, name: (row) => row.nickname.toLowerCase() }[S.sort];
+    rows.sort((a, b) => { const x = key(a); const y = key(b); const order = x < y ? -1 : x > y ? 1 : 0; return (S.desc ? -order : order) || (b.elo ?? 0) - (a.elo ?? 0); });
+
+    let title = "All players";
+    let sub = transfer ? "To replace someone, press Transfer out next to a player in your team" : "Points, results and opponents in every round";
+    const out = slot >= 0 ? S.team[slot] : null;
+    const used = out && countsFor(out, r) && started(match(out, r));
+    if (pick && transfer) {
+      title = `Who comes in for ${name(out)}?`;
+      sub = `${used ? `${name(out)} has already played ${short(r)}, so the new player scores from ${long(r + 1)}. ` : ""}${c1(price(out))} today + ${c1(max - price(out))} balance = up to ${c1(max)}`;
+    } else if (pick && slot < 0) { title = "Players"; sub = "Your team is full. Press Replace next to a player to swap them."; } else if (pick && out) { title = `Replace ${name(out)}`; sub = `Up to ${c1(max)} credits`; } else if (pick) {
+      title = `Choose player ${slot + 1}`;
+      const others = S.team.filter((id) => !id).length - 1;
+      sub = `Up to ${c1(max)} credits${others ? `. ${c1(D.min_price)} is kept for ${others === 1 ? "the other empty place" : `each of the other ${others} empty places`}` : ""}`;
+    }
+    const columns = phaseRounds(phaseOf(r)).map((row) => row.number);
+    const isEarly = early();
+    const sort = (id, text) => button("sort", id, "srt", `${text}${S.sort === id ? (S.desc ? " ▼" : " ▲") : ""}`);
+
+    const body = rows.map((row) => {
+      const id = row.player_id;
+      const mine = browse && S.team.includes(id);
+      const m = match(id, r);
+      let warn = "";
+      let info = "";
+      if (pick && !build) {
+        const before = D.rounds.some((item) => item.number < r && toPlay(match(id, item.number)));
+        if (transfer && used) { if (before) info = `The ${short(r - 1)} and ${short(r)} matches will not count`; } else if (started(m)) warn = `${short(r)} match will not count`;
+        else if (maybe(m)) warn = `${short(r)} may have been played already`;
+        else if (before && mode() !== "late") info = `${short(r - 1)} match will not count`;
+      }
+      const list5 = columns.map((number) => opponent(id, number));
+      const cell = (o) => (o.none ? '<span class="off">–</span>' : button("match", o.v, o.cls, `<b>${esc(o.opp)}</b><span>${o.elo} ${o.mark}</span>${o.extra ? `<span class="xt">${esc(o.extra)}</span>` : ""}`, `title="${esc(o.title)}"`));
+      const line = (o) => (o.none ? "" : button("match", o.v, o.cls, `<i>${o.r}</i><b>${esc(o.opp)}</b><span>${o.elo} ${o.mark}</span><span class="xt">${esc(o.extra)}</span>`));
+      const chip = m && chipOf(m);
+      const open = S.exp === id;
+      const locked = lockedNow(id);
+      return `<tr class="${mine ? "mine" : ""}${row.out ? " gone" : ""}"><th scope="row"><div class="who" style="flex:none">${flag(id)}<span><b>${esc(row.nickname)}</b><br><span class="tag">${esc(row.stage || "")}${showPoints ? `${row.stage ? ", " : ""}${row.elo ?? ""}` : ""}${row.out ? ", out" : ""}</span>${browse ? `<span class="tag only-s" style="white-space:pre">, picked: ${row.picked_by}</span>` : ""}</span></div>
+        ${mine ? '<span class="badge" style="margin-top:3px">In your team</span>' : ""}${warn ? `<div class="warn-t">${I.warn}<span>${esc(warn)}</span></div>` : ""}${info ? `<div class="warn-t inf"><span>${esc(info)}</span></div>` : ""}
+        ${isEarly ? "" : `<div class="only-s phx">${m ? `<span class="vs">${short(r)} vs ${esc(name(m.opp))} (${eloText(m.opp)})${chip ? `<span class="${chip.cls}">${chip.text}</span>` : ""}</span>` : ""}${button("exp", id, "lnk", open ? "Hide opponents" : "All opponents", `aria-expanded="${open}"`)}${open ? `<div class="ol">${list5.map(line).join("") || '<span class="sm">No matches yet</span>'}</div>` : ""}</div>`}</th>
+        ${isEarly ? `<td class="hide-s">${esc(row.country || "")}</td>` : list5.map((o) => `<td class="c rc hide-s">${cell(o)}</td>`).join("")}
+        <td class="n">${showPoints ? `<b>${n1(row.points)}</b>` : `<span>${row.elo ?? "–"}</span>`}</td>
+        <td class="n ck${browse ? "" : " hide-s"}" title="In ${row.picked_by} teams now"><span>${row.picked_by}</span></td>
+        <td class="n"><b>${row.price === null ? "–" : c1(row.price)}</b></td>
+        ${browse ? "" : `<td class="n">${locked ? `<span class="lkd">${I.lock}Locked</span>` : button("choose", id, "btn small", transfer ? "Choose" : "Add", `aria-label="${transfer ? "Choose" : "Add"} ${esc(row.nickname)}" ${slot < 0 || row.price === null || !fits(id) ? "disabled" : ""}`)}</td>`}</tr>`;
+    }).join("");
+    const checks = [
+      browse ? "" : `<label><input type="checkbox" data-c="onlyFit" ${S.onlyFit ? "checked" : ""}>Fits the budget</label>`,
+      lockedCount ? `<label><input type="checkbox" data-c="onlyOpen" ${S.onlyOpen ? "checked" : ""}>Hide locked (${lockedCount})</label>` : "",
+      outCount && !browse ? `<label><input type="checkbox" data-c="onlyIn" ${S.onlyIn ? "checked" : ""}>Hide players who are out (${outCount})</label>` : "",
+    ].join("");
+    const stages = ["All", ...(pick || !team() ? [] : ["My Team"]), ...(list.some((row) => row.stage) ? ["EARTH", "SPACE"] : [])];
+    const countries = [...new Set(list.map((row) => row.country).filter(Boolean))].sort();
+    return `<section class="panel pool${S.sheet ? " sheet" : ""}"><div class="ph"><div><h2>${esc(title)}</h2><div class="sm">${esc(sub)}</div></div><span class="sm hide-s">${rows.length} shown</span>
+      ${button("closeSheet", "", "btn light only-s", "Back to team")}${transfer && pick ? button("closeSheet", "", "btn light small hide-s", "Cancel") : ""}</div>
+      <div class="flt"><input class="inp" type="search" placeholder="Search player" aria-label="Search player" data-i="search" value="${esc(S.search)}">
+      <select class="inp" aria-label="Country" data-i="country"><option value="">All countries</option>${countries.map((item) => `<option ${item === S.country ? "selected" : ""}>${esc(item)}</option>`).join("")}</select>
+      ${stages.length > 1 ? `<div class="segs" role="group" aria-label="Show players">${stages.map((item) => seg("stage", item, item, stage === item)).join("")}</div>` : ""}</div>
+      ${checks ? `<div class="flt2">${checks}</div>` : ""}
+      ${list.some((row) => row.price !== null) ? "" : `<div class="ibox" style="margin:10px 0">${I.info}<span><b>Prices are not published yet.</b> You will be able to choose players as soon as they are.</span></div>`}
+      ${isEarly ? `<div class="ibox" style="margin:10px 0">${I.info}<span><b>Opponents are not known yet.</b> The League Stage Draw is on Sun 3 Jan. ${D.league.status === "upcoming" ? "After it" : "You can already build a team: after the draw"} you will see all 5 opponents here and can still change your team until ${at(ms(D.league.main_deadline))}.</span></div>`
+        : '<div class="lg2 hide-s"><span>Under every opponent: their GG Elo.</span><span class="k hard">▲ stronger by 100+</span><span class="k easy">▼ weaker by 100+</span></div>'}
+      <div class="tw" data-scroll="pool"><table class="t pl pk${browse ? "" : transfer ? " act" : " act add"}"><thead><tr><th scope="col" class="cp">${sort("name", "Player")}</th>
+      ${isEarly ? '<th scope="col" class="hide-s">Association</th>' : columns.map((number) => `<th scope="col" class="c rc${number === r ? " cur" : ""} hide-s">${short(number)}</th>`).join("")}
+      <th scope="col" class="n ce">${showPoints ? sort("points", "Pts") : sort("elo", "Elo")}</th><th scope="col" class="n ck${browse ? "" : " hide-s"}" title="How many teams have this player now">${sort("picked", "Picked")}</th>
+      <th scope="col" class="n ce">${sort("price", "Price")}</th>${browse ? "" : '<th scope="col" class="n ca"><span class="sm"></span></th>'}</tr></thead><tbody>${body}</tbody></table>
+      ${rows.length ? "" : '<p style="padding:14px" class="sm">No players match. Clear a filter to see more.</p>'}</div></section>`;
+  }
+
+  // ---- Points
+
+  // One match of a player in a team: a button with the points, or a dash.
+  function cellHtml(row, r, context, nil) {
+    const cell = r <= D.round ? row.cells[r] : null;
+    const m = cell && match(row.player_id, r);
+    if (!m) return nil ? '<span class="cell nil">–</span>' : '<span class="off">–</span>';
+    const s = status(m);
+    let [top, bot, cls] = ["to play", "–", "cell"];
+    if (cell.skipped) [top, bot, cls] = ["", s === "done" ? `${m.x}:${m.y}` : s === "live" ? "Live" : "–", "cell skip"];
+    else if (s === "done") [top, bot, cls] = [`${m.x}:${m.y}`, plus(cell.points), `cell ${m.x > m.y ? "win" : "loss"}`];
+    else if (s === "live") [top, bot, cls] = ["playing", "Live", "cell now"];
+    else if (s === "soon") [top, bot] = [hm(m.t), day(m.t).slice(0, -4)];
+    return button("match", `${row.player_id}|${r}|${context}`, cls, `<b>${bot}</b><span>${top}</span>${cell.multiplier > 1 ? `<span class="x">x${n1(cell.multiplier)}</span>` : ""}`, `title="${esc(`${short(r)} vs ${name(m.opp)}${s === "soon" ? `. ${at(m.t)}` : ""}`)}"`);
+  }
+
+  function groupsOf(rows) {
+    const current = rows.filter((row) => row.to_round === null).sort((a, b) => b.price_in - a.price_in);
+    const gone = rows.filter((row) => row.to_round !== null).sort((a, b) => b.to_round - a.to_round);
+    return [["In the team now", "gh", current], ["Replaced, their points stay", "gh out", gone]].filter(([, , list]) => list.length);
+  }
+  const phaseSwitch = () => (phaseOf(D.round) === "Main" ? "" : `<div class="segs" role="group" aria-label="Stage">${seg("phase", "Main", "League Stage", S.phase === "Main")}${seg("phase", "Playoffs", "Playoffs", S.phase === "Playoffs")}</div>`);
+  const tagOf = (row) => {
+    if (row.to_round !== null) return row.from_round === row.to_round ? `Played ${short(row.to_round)}` : `Played ${short(row.from_round)} to ${short(row.to_round)}`;
+    return row.from_round > 1 ? `Since ${short(row.from_round)}` : player(row.player_id).stage || "";
+  };
+
+  function scoreTable(detail, context, titled) {
+    const columns = phaseRounds(S.phase).map((row) => row.number).filter((number) => number <= D.round);
+    const groups = groupsOf(detail.stints);
+    const both = (id) => (context !== "me" && Number(context) !== team()?.id && savedIds().includes(id) ? `<span role="img" aria-label="Also in your team" title="Also in your team">${logo(team().logo, "xs")}</span>` : "");
+    const width = Math.floor(58 / columns.length);
+    return `<div class="pt" style="overflow-x:auto"><table class="t${titled ? " bx" : ""}"><thead><tr><th scope="col" style="width:32%">Player</th>${columns.map((number) => `<th scope="col" class="c" style="width:${width}%">${short(number)}</th>`).join("")}<th scope="col" class="n" style="width:10%">Total</th></tr></thead><tbody>
+      ${groups.map(([title, cls, rows]) => `${titled || groups.length > 1 ? `<tr class="${cls}"><th scope="rowgroup" colspan="${columns.length + 2}">${title}</th></tr>` : ""}${rows.map((row) => `<tr class="${row.to_round === null ? "" : "gone"}"><th scope="row"><div class="who" style="flex:none">${flag(row.player_id)}<span><b>${esc(name(row.player_id))}</b>${titled ? both(row.player_id) : `<br><span class="tag">${esc(tagOf(row))}</span>`}</span></div></th>
+        ${columns.map((number) => `<td class="c">${cellHtml(row, number, context)}</td>`).join("")}<td class="n"><b style="font-size:16px">${n1(row.total)}</b></td></tr>`).join("")}`).join("")}</tbody>
+      ${titled ? "" : `<tfoot><tr><th scope="row">Team</th>${columns.map((number) => `<td class="c">${n1(detail.by_round[number] || 0)}</td>`).join("")}<td class="n">${n1(detail.total)}</td></tr></tfoot>`}</table></div>
+      <div class="pc">${groups.map(([title, cls, rows]) => `${titled || groups.length > 1 ? `<div class="gt ${cls}">${title}</div>` : ""}${rows.map((row) => `<div class="prow${row.to_round === null ? "" : " gone"}">${who(row.player_id, titled ? both(row.player_id) : `<span class="tag">${esc(tagOf(row))}</span>`)}<b style="font-size:16px">${n1(row.total)}</b><div class="cellz">${columns.filter((number) => titled || row.cells[number]).map((number) => cellHtml(row, number, context, true)).join("")}</div></div>`).join("")}`).join("")}</div>`;
+  }
+
+  function historyHtml() {
+    const mine = team();
+    const list = mine.moves.map((move) => ({
+      t: ms(move.made_at), svg: move.kind === "transfer" ? I.swap : I.wild,
+      title: move.kind === "transfer" ? `${name(move.out[0].player_id)} out, ${name(move.in[0].player_id)} in` : "Wildcard",
+      note: move.kind === "transfer" ? `${c1(move.out[0].price)} out, ${c1(move.in[0].price)} in` : move.out.length ? `Out: ${move.out.map((row) => name(row.player_id)).join(", ")}. In: ${move.in.map((row) => name(row.player_id)).join(", ")}` : "The team stayed the same",
+    }));
+    for (const card of mine.cards) {
+      const m = D.matches.find((row) => row.id === card.duel_id);
+      const side = m && match(card.player_id, m.round);
+      if (!side) continue;
+      const done = status(side) === "done";
+      const raw = done ? points(side.x, side.y, side.format) : 0;
+      list.push({ t: side.t ?? now(), svg: I.bolt, title: `Underdog on ${name(card.player_id)}`, note: `x${n1(card.multiplier)} against ${name(side.opp)}, ${short(m.round)}${done ? `: ${n1(raw)} ${raw === 1 ? "point" : "points"} became ${n1(raw * card.multiplier)}` : ""}` });
+    }
+    if (!list.length) return "";
+    return `<section class="panel"><h2 style="margin-bottom:8px">Your moves this season</h2>${list.sort((a, b) => b.t - a.t).map((row) => `<div class="hi">${row.svg}<span><b>${esc(row.title)}</b><br><span class="sm">${esc(row.note)}</span></span><span class="sm" style="margin-left:auto;white-space:nowrap">${day(row.t)}</span></div>`).join("")}</section>`;
+  }
+
+  function pointsHtml() {
+    const mine = team();
+    if (!mine || !["complete", "locked", "committed"].includes(mine.state) || now() < ms(D.rounds[0].starts_at)) {
+      return `<section class="panel"><h2>No points yet</h2><p class="sm" style="margin-top:6px">Your players' matches and points will appear here from ${day(ms(D.rounds[0].starts_at))}.</p></section>`;
+    }
+    const place = D.viewer.place ? `#${D.viewer.place} of ${D.viewer.teams}` : `Hidden until ${day(ms(D.league.reveal_at)).slice(4)}`;
+    return `<div class="sums"><div class="sum">Total points<strong>${n1(mine.total)}</strong></div><div class="sum">${esc(round(D.round).name)} so far<strong>${n1(mine.by_round[D.round] || 0)}</strong></div><div class="sum">Place<strong>${place}</strong></div></div>
+      <section class="panel"><div class="ph"><h2>Points by player and match</h2>${phaseSwitch()}<span class="sm">Press a match to see how it was scored</span></div>${scoreTable(mine, "me", false)}</section>${historyHtml()}`;
+  }
+
+  // ---- Leaderboard
+
+  function boardHtml() {
+    if (!D.league.revealed) {
+      return `<section class="panel" style="display:grid;gap:10px;justify-items:start"><h2>Teams reveal: ${at(ms(D.league.reveal_at))}</h2><p class="sm">Time: ${esc(ZONE)}</p>
+        <p style="font-size:14px;max-width:640px">Until then nobody sees other teams. Some people build theirs during round 1, and seeing your players first would give them an advantage.</p>
+        <div class="sums" style="width:100%;max-width:520px;grid-template-columns:repeat(2,minmax(0,1fr))"><div class="sum">Teams in the game<strong>${D.teams_in_game}</strong></div><div class="sum">Reveal in<strong id="reveal">${left(ms(D.league.reveal_at))}</strong></div></div></section>`;
+    }
+    if (!S.board) return '<section class="panel"><h2>Leaderboard</h2><p class="sm" style="margin-top:6px">Loading…</p></section>';
+    if (S.board.error) return `<section class="panel"><h2>Leaderboard</h2><p class="err" style="margin-top:6px">${esc(S.board.error)}</p></section>`;
+    const rows = (S.board.teams || []).map((row) => {
+      const mine = row.team_id === S.board.my_team_id;
+      const open = S.open === row.team_id;
+      const detail = S.details[row.team_id];
+      let body = "";
+      if (open) {
+        const inner = !detail ? '<p class="sm">Loading…</p>' : detail.error ? `<p class="err">${esc(detail.error)}</p>` : scoreTable(detail, String(row.team_id), true);
+        const both = !mine && team() && row.players.some((id) => savedIds().includes(id));
+        body = `<div class="lbd"><div class="lbi"><span>${row.cards_left} of 3 Underdog cards left</span><span>${row.wildcard_used ? "Wildcard used" : "Wildcard not used"}</span>${row.late ? "<span>Joined late</span>" : ""}${both ? `<span class="lks"><span class="lk2">${logo(team().logo, "xs")}Also in your team</span></span>` : ""}</div>${inner}</div>`;
+      }
+      return `<div class="lb${mine ? " mine" : ""}${open ? " open" : ""}">${button("open", row.team_id, "lbb", `<b>${row.place}</b>${logo(row.logo, "s")}<span style="min-width:0"><b>${esc(row.team_name)}</b><br><span class="sm">${mine ? "You" : esc(row.owner || "")}</span></span><span class="fls">${row.players.map(flag).join("")}</span><span class="n">${plus(row.round_points)}</span><b class="n" style="font-size:16px">${n1(row.points)}</b>${I.down}`, `aria-expanded="${open}"`)}${body}</div>`;
+    });
+    return `<section class="panel"><div class="ph"><h2>Leaderboard</h2>${S.open ? phaseSwitch() : ""}<span class="sm">Press a team to see its players and points</span></div>
+      <div class="lbb lbh"><span>#</span><span></span><span>Team</span><span class="fls">Players</span><span class="n">${short(D.round)}</span><span class="n">Total</span><span></span></div>${rows.join("") || '<p class="sm">No teams yet.</p>'}</section>`;
+  }
+
+  // ---- How to play
+
+  function rulesHtml() {
+    const box = (title, text) => `<div class="box"><b>${title}</b><p>${text}</p></div>`;
+    const table = (title, side, rows) => `<table class="t"><thead><tr><th scope="col" style="width:62%">${title}</th><th scope="col" class="n" style="width:38%">${side}</th></tr></thead><tbody>${rows.map(([a, b]) => `<tr><td>${a}</td><td class="n">${b}</td></tr>`).join("")}</tbody></table>`;
+    const grid = "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px;align-items:start";
+    return `<section class="panel" style="display:grid;gap:14px"><h2>How to play</h2><div style="${grid.replace("220px", "300px").replace(";align-items:start", "")}">
+      ${box("1. Build", `Choose 5 players for up to ${n1(D.league.budget)} credits. Change the team freely until ${at(ms(D.league.main_deadline))}. A player locks earlier if their match starts.`)}
+      ${box("2. Score", "Every match your players finish brings points. You see them next to the match, in Points.")}
+      ${box("3. Transfer", "Every Monday you may replace 1 player. What you can pay is their price today plus your balance. If the player who leaves has already played this round, the new one scores from the next round.")}
+      ${box("4. Wildcard", "Once a season, on a transfer Monday, rebuild the whole team for everything it is worth today. If players who leave have already played this round, you choose as many players who will not score in it.")}
+      ${box("5. Underdog", "3 cards a season. Play one before a match against a stronger player and multiply the points for that match. It can be any match that has not started: left from the previous round, in this round or in a later one.")}
+      ${box("Joined late?", "You can enter at any time. Only matches that start after you confirm your team count.")}</div>
+      <div style="${grid}">
+      <div>${table("Best of 3", "Points", [["Win 2:0", 4], ["Win 2:1", 3], ["Loss 1:2", 1], ["Loss 0:2", 0]])}<p class="sm" style="margin-top:6px">League Stage, Round of 24, Round of 16</p></div>
+      <div>${table("Best of 5", "Points", [["Win 3:0", 7], ["Win 3:1", 6], ["Win 3:2", 5], ["Loss 2:3", 2], ["Loss 1:3", 1], ["Loss 0:3", 0]])}<p class="sm" style="margin-top:6px">Quarter-finals, Semi-finals, Bronze Match, Final</p></div>
+      ${table("Opponent is stronger by", "Underdog", [["30 to 99 GG Elo", "x1.5"], ["100 to 199", "x2"], ["200 to 249", "x2.5"], ["250 and more", "x3"]])}</div></section>`;
+  }
+
+  // ---- Dialogs
+
+  const acts = (...buttons) => `<div class="acts">${buttons.join("")}</div>`;
+  const back = (text = "Back") => button("close", "", "btn light", text);
+  const warnBox = (list, acknowledge) => (list.length ? `<div class="wbox">${list.map(([title, text]) => `<div class="wl">${I.warn}<span><b style="display:block;font-size:14px">${esc(title)}</b>${esc(text)}</span></div>`).join("")}${acknowledge ? `<label class="ackl"><input type="checkbox" data-c="ack" ${S.ack ? "checked" : ""}>I understand</label>` : ""}</div>` : "");
+  const infoBox = (text) => `<div class="ibox">${I.info}<span>${esc(text)}</span></div>`;
+  const line = (text, value, total = false) => `<div class="ln${total ? " tot" : ""}"><span>${esc(text)}</span>${total ? `<span>${value}</span>` : `<b>${value}</b>`}</div>`;
+
+  const DIALOGS = {
+    match({ id, r, context }) {
+      const m = match(id, r);
+      if (!m) return "";
+      const s = status(m);
+      const done = s === "done";
+      const detail = context === "me" ? team() : context ? S.details[context] : null;
+      const cell = detail?.stints.find((row) => row.player_id === id && inRounds(row, r))?.cells[r];
+      const whose = context === "me" ? "your team" : context ? detail?.team_name : name(id);
+      const raw = done ? points(m.x, m.y, m.format) : 0;
+      const mult = cell?.multiplier || 1;
+      const meta = [round(r).stage === "Main" ? round(r).name : m.name || round(r).name, m.group, bestOf5(m.format) ? "Bo5" : "Bo3"].filter(Boolean).join(", ");
+      const side = (pid, right) => `<div class="box"><div style="display:flex;gap:7px;align-items:center;${right ? "justify-content:flex-end" : ""}">${right ? "" : flag(pid)}<b style="overflow-wrap:anywhere">${esc(name(pid))}</b>${right ? flag(pid) : ""}</div><div style="font-size:12px;color:#5c6675;margin-top:3px;${right ? "text-align:right" : ""}">GG Elo ${eloText(pid)}</div></div>`;
+      return `<p id="dlgt" class="sm" style="color:#5c6675;font-size:13px;padding-right:40px">${esc(meta)}</p>${m.t !== null ? `<p style="font-size:13px;color:#344054">${at(m.t)} (${esc(ZONE)})</p>` : m.prop !== null && !done ? `<p style="font-size:13px;color:#344054">Proposed time: ${at(m.prop)}. Not agreed yet</p>` : ""}
+        <div class="duo">${side(id, false)}<b style="font-size:24px;white-space:nowrap">${done ? `${m.x} - ${m.y}` : "vs"}</b>${side(m.opp, true)}</div>
+        <div class="grp" style="justify-content:center"><span class="chip">${done ? (m.forfeit ? "FORFEIT" : "COMPLETED") : s === "live" ? "IN PROGRESS" : m.t === null ? "TIME NOT AGREED" : "SCHEDULED"}</span>${m.games.map(([a, b]) => `<span class="gm ${a > b ? "win" : a < b ? "loss" : ""}">${a}:${b}</span>`).join("")}</div>
+        ${cell?.skipped ? '<div class="wbox">This match does not count for your team.</div>'.replace("your team", context === "me" ? "your team" : "this team") : done ? `<div class="box"><b>${esc(`Points for ${whose}`)}</b>${line(`${m.x > m.y ? "Win" : "Loss"} ${m.x}:${m.y}`, n1(raw))}${mult > 1 ? line("Underdog card", `x${n1(mult)}`) : ""}${line("Total", plus(raw * mult), true)}</div>` : '<p style="font-size:13px;color:#5c6675">Points will appear when the match is finished.</p>'}`;
+    },
+
+    review({ inId }) {
+      const out = S.team[S.sel];
+      if (!out || !canTransfer()) return `<h2 id="dlgt">The transfer window is closed</h2>${acts(back("Close"))}`;
+      const r = D.round;
+      const [om, im] = [match(out, r), match(inId, r)];
+      const used = countsFor(out, r) && started(om);
+      const played = started(im);
+      const [po, pi, bank] = [price(out), price(inId), team().bank];
+      const infos = [];
+      const warns = [];
+      for (const row of D.rounds.filter((item) => item.number < r)) {
+        const m = match(inId, row.number);
+        if (toPlay(m)) infos.push(`${row.short} match against ${name(m.opp)}${m.t !== null ? ` (${at(m.t)})` : ""} will not count for you: it belongs to the previous round.`);
+      }
+      for (const card of team().cards.filter((item) => item.player_id === out)) {
+        const m = D.matches.find((row) => row.id === card.duel_id);
+        if (m.round >= (used ? r + 1 : r)) infos.push(`The Underdog card on the ${short(m.round)} match of ${name(out)} comes back to you.`);
+      }
+      const no = `Points of ${name(inId)} for ${short(r)} will not be added`;
+      if (used) {
+        warns.push([no, `${status(om) === "live" ? `${name(out)} is playing the ${short(r)} match now. Its points stay` : `${name(out)} has already played ${short(r)} (${om.x > om.y ? "won" : "lost"} ${om.x}:${om.y}). Those points stay`} with your team, and ${name(inId)} scores for you from ${long(r + 1)}.`]);
+      } else if (played) warns.push([no, `The match against ${name(im.opp)} has already started. The first match that counts is in ${long(r + 1)}.`]);
+      else if (maybe(im)) warns.push([`Points of ${name(inId)} for ${short(r)} may not be added`, `The match had a proposed time, ${at(im.prop)}, which has passed. If it was already played, it will not count.`]);
+      const firstRound = used || played ? r + 1 : r;
+      const first = match(inId, firstRound);
+      const pending = leftover(out).map((number) => match(out, number)).filter(toPlay);
+      const good = [`Points ${name(out)} earned stay with your team: ${n1(openStint(out)?.total || 0)}`,
+        ...pending.map((m) => `${name(out)} still plays ${short(m.r)}${m.t !== null ? ` on ${at(m.t)}` : ""}. Those points will be yours too`),
+        ...(first ? [`First match that counts: ${short(firstRound)} against ${name(first.opp)}${first.t !== null && toPlay(first) ? `, ${at(first.t)}` : ""}`] : [])];
+      const side = (label, id, style) => `<div class="box" style="${style}"><span style="font-size:12px;color:#5c6675">${label}</span><div style="display:flex;gap:7px;align-items:center">${flag(id)}<b style="overflow-wrap:anywhere">${esc(name(id))}</b></div></div>`;
+      return `<h2 id="dlgt">Check your transfer</h2><div class="duo">${side("Out", out, "")}<span style="color:#1a73b7;display:inline-flex">${I.arrow}</span>${side("In", inId, "border-color:#1a73b7")}</div>
+        <div>${line(`${name(out)}, price today`, c1(po))}${line("Your balance", `+ ${c1(bank)}`)}${line(`${name(inId)}, price today`, `- ${c1(pi)}`)}${line("Balance after", c1(bank + po - pi), true)}</div>
+        <div style="display:grid;gap:5px;font-size:13px">${good.map((text) => `<div class="wl"><span style="color:#12633e;display:inline-flex">${I.ok}</span><span>${esc(text)}</span></div>`).join("")}</div>
+        ${infos.map(infoBox).join("")}${warnBox(warns, true)}<p style="font-size:13px;color:#a83241">This uses your transfer for this Monday and cannot be undone.</p>
+        ${acts(back(), button("transfer", inId, "btn", "Confirm transfer", busy || (warns.length && !S.ack) ? "disabled" : ""))}`;
+    },
+
+    underdog({ r }) {
+      const mine = team();
+      const rowOf = (id, number) => {
+        const m = match(id, number);
+        if (!m) return null;
+        const gap = gapOf(id, m);
+        const card = cardOn(id, m);
+        const x = card ? card.multiplier : multOf(gap);
+        let why = "";
+        if (started(m)) why = "Match has started";
+        else if (!countsFor(id, number)) why = `Scores for you from ${long(number + 1)}`;
+        else if (!card && !Number.isFinite(gap)) why = "No GG Elo yet";
+        else if (!card && gap <= 0) why = `${name(id)} is the favourite`;
+        else if (!card && x === 1) why = `Only ${gap} Elo apart, 30 needed`;
+        else if (!card && mine.cards_left < 1) why = "No cards left";
+        return { key: `${number}|${id}`, id, m, gap, card, x, why };
+      };
+      const rowsOf = (number) => [...new Set(stints().filter((stint) => inRounds(stint, number)).map((stint) => stint.player_id))]
+        .map((id) => rowOf(id, number)).filter(Boolean).filter((row) => number >= D.round || (countsFor(row.id, number) && toPlay(row.m)))
+        .sort((a, b) => (a.why ? 0 : a.x) < (b.why ? 0 : b.x) ? 1 : -1);
+      const tabs = D.rounds.map((row) => row.number).filter((number) => rowsOf(number).length);
+      const current = tabs.includes(r) ? r : tabs.find((number) => number >= D.round) ?? tabs[0];
+      const rows = current === undefined ? [] : rowsOf(current);
+      const chosen = rows.find((row) => row.key === S.pickUd && !row.why);
+      const scores = chosen && bestOf5(chosen.m.format) ? [["3:0", 7], ["3:1", 6], ["3:2", 5], ["2:3", 2], ["1:3", 1], ["0:3", 0]] : [["2:0", 4], ["2:1", 3], ["1:2", 1], ["0:2", 0]];
+      return `<h2 id="dlgt">Play an Underdog card</h2><p style="font-size:13px">Pick a match against a stronger opponent. The bigger the Elo gap, the more the points grow. Cards left: <b>${mine.cards_left}</b></p>
+        ${tabs.length > 1 ? `<div class="segs" role="group" aria-label="Round" style="justify-self:start;flex-wrap:wrap">${tabs.map((number) => seg("udRound", number, short(number), number === current)).join("")}</div>` : ""}
+        <div style="display:grid;gap:6px">${rows.map((row) => button("pickUd", row.key, `ud${row.why ? " off" : ""}${row.card ? " on" : ""}${S.pickUd === row.key ? " sel" : ""}`,
+          `${flag(row.id)}<span style="min-width:0"><b>${esc(name(row.id))}</b> vs ${esc(name(row.m.opp))}<br><span style="font-size:12px;color:#5c6675">${Number.isFinite(row.gap) ? `${row.gap > 0 ? "+" : ""}${row.gap} Elo` : ""}${toPlay(row.m) && row.m.t !== null ? `, ${at(row.m.t)}` : ""}</span>${row.card ? `<br><span class="chip udc">${I.bolt}Card played x${n1(row.x)}</span>` : ""}</span>
+          ${row.why ? `<span style="margin-left:auto;font-size:12px;text-align:right;max-width:150px">${esc(row.why)}</span>` : `<span class="xx">x${n1(row.x)}</span>`}`,
+          `aria-pressed="${S.pickUd === row.key}" ${row.why ? "disabled" : ""}`)).join("") || '<p class="sm">None of your players has a match to play now.</p>'}</div>
+        ${chosen ? `<div style="overflow-x:auto"><table class="t" style="border:1px solid #cfe1f3;border-radius:4px"><thead><tr><th scope="col">If ${esc(name(chosen.id))}</th>${scores.map(([score]) => `<th scope="col" class="n">${score[0] > score[2] ? "wins" : "loses"} ${score}</th>`).join("")}</tr></thead><tbody><tr><th scope="row">Without the card</th>${scores.map(([, value]) => `<td class="n">${value}</td>`).join("")}</tr><tr><th scope="row"><b>With x${n1(chosen.x)}</b></th>${scores.map(([, value]) => `<td class="n"><b>${n1(value * chosen.x)}</b></td>`).join("")}</tr></tbody></table></div>` : ""}
+        <p style="font-size:12px;color:#5c6675">The multiplier is fixed when you play the card. You can take the card back until the match starts.</p>
+        ${acts(back("Cancel"), button("playUd", "", "btn", chosen ? (chosen.card ? "Take the card back" : `Play the card on ${esc(name(chosen.id))}, ${short(chosen.m.r)}`) : "Choose a match", chosen && !busy ? "" : "disabled"))}`;
+    },
+
+    wild() {
+      return `<h2 id="dlgt">Rebuild your team with the Wildcard</h2><p style="font-size:13px">All your players are sold at today's prices. You choose 5 again, and you can put any of them back.</p>
+        <div>${S.team.filter(Boolean).map((id) => `<div class="ln"><span style="display:inline-flex;gap:7px;align-items:center">${flag(id)}${esc(name(id))}</span><b>${c1(price(id))}</b></div>`).join("")}${line("Your balance", `+ ${c1(team().bank)}`)}${line("Your budget", c1(budget()), true)}</div>
+        <div class="ibox"><span>You have one Wildcard for the whole season, playoffs included. It is used only when you confirm the new team, so you can look around first.</span></div>
+        ${acts(back("Not now"), button("wildStart", "", "btn", "Start rebuilding"))}`;
+    },
+
+    wildReview() {
+      const plan = wildPlan();
+      const r = D.round;
+      const chips = (title, list, cls) => `<b style="font-size:13px">${title} (${list.length})</b><div class="grp" style="margin:5px 0 10px">${list.map((id) => `<span class="chip ${cls}">${flag(id)}${esc(name(id))}</span>`).join("")}</div>`;
+      const before = plan.entering.filter((id) => D.rounds.some((row) => row.number < r && toPlay(match(id, row.number))));
+      const label = `Choose ${plan.need} ${plan.need === 1 ? "player" : "players"} who will not score in ${short(r)}`;
+      const picks = plan.choices.map((id) => {
+        const on = S.hold.includes(id);
+        const m = match(id, r);
+        const full = !on && plan.need > 1 && S.hold.length >= plan.need;
+        return button("hold", id, `ud${on ? " sel" : full ? " off" : ""}`, `${flag(id)}<span style="min-width:0"><b>${esc(name(id))}</b><br><span style="font-size:12px;color:#5c6675">${m ? `${short(r)} vs ${esc(name(m.opp))} (${eloText(m.opp)})${m.t !== null ? `, ${at(m.t)}` : ""}` : `No match in ${esc(long(r))}`}${cardOn(id, m) ? ". The Underdog card comes back to you" : ""}</span></span>${on ? `<span style="margin-left:auto;font-size:12px;font-weight:600;color:#8a3d0c;white-space:nowrap">No ${short(r)} points</span>` : ""}`, `aria-pressed="${on}" ${full ? "disabled" : ""}`);
+      }).join("");
+      const misses = plan.misses.map((id) => {
+        const no = started(match(id, r)) || plan.auto.includes(id);
+        return [`Points of ${name(id)} for ${short(r)} ${no ? "will" : "may"} not be added`, started(match(id, r)) ? "The match has already started." : `The match had a proposed time that has passed${no ? ", so it may have been played already." : ". If it was already played, it will not count."}`];
+      });
+      const played = and(plan.gone.map(name));
+      return `<h2 id="dlgt">Play the Wildcard?</h2><div>${chips("Stay", plan.stay, "")}${chips("Come in", plan.entering, "win")}${chips("Leave", plan.leaving, "loss")}</div>
+        ${line("Balance after", c1(budget() - cost()), true)}<p style="font-size:13px">Points earned so far stay with your team. From next Monday you have 1 transfer a week again.</p>
+        ${before.length ? infoBox(`Matches of ${and(before.map(name))} left from earlier rounds will not count for you.`) : ""}
+        ${plan.need ? `<div class="wbox"><div class="wl">${I.warn}<span><b style="display:block;font-size:14px">${label}</b>${esc(played)} ${plan.gone.length > 1 ? "have" : "has"} already played ${short(r)}, and those points stay with your team. Only 5 players can score in one round.${plan.auto.length ? ` ${esc(and(plan.auto.map(name)))} will not score in ${short(r)} anyway, so choose ${plan.need} more.` : ""}</span></div>
+          <div role="group" aria-label="${label}" style="display:grid;gap:6px;margin-top:4px">${picks}</div><div style="font-weight:600">${S.hold.length} of ${plan.need} chosen</div></div>` : ""}
+        ${warnBox(misses, true)}${acts(back(), button("wildSure", "", "btn", "Play Wildcard", S.hold.length !== plan.need || (misses.length && !S.ack) ? "disabled" : ""))}`;
+    },
+
+    wildSure() {
+      const plan = wildPlan();
+      const list = (ids) => ids.map(name).join(", ");
+      const text = `${plan.leaving.length ? `Leave: ${list(plan.leaving)}. Come in: ${list(plan.entering)}.` : "Your team stays the same."}${S.hold.length ? ` No ${short(D.round)} points: ${list(S.hold)}.` : ""}`;
+      return `<h2 id="dlgt">Play your only Wildcard?</h2><p style="font-size:14px;color:#a83241">This cannot be undone. You will not get your old team or the Wildcard back.</p><p style="font-size:13px">${esc(text)}</p>
+        ${acts(button("wildReview", "back", "btn light", "Back"), button("wildPlay", "", "btn", "Yes, play Wildcard", busy ? "disabled" : ""))}`;
+    },
+
+    commit() {
+      const r = D.round;
+      const lost = S.team.filter((id) => started(match(id, r)));
+      return `<h2 id="dlgt">Enter the game with this team?</h2><div class="grp">${S.team.map((id) => `<span class="chip">${flag(id)}${esc(name(id))}</span>`).join("")}</div>
+        ${line("Balance after", c1(budget() - cost()), true)}<p style="font-size:13px">Only matches that start from now on count. After this you change the team by transfers, 1 every Monday, or with the Wildcard.</p>
+        ${lost.length ? infoBox(`${short(r)} will not count for ${and(lost.map(name))}: the match has already started.`) : ""}
+        ${acts(back(), button("commitOk", "", "btn", "Enter the game", busy ? "disabled" : ""))}`;
+    },
+
+    // The first save: the team needs a name, and an account without a BGA profile also a BGA nickname.
+    first({ commit }) {
+      const nick = !D.viewer.bga_linked;
+      return `<h2 id="dlgt">Name your team</h2><div><label class="lab" for="tn">Team name</label><input class="inp" id="tn" maxlength="40" data-i="draftName" value="${esc(S.draft.name)}"></div>
+        ${nick ? `<div><label class="lab" for="nk">Your BGA nickname</label><input class="inp" id="nk" maxlength="60" data-i="draftNick" value="${esc(S.draft.nick)}"><p class="sm" style="margin-top:4px">It is shown next to your team.</p></div>` : ""}
+        <p class="sm">You can change the name and choose a logo later.</p>
+        ${acts(back("Cancel"), button("firstOk", commit ? "commit" : "save", "btn", commit ? "Next" : "Save", busy || !S.draft.name.trim() || (nick && !S.draft.nick.trim()) ? "disabled" : ""))}`;
+    },
+
+    brand() {
+      const d = S.draft;
+      const u = d.up;
+      const picture = D.viewer.picture;
+      const preview = d.src === "google" ? logo(picture ? { kind: "image", url: picture } : null, "l") : d.src === "upload" ? (u ? cropLogo(u, "l") : logo(team().logo, "l")) : logo({ kind: "set", index: d.index }, "l");
+      let body = "";
+      if (d.src === "google") body = `<div class="box" style="display:flex;gap:12px;align-items:center">${picture ? logo({ kind: "image", url: picture }, "m") : ""}<span style="font-size:13px">${picture ? "The photo of the Google account you signed in with. If you change it in Google, it changes here too." : "Your Google account has no photo."}</span></div>`;
+      if (d.src === "set") body = `<div class="lset">${LOGO_NAMES.map((label, i) => button("logoSet", i, `lp${d.index === i ? " on" : ""}`, logo({ kind: "set", index: i }, "f"), `aria-label="${label}" aria-pressed="${d.index === i}"`)).join("")}</div>`;
+      const file = '<input type="file" accept="image/png,image/jpeg,image/webp" class="vh" data-i="file">';
+      if (d.src === "upload" && !u) body = `<div class="drop"><b>Upload your picture</b><span class="sm" style="color:#5c6675;font-size:13px">JPG, PNG or WebP, up to 5 MB. You will choose the square part to use.</span><label class="btn">Choose a file${file}</label></div>`;
+      if (d.src === "upload" && u) {
+        body = `<div><p style="font-size:13px;margin-bottom:8px">Drag the square to the part you want to use.</p><div class="stage" data-stage="1" style="width:${Math.round(Math.min(540, (320 * u.w) / u.h))}px;aspect-ratio:${u.w} / ${u.h}"><img src="${u.src}" alt="Your picture" draggable="false"><button type="button" class="sq" data-a="none" data-v="sq" aria-label="Selected part. Move it with the arrow keys" style="${squareStyle(u)}"></button></div>
+          <div class="zm"><label for="zm">Size</label><input id="zm" type="range" data-i="cropSize" min="${Math.round(Math.min(u.w, u.h) * 0.15)}" max="${Math.min(u.w, u.h)}" value="${u.size}"><label class="btn light small">Another file${file}</label></div></div>`;
+      }
+      return `<h2 id="dlgt">Team name and logo</h2><div class="bprev"><span id="preview">${preview}</span><div style="flex:1;min-width:0"><label class="lab" for="tn">Team name</label><input class="inp" id="tn" maxlength="40" data-i="draftName" value="${esc(d.name)}"></div></div>
+        <div><span class="lab">Logo</span><div class="segs three" role="group" aria-label="Logo">${seg("logoSrc", "google", "Google photo", d.src === "google")}${seg("logoSrc", "set", "Our logos", d.src === "set")}${seg("logoSrc", "upload", "My picture", d.src === "upload")}</div></div>${body}
+        ${d.err ? `<div class="wbox" role="alert">${esc(d.err)}</div>` : ""}
+        ${acts(back("Cancel"), button("brandOk", "", "btn", "Save", busy || !d.name.trim() || (d.src === "google" && !picture) || (d.src === "upload" && !u) ? "disabled" : ""))}`;
+    },
+  };
+
+  const squareStyle = (u) => `left:${(u.x / u.w) * 100}%;top:${(u.y / u.h) * 100}%;width:${(u.size / u.w) * 100}%;height:${(u.size / u.h) * 100}%`;
+  const cropLogo = (u, size) => `<span class="lg ${size}" aria-hidden="true"><img src="${u.src}" alt="" style="width:${(u.w / u.size) * 100}%;left:${(-u.x / u.size) * 100}%;top:${(-u.y / u.size) * 100}%"></span>`;
+
+  // The same plan as planWildcard on the server: who must not score in this round.
+  function wildPlan() {
+    const r = D.round;
+    const old = S.wild.old;
+    const ids = S.team.filter(Boolean);
+    const stay = ids.filter((id) => old.includes(id));
+    const entering = ids.filter((id) => !old.includes(id));
+    const leaving = old.filter((id) => !ids.includes(id));
+    const gone = [...new Set(stints().filter((stint) => (stint.to_round !== null || !ids.includes(stint.player_id)) && covers(stint, r) && started(match(stint.player_id, r))).map((stint) => stint.player_id))];
+    const missing = stay.filter((id) => !countsFor(id, r));
+    const startedNew = entering.filter((id) => started(match(id, r)));
+    const maybeNew = entering.filter((id) => maybe(match(id, r)));
+    const auto = [...missing, ...startedNew, ...maybeNew].slice(0, gone.length);
+    const choices = ids.filter((id) => !started(match(id, r)) && !maybeNew.includes(id) && !missing.includes(id));
+    return { stay, entering, leaving, gone, auto, choices, need: Math.min(gone.length - auto.length, choices.length), misses: [...startedNew, ...maybeNew] };
+  }
+
+  // ---- Actions
+
+  const slotIds = (ids) => ids.map((id) => player(id).slot_id || team()?.roster.find((row) => row.player_id === id)?.slot_id).filter(Boolean);
+  const teamBody = () => ({ team_name: S.draft?.name.trim() || team()?.team_name, bga_nickname: S.draft?.nick?.trim() || team()?.claimed_bga_nickname || "", slot_ids: slotIds(S.team.filter(Boolean)) });
+  const open = (type, data = {}) => { S.modal = { type, ...data }; S.ack = false; S.toast = null; };
+  const saveTeam = () => send("season/team", teamBody(), () => (S.team.every(Boolean)
+    ? D.league.building ? `Team saved. You can still replace players whose match has not started, until ${at(ms(D.league.main_deadline))}.` : "Draft saved. Press Enter the game to start scoring."
+    : "Draft saved. A team scores only with 5 players."), { method: "PUT" });
+
+  const A = {
+    none() {},
+    reload() { load(); },
+    tab(value) { Object.assign(S, { tab: value, modal: null, sheet: false, toast: null, fb: "" }); if (value === "rivals" && D.league.revealed && !S.board) loadBoard(); },
+    full() { S.full = !S.full; },
+    toast() { S.toast = null; },
+    signin() {
+      const popup = window.open(`${API_BASE}/auth/google`, "googleAuth", "width=520,height=640,left=100,top=100");
+      if (!popup) window.top.location.href = `${API_BASE}/auth/google`;
+    },
+    fb() { S.fb = S.fb ? "" : "form"; S.fbErr = ""; },
+    fbAgain() { S.fb = "form"; },
+    async fbSend() {
+      if (!S.fbText.trim()) { S.fbErr = "Write your feedback."; return; }
+      busy = true;
+      S.fbErr = "";
+      draw();
+      try {
+        await request(leaguePath("cases"), { method: "POST", body: { case_type: "feedback", details: S.fbText.trim() } });
+        Object.assign(S, { fb: "sent", fbText: "" });
+      } catch (error) { S.fbErr = error.message; }
+      busy = false;
+      draw();
+    },
+    moveTransfer() { S.sel = null; S.toast = { text: "Press Transfer out next to the player you want to replace." }; },
+    slot(value) {
+      const i = Number(value);
+      S.sel = S.sel === i && !S.sheet ? null : i;
+      S.sheet = true;
+      S.toast = null;
+      if (!phone.matches && S.sel !== null) {
+        setTimeout(() => { const pool = shadow.querySelector(".pool"); if (pool && pool.getBoundingClientRect().top > window.innerHeight * 0.6) pool.scrollIntoView({ block: "start" }); }, 60);
+      }
+    },
+    clear(value) { S.team[Number(value)] = null; S.sel = Number(value); S.toast = null; },
+    choose(id) {
+      if (canTransfer()) { open("review", { inId: id }); return; }
+      const i = S.sel !== null ? S.sel : S.team.indexOf(null);
+      if (i < 0) return;
+      S.team[i] = id;
+      const next = S.team.indexOf(null);
+      Object.assign(S, { sel: next >= 0 ? next : null, sheet: S.sheet && next >= 0, toast: null });
+    },
+    undo() { const ids = savedIds(); S.team = S.team.map((_, i) => ids[i] || null); S.sel = null; S.toast = null; },
+    save() { if (team()) saveTeam(); else { S.draft = { name: "", nick: "" }; open("first"); } },
+    commit() { if (team()) open("commit"); else { S.draft = { name: "", nick: "" }; open("first", { commit: true }); } },
+    async firstOk(value) { if (await saveTeam() && value === "commit") { open("commit"); draw(); } },
+    commitOk() { send("season/team/commit", teamBody(), "Your team is in the game. Its matches count from now on."); },
+    sheet() { S.sheet = true; },
+    closeSheet() { S.sheet = false; if (canTransfer()) S.sel = null; },
+    exp(id) { S.exp = S.exp === id ? null : id; },
+    stage(value) { S.stage = value; },
+    phase(value) { S.phase = value; },
+    sort(value) { S.desc = S.sort === value ? !S.desc : value !== "name"; S.sort = value; },
+    match(value) { const [id, r, context] = value.split("|"); open("match", { id, r: Number(r), context }); },
+    open(value) { S.open = S.open === Number(value) ? null : Number(value); if (S.open && !S.details[S.open]) loadTeam(S.open); },
+    close() { Object.assign(S, { modal: null, pickUd: null, ack: false, draft: null }); },
+    transfer(inId) {
+      const out = S.team[S.sel];
+      const used = countsFor(out, D.round) && started(match(out, D.round));
+      const from = used ? ` ${name(inId)} scores from ${long(D.round + 1)}.` : "";
+      send("season/transfer", { out_slot_id: slotIds([out])[0], in_slot_id: slotIds([inId])[0], acknowledged: S.ack }, `${name(inId)} is in your team, ${name(out)} is out. Points ${name(out)} earned stay with you.${from}`);
+    },
+    underdog(value) { const [r] = value.split("|"); S.pickUd = value || null; open("underdog", { r: Number(r) || D.round }); },
+    udRound(value) { S.pickUd = null; S.modal.r = Number(value); },
+    pickUd(value) { S.pickUd = value; },
+    playUd() {
+      const [r, id] = S.pickUd.split("|");
+      const m = match(id, Number(r));
+      const had = cardOn(id, m);
+      send("season/underdog", { duel_id: m.id, player_id: id, play: !had }, () => (had ? "Card returned. You can play it on another match."
+        : `Underdog card is on ${name(id)}, ${long(Number(r))}: x${n1(cardOn(id, match(id, Number(r)))?.multiplier || 1)} points for this match.`));
+    },
+    wild() { open("wild"); },
+    wildStart() { Object.assign(S, { wild: { old: S.team.filter(Boolean), budget: budget() }, team: Array(TEAM_SIZE).fill(null), sel: 0, sheet: false, modal: null, toast: null, onlyFit: true }); },
+    wildCancel() { S.team = Array.from({ length: TEAM_SIZE }, (_, i) => S.wild.old[i] || null); Object.assign(S, { wild: null, sel: null, sheet: false, modal: null, toast: { text: "Your old team is back. The Wildcard was not used." } }); },
+    wildReview(value) { const { ack } = S; open("wildReview"); if (value === "back") S.ack = ack; else S.hold = []; },
+    hold(id) { const { need } = wildPlan(); S.hold = S.hold.includes(id) ? S.hold.filter((item) => item !== id) : need === 1 ? [id] : [...S.hold, id]; },
+    wildSure() { const { ack } = S; open("wildSure"); S.ack = ack; },
+    async wildPlay() {
+      const waits = [...wildPlan().auto, ...S.hold].map(name);
+      const r = short(D.round);
+      await send("season/wildcard", { slot_ids: slotIds(S.team), hold_slot_ids: slotIds(S.hold), acknowledged: S.ack }, `Wildcard played. Your new team is in the game.${waits.length ? ` No ${r} points from ${and(waits)}.` : ""}`);
+      if (S.wild && S.modal) { open("wildReview"); draw(); }
+    },
+    brand() {
+      const mine = team();
+      S.draft = { name: mine.team_name, src: mine.logo_kind, index: mine.logo.kind === "set" ? mine.logo.index : 0, up: null, err: "" };
+      // The uploaded picture itself is on the server only as a small square: a new one is chosen here.
+      open("brand");
+    },
+    logoSrc(value) { S.draft.src = value; S.draft.err = ""; },
+    logoSet(value) { S.draft.index = Number(value); },
+    async brandOk() {
+      const d = S.draft;
+      let value = d.src === "set" ? { kind: "set", index: d.index } : { kind: d.src };
+      if (d.src === "upload") value = { kind: "upload", image: await cropImage(d.up) };
+      send("season/brand", { team_name: d.name.trim(), logo: value }, "Team name and logo saved.", { method: "PUT" });
+    },
+    league(value) { Object.assign(S, { league: value, tab: "team", modal: null, toast: null, wild: null, sel: null, sheet: false, phase: null, board: null, open: null, details: {} }); D = null; load({ keep: false }); return false; },
+    async clock(value) { S.phase = null; S.wild = null; await send("test-clock", { at: value }, `The clock of the test league is at ${value.replace("T", " ").slice(0, 16)} UTC.`); if (S.tab === "rivals") loadBoard(); },
+    async reset() {
+      busy = true;
+      try { await request(`/fantasy/${LEAGUE}/test-league`, { method: "POST", body: {} }); S.toast = { text: "The test league starts again." }; } catch (error) { S.toast = { text: error.message, bad: true }; }
+      busy = false;
+      S.phase = null;
+      await load({ keep: false });
+    },
+  };
+
+  // ---- Logo upload: the chosen square becomes a small JPEG
+
+  function readFile(file) {
+    if (!file) return;
+    const fail = (text) => { S.draft.err = text; draw(); };
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { fail("Choose a JPG, PNG or WebP picture."); return; }
+    if (file.size > 5 * 1024 * 1024) { fail("This picture is larger than 5 MB. Choose a smaller one."); return; }
+    const src = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      if (!S.draft) return;
+      const [w, h] = [image.naturalWidth, image.naturalHeight];
+      const size = Math.round(Math.min(w, h) * 0.8);
+      Object.assign(S.draft, { err: "", src: "upload", up: { src, image, w, h, size, x: Math.round((w - size) / 2), y: Math.round((h - size) / 2) } });
+      draw();
+    };
+    image.onerror = () => fail("This picture could not be opened. Choose another one.");
+    image.src = src;
+  }
+
+  function crop({ size, dx = 0, dy = 0 }) {
+    const u = S.draft?.up;
+    if (!u) return;
+    if (size !== undefined) { const next = Math.round(size); u.x += (u.size - next) / 2; u.y += (u.size - next) / 2; u.size = next; }
+    u.x = Math.round(Math.max(0, Math.min(u.w - u.size, u.x + dx)));
+    u.y = Math.round(Math.max(0, Math.min(u.h - u.size, u.y + dy)));
+    // Without drawing the dialog again, so a drag is not cut off.
+    over.querySelector(".sq")?.setAttribute("style", squareStyle(u));
+    const preview = over.getElementById("preview");
+    if (preview) preview.innerHTML = cropLogo(u, "l");
+  }
+
+  async function cropImage(u) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, 256, 256);
+    context.drawImage(u.image, u.x, u.y, u.size, u.size, 0, 0, 256, 256);
+    let data = "";
+    for (const quality of [0.88, 0.75, 0.6]) {
+      data = canvas.toDataURL("image/jpeg", quality);
+      if (data.length < 100000) break;
+    }
+    return data;
+  }
+
+  // ---- Drawing
+
+  const keyOf = (node) => (node?.dataset ? [node.tagName, node.dataset.a, node.dataset.v, node.dataset.i, node.dataset.c].join("|") : null);
+
+  function fill(box, rootNode, html) {
+    const active = rootNode.activeElement;
+    const key = active && active !== box ? keyOf(active) : null;
+    const caret = active && "selectionStart" in active && active.type !== "range" ? [active.selectionStart, active.selectionEnd] : null;
+    const scrolls = [...box.querySelectorAll("[data-scroll], .ov, .pool.sheet")].map((node) => [node.dataset.scroll || node.className, node.scrollTop]);
+    box.innerHTML = html;
+    for (const [id, top] of scrolls) {
+      const node = [...box.querySelectorAll("[data-scroll], .ov, .pool.sheet")].find((item) => (item.dataset.scroll || item.className) === id);
+      if (node) node.scrollTop = top;
+    }
+    if (!key) return;
+    const again = [...box.querySelectorAll("button, input, select, textarea")].find((node) => keyOf(node) === key);
+    if (!again) return;
+    again.focus({ preventScroll: true });
+    try { if (caret && caret[0] !== null) again.setSelectionRange(...caret); } catch (_error) { /* Not a text field. */ }
+  }
+
+  let openDialog = null;
+  let opener = null;
+
+  function draw() {
+    if (!D) return;
+    const kind = mode();
+    const sheet = phone.matches && S.sheet && S.tab === "team";
+    let body = "";
+    if (S.tab === "team") {
+      const own = !["guest", "soon", "off", "over"].includes(kind);
+      body = `${own && !S.wild ? movesHtml() : ""}${early() && !D.league.over ? stepsHtml() : own && !S.wild && !D.league.over && team() ? weekHtml() : ""}<div class="lay two">${teamHtml()}${sheet ? "" : poolHtml()}</div>`;
+    } else body = { points: pointsHtml, rivals: boardHtml, rules: rulesHtml }[S.tab]();
+    fill(pageBox, shadow, `${testBar()}<div class="ff${S.full ? " full" : ""}">${headHtml()}${tabsHtml()}${feedbackHtml()}${S.modal ? "" : toastHtml()}${body}</div>`);
+
+    if (S.modal && !openDialog) opener = keyOf(shadow.activeElement || over.activeElement);
+    const dialog = S.modal ? DIALOGS[S.modal.type](S.modal) : "";
+    fill(overBox, over, `${sheet ? `<div class="ff">${poolHtml()}</div>` : ""}${dialog ? `<div class="ov" data-back="1"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt" tabindex="-1">${button("close", "x", "xb", I.x, 'aria-label="Close"')}${toastHtml()}${dialog}</div></div>` : ""}`);
+    const type = dialog ? S.modal.type : null;
+    if (type && type !== openDialog) over.querySelector(".dlg").focus({ preventScroll: true });
+    if (!type && openDialog && opener) {
+      [...pageBox.querySelectorAll("button"), ...overBox.querySelectorAll("button")].find((node) => keyOf(node) === opener)?.focus({ preventScroll: true });
+      opener = null;
+    }
+    openDialog = type;
+    document.documentElement.style.overflow = type || sheet ? "hidden" : "";
+  }
+
+  const INPUTS = {
+    search(value) { S.search = value; }, country(value) { S.country = value; }, fbText(value) { S.fbText = value; S.fbErr = ""; return false; },
+    draftName(value) { S.draft.name = value; }, draftNick(value) { S.draft.nick = value; }, cropSize(value) { crop({ size: Number(value) }); return false; },
+    file(_value, node) { readFile(node.files?.[0]); return false; },
+    clockAt() { return false; },
+  };
+
+  for (const rootNode of [shadow, over]) {
+    rootNode.addEventListener("click", (event) => {
+      if (event.target.dataset?.back) { A.close(); draw(); return; }
+      const node = event.target.closest("[data-a]");
+      if (!node || node.disabled || busy) return;
+      if (A[node.dataset.a](node.dataset.v) !== false) draw();
+    });
+    rootNode.addEventListener("input", (event) => {
+      const id = event.target.dataset?.i;
+      if (id && INPUTS[id](event.target.value, event.target) !== false) draw();
+    });
+    rootNode.addEventListener("change", (event) => {
+      const { c, i } = event.target.dataset || {};
+      if (c) { S[c] = event.target.checked; draw(); }
+      if (i === "clockAt" && event.target.value) A.clock(`${event.target.value}:00Z`);
+    });
+    rootNode.addEventListener("keydown", (event) => {
+      if (event.target.classList?.contains("sq")) {
+        const step = Math.round(S.draft.up.w / 40);
+        const move = { ArrowLeft: { dx: -step }, ArrowRight: { dx: step }, ArrowUp: { dy: -step }, ArrowDown: { dy: step } }[event.key];
+        if (move) { event.preventDefault(); crop(move); }
+      }
+      if (event.key === "Tab" && S.modal) {
+        const nodes = [...over.querySelectorAll(".dlg button:not(:disabled), .dlg input, .dlg a")];
+        const edge = event.shiftKey ? nodes[0] : nodes.at(-1);
+        if (over.activeElement === edge) { event.preventDefault(); (event.shiftKey ? nodes.at(-1) : nodes[0]).focus(); }
+      }
+    });
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !D) return;
+    if (S.modal) A.close(); else if (S.sheet && phone.matches) A.closeSheet(); else return;
+    draw();
+  });
+  // Dragging the square over the picture.
+  let drag = null;
+  over.addEventListener("pointerdown", (event) => { if (event.target.closest("[data-stage]")) drag = { x: event.clientX, y: event.clientY }; });
+  window.addEventListener("pointermove", (event) => {
+    const stage = drag && over.querySelector("[data-stage]");
+    if (!stage || !S.draft?.up) return;
+    const scale = S.draft.up.w / stage.getBoundingClientRect().width;
+    crop({ dx: (event.clientX - drag.x) * scale, dy: (event.clientY - drag.y) * scale });
+    drag = { x: event.clientX, y: event.clientY };
+  });
+  window.addEventListener("pointerup", () => { drag = null; });
+  phone.addEventListener("change", () => draw());
+
+  // ---- Clock and refresh. A moment that opens or locks something loads the state again.
+
+  let minute = null;
+  setInterval(() => {
+    if (!D || document.hidden) return;
+    const target = clock();
+    const box = shadow.getElementById("clock");
+    if (box && target) box.textContent = left(target[1]);
+    const reveal = shadow.getElementById("reveal");
+    if (reveal) reveal.textContent = left(ms(D.league.reveal_at));
+    const passed = target && now() >= target[1];
+    if (!busy && (Date.now() - loadedAt > REFRESH_MS || (passed && Date.now() - loadedAt > 3000))) { loadedAt = Date.now(); load(); return; }
+    // Matches that start meanwhile lock players also between two refreshes.
+    const current = Math.floor(now() / MIN);
+    if (minute !== null && current !== minute && D.matches.some((row) => row.state === "soon" && Math.floor(ms(row.time_utc) / MIN) === current)) draw();
+    minute = current;
+  }, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && D && Date.now() - loadedAt > 30000) load(); });
+
+  // The header of the site announces sign-in and sign-out without a page reload.
+  const onAuth = (event) => { if (!D || Boolean(event.detail?.authenticated) !== Boolean(D.viewer.authenticated)) load({ keep: false }); };
+  window.addEventListener("gg-auth-state-change", onAuth);
+  try {
+    if (window.parent !== window) window.parent.addEventListener("gg-auth-state-change", onAuth);
+  } catch (_error) {
+    // Another origin: only the events of this window are heard.
+  }
+
+  load();
+})();
+</script>

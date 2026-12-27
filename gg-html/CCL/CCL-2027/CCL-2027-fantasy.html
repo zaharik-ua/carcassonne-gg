@@ -40,27 +40,6 @@
   /* One league: the page holds two of them behind the temporary switch. */
   .ff-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 
-  /* TEMPORARY: Qualifiers / Main stage switch. Remove together with its script at the end of the page. */
-  .ff-switch { display: inline-flex; justify-self: start; border: 1px solid var(--blue); border-radius: 4px; overflow: hidden; }
-  .ff-switch button {
-    appearance: none;
-    min-height: 32px;
-    padding: 5px 16px;
-    border: 0;
-    background: #fff;
-    color: var(--blue-ink);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    line-height: 1.2;
-    cursor: pointer;
-  }
-  .ff-switch button + button { border-left: 1px solid var(--blue); }
-  .ff-switch button:hover, .ff-switch button:focus-visible { background: #f3f8fd; }
-  .ff-switch button:focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }
-  .ff-switch button.active { background: var(--blue); color: #fff; }
-  .ff-switch button.active:focus-visible { outline-color: #fff; }
-
   .ff-wrap * { box-sizing: border-box; }
   .ff-wrap button, .ff-wrap input { font-family: inherit; }
 
@@ -2979,45 +2958,12 @@ function mountCclFantasy(LEAGUE_ID, root) {
   const page = document.getElementById("cclFantasy");
   page.innerHTML = "";
 
-  // TEMPORARY: the switch between the two leagues. To remove it, keep only
-  //   const view = document.createElement("div"); view.className = "ff-view";
-  //   page.appendChild(view); mountCclFantasy("CCL-2027", view);
-  // and delete the .ff-switch styles.
-  const LEAGUES = [["CCL-2027-Q", "Qualifiers"], ["CCL-2027", "Main stage"]];
-  const views = new Map();
-  const bar = document.createElement("div");
-  bar.className = "ff-switch";
-  bar.setAttribute("role", "group");
-  bar.setAttribute("aria-label", "Fantasy league");
-  page.appendChild(bar);
-
-  // A league is loaded when it is first opened. Only the open one is in the document, so an unsaved team
-  // in the other league stays as it was and element ids do not repeat.
-  function openLeague(leagueId) {
-    if (!views.has(leagueId)) {
-      const view = document.createElement("div");
-      view.className = "ff-view";
-      view.innerHTML = '<div class="ff-empty">Loading Fantasy…</div>';
-      views.set(leagueId, view);
-      mountCclFantasy(leagueId, view);
-    }
-    page.replaceChildren(bar, views.get(leagueId));
-    [...bar.children].forEach((button) => {
-      const active = button.dataset.league === leagueId;
-      button.classList.toggle("active", active);
-      button.setAttribute("aria-pressed", String(active));
-    });
-  }
-
-  LEAGUES.forEach(([leagueId, label]) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = label;
-    button.dataset.league = leagueId;
-    button.addEventListener("click", () => openLeague(leagueId));
-    bar.appendChild(button);
-  });
-  openLeague(LEAGUES[0][0]);
+  // The main stage league has its own page, CCL-2027-fantasy-league.html.
+  const view = document.createElement("div");
+  view.className = "ff-view";
+  view.innerHTML = '<div class="ff-empty">Loading Fantasy…</div>';
+  page.appendChild(view);
+  mountCclFantasy("CCL-2027-Q", view);
 
   // Lets the parent page fit the iframe to the content, if it listens.
   if (window.parent !== window && "ResizeObserver" in window) {

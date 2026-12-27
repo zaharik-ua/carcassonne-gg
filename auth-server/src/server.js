@@ -136,6 +136,7 @@ import {
 } from "./tournament-registrations.js";
 import { ensureCclFansChoiceSchema, registerCclFansChoiceRoutes } from "./ccl-fans-choice.js";
 import { ensureFantasySchema, registerFantasyRoutes } from "./fantasy.js";
+import { ensureFantasySeasonSchema, registerFantasySeasonRoutes } from "./fantasy-season.js";
 import { ensureGoldenMeepleSchema, registerGoldenMeepleRoutes } from "./golden-meeple.js";
 import { registerBgaReplayAdminRoutes } from "./bga-replay-admin.js";
 import { loadPublicGamesByDuelIds } from "./bga-replay-public.js";
@@ -6940,7 +6941,7 @@ function ensureTournamentPlayersSchema() {
   ensureCclFansChoiceSchema(db).catch((error) => {
     console.error("Failed to ensure ccl_fans_choice_votes schema", error);
   });
-  ensureFantasySchema(db).catch((error) => {
+  ensureFantasySchema(db).then(() => ensureFantasySeasonSchema(db)).catch((error) => {
     console.error("Failed to ensure fantasy schema", error);
   });
   ensureGoldenMeepleSchema(db).catch((error) => {
@@ -8687,6 +8688,15 @@ registerCclFansChoiceRoutes(app, {
   getAuditActor,
   logAuditEvent,
   lookupBgaPlayer: runBgaPlayerLookup,
+});
+
+// Before registerFantasyRoutes: answers for the main stage league and passes the qualifiers league on.
+registerFantasySeasonRoutes(app, {
+  db,
+  requireAuthenticated,
+  requireTrustedJsonRequest,
+  getAuditActor,
+  logAuditEvent,
 });
 
 registerFantasyRoutes(app, {
