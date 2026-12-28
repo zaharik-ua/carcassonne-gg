@@ -24,9 +24,9 @@
   .mo.on,.mz.on{background:#fff;color:#172232;border-color:#fff}
   .mzs{display:inline-flex;gap:6px;align-items:center;margin-left:8px}
   .mz{border:1px solid #4a5a70;border-radius:4px;background:transparent;color:#fff;padding:6px 10px;font-size:12px;font-weight:700;min-height:44px}
-  .head{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,230px);gap:14px;align-items:center;padding:12px;border:1.5px solid #fff;border-radius:4px;background:linear-gradient(135deg,#f4ded8 0%,#fff4f0 100%);box-shadow:0 4px 14px rgba(102,50,42,.08);color:#000}
-  .head h1{font-size:18px;font-weight:700;line-height:1.2}
-  .head p{font-size:13px;margin-top:4px}
+  .head{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,230px);gap:14px;align-items:center;padding:4px 0;color:#000}
+  .head h1{font-size:24px;font-weight:700;line-height:1.2}
+  .head p{font-size:12px;margin-top:4px}
   .clk{padding:5px 8px;border:1px solid #c8ced8;border-radius:4px;background:#fff;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
   .cl{font-size:12px;font-weight:700;margin-bottom:5px}
   .cat{font-size:11px;margin-top:4px;color:#3d3230}
@@ -621,7 +621,6 @@
       const free = S.team.indexOf(null);
       if (before !== mode() || (S.sel !== null && S.team[S.sel])) S.sel = choosing() && free >= 0 ? free : null;
     }
-    if (before !== mode()) S.sort = choosing() ? "price" : "points";
     S.phase = S.phase || phaseOf(D.round);
   }
 
@@ -748,8 +747,9 @@
     let sub = `${row.stage === "Main" ? "League Stage" : "Playoffs"}, ${row.stage === "Main" ? `round ${row.stage_round} of 5` : row.name}`;
     if (D.league.over) sub = "The season is over";
     else if (now() < start) sub = `League Stage starts ${day(start)}${early() ? ". The draw is on Sun 3 Jan" : ""}`;
-    return `<header class="head"><div><h1>${esc(D.league.name)}</h1><p>${esc(sub)}</p></div>
-      ${target ? `<div><div class="cl">${target[0]}</div><div class="clk" id="clock">${left(target[1])}</div><div class="cat">${at(target[1])} (${esc(ZONE)})</div></div>` : ""}</header>`;
+    // A div: site.pro cuts header tags out of the code when it publishes the page.
+    return `<div class="head"><div><h1>${esc(D.league.name)}</h1><p>${esc(sub)}</p></div>
+      ${target ? `<div><div class="cl">${target[0]}</div><div class="clk" id="clock">${left(target[1])}</div><div class="cat">${at(target[1])} (${esc(ZONE)})</div></div>` : ""}</div>`;
   }
 
   function testBar() {
