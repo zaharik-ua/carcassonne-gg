@@ -1859,7 +1859,7 @@
       tools.appendChild(button("Create or restart the test league", async () => {
         if (!window.confirm("The test league starts again from the beginning. The real league does not change. Go on?")) return;
         await request(leagueUrl(league.id, "/test-league"), { method: "POST", body: "{}" });
-        setStatus("The test league is ready: open it from the link on the Fantasy League page.", true);
+        setStatus("The test league is ready: carcassonne.gg/ccl-2027-fantasy/?league=test", true);
       }));
     }
     load().catch((error) => { body.textContent = ""; setStatus(error?.message || "Failed to load the rounds."); });

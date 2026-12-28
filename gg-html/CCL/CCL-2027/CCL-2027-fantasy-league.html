@@ -147,6 +147,7 @@
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:5px 14px;border:1px solid var(--blue);border-radius:2px;background:var(--blue);color:#fff;font-size:13px;font-weight:600;line-height:1.2}
   .btn:hover:not(:disabled){background:#165e93;border-color:#165e93}
   .btn:disabled{background:#e4e8ee;border-color:#d3d9e2;color:#5c6675}
+  a.btn,a.btn:hover{color:#fff;text-decoration:none}
   .btn.light{border-color:#c8ced8;background:#fff;color:#2f3947}
   .btn.light:hover:not(:disabled){background:var(--soft);border-color:#9ea7b3}
   .btn.light:disabled{background:#fff;border-color:#e0e0e0;color:#7a8594}
@@ -643,13 +644,24 @@
   }
   const leaguePath = (path) => `/fantasy/${encodeURIComponent(S.league)}/${path}`;
 
+  // The page with ?league=test shows the test league to its admins and the real one to everyone else.
+  const wantsTest = () => new URLSearchParams(window.location.search).get("league") === "test";
+  function openLeague(id) {
+    Object.assign(S, { league: id, tab: "team", modal: null, toast: null, wild: null, sel: null, sheet: false, phase: null, board: null, open: null, details: {} });
+    D = null;
+    return load({ keep: false });
+  }
+
   async function load({ keep = true } = {}) {
     try {
       take(await request(`/public${leaguePath("season")}`), { keep });
+      if (S.league === LEAGUE && wantsTest() && D.viewer.test_league) return openLeague(D.viewer.test_league);
       S.board = null;
       S.details = {};
       if (S.tab === "rivals") loadBoard();
     } catch (error) {
+      // Signed out of the test league: back to the real one.
+      if (S.league !== LEAGUE && error.status === 404) return openLeague(LEAGUE);
       if (!D) {
         pageBox.innerHTML = `<div class="ff"><div class="wbox" role="alert">${esc(error.message)}</div><div><button type="button" class="btn light" data-a="reload">Try again</button></div></div>`;
         return;
@@ -769,15 +781,14 @@
     return `<div class="mock"><span>Test league, only admins see it. Go to:</span>
       ${jumps.map(([iso, text]) => button("clock", iso, "mo", `<b>${day(ms(iso))}</b>${text}`)).join("")}
       <label class="mzs">UTC <input class="inp" type="datetime-local" data-i="clockAt" data-v="" value="${value}" style="width:auto"></label>
-      ${button("reset", "", "mz", "Start again")}${button("league", LEAGUE, "mz", "Leave the test league")}</div>`;
+      ${button("reset", "", "mz", "Start again")}${button("leaveTest", "", "mz", "Leave the test league")}</div>`;
   }
 
   function tabsHtml() {
     const tab = (id, text) => button("tab", id, `tab${S.tab === id && !S.fb ? " active" : ""}`, text, S.tab === id ? 'aria-current="page"' : "");
     return `<nav class="tabs" aria-label="Fantasy sections">${tab("team", "My team")}${tab("points", "Points")}${tab("rivals", "Leaderboard")}${tab("rules", "How to play")}
       ${button("fb", "", `tab${S.fb ? " active" : ""}`, "Feedback", `aria-expanded="${Boolean(S.fb)}"`)}
-      ${button("full", "", "fv", S.full ? `${I.unfull}<span>Exit full view</span>` : `${I.full}<span>Full view</span>`)}</nav>
-      ${D.viewer.test_league && !D.league.is_test ? `<div>${button("league", D.viewer.test_league, "lnk", "Open the test league (only admins see this)")}</div>` : ""}`;
+      ${button("full", "", "fv", S.full ? `${I.unfull}<span>Exit full view</span>` : `${I.full}<span>Full view</span>`)}</nav>`;
   }
 
   const signIn = () => button("signin", "", "btn", "Sign in");
@@ -1215,7 +1226,7 @@
       ${table("Best of 3", "Points", [["Win 2:0", 4], ["Win 2:1", 3], ["Loss 1:2", 1], ["Loss 0:2", 0]])}
       ${table("Best of 5", "Points", [["Win 3:0", 7], ["Win 3:1", 6], ["Win 3:2", 5], ["Loss 2:3", 2], ["Loss 1:3", 1], ["Loss 0:3", 0]])}
       ${table("Opponent is stronger by", "Underdog", [["30 to 99 GG Elo", "x1.5"], ["100 to 199", "x2"], ["200 to 249", "x2.5"], ["250 and more", "x3"]])}</div>
-      <div><a class="btn" href="${RULES_URL}" target="_blank" rel="noopener">Detailed rules (PDF)</a></div></section>`;
+      <div style="text-align:center"><a class="btn" href="${RULES_URL}" target="_blank" rel="noopener">Detailed rules (PDF)</a></div></section>`;
   }
 
   // ---- Dialogs
@@ -1577,7 +1588,13 @@
       const name = S.draft.name.trim();
       send("season/brand", { team_name: name, logo: await draftLogo() }, "Team name and logo saved.", { method: "PUT" });
     },
-    league(value) { Object.assign(S, { league: value, tab: "team", modal: null, toast: null, wild: null, sel: null, sheet: false, phase: null, board: null, open: null, details: {} }); D = null; load({ keep: false }); return false; },
+    leaveTest() {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("league");
+      window.history.replaceState(window.history.state, "", url);
+      openLeague(LEAGUE);
+      return false;
+    },
     async clock(value) { S.phase = null; S.wild = null; await send("test-clock", { at: value }, `The clock of the test league is at ${value.replace("T", " ").slice(0, 16)} UTC.`); if (S.tab === "rivals") loadBoard(); },
     async reset() {
       busy = true;
