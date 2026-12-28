@@ -1080,6 +1080,7 @@ export function registerFantasySeasonRoutes(app, {
   // ---- League admins
 
   // The Teams section of the admin page, in the shape of fantasy.js, with former players too.
+  // Until the reveal the admins do not get the players of a team either, nor its cost and bank.
   app.get("/fantasy/:leagueId/teams", requireAuthenticated, forSeason("Failed to load Fantasy teams", admin(async (_req, res, league) => {
     const season = await loadSeason(db, league, clockOf(league));
     const accounts = new Map((await dbAll(
@@ -1115,13 +1116,13 @@ export function registerFantasySeasonRoutes(app, {
         saved_at: team.updated_at,
         locked_at: team.locked_at || (state === "locked" ? league.main_deadline : null),
         scoring_from: team.scoring_from || null,
-        cost: sumHalves(entry.roster.map((stint) => stint.price_in)),
-        bank: entry.bank,
+        cost: season.revealed ? sumHalves(entry.roster.map((stint) => stint.price_in)) : null,
+        bank: season.revealed ? entry.bank : null,
         cards_left: UNDERDOG_CARDS - entry.cards.length,
         wildcard_used: entry.wildcard_used,
         logo_kind: team.logo_kind || "set",
         points: entry.plays ? entry.score.total : null,
-        players: rows.map((row) => ({
+        players: !season.revealed ? [] : rows.map((row) => ({
           stint_id: row.stint.id,
           slot_id: row.stint.slot_id,
           player: names.get(text(row.stint.player_id)) || row.stint.player_id,
@@ -1135,7 +1136,7 @@ export function registerFantasySeasonRoutes(app, {
         })),
       };
     });
-    return res.json({ ok: true, league: leagueView(league, season.status), counts, teams });
+    return res.json({ ok: true, league: leagueView(league, season.status), revealed: season.revealed, counts, teams });
   })));
 
   // Difficult cases are decided by hand: a round of a player in a team counts or does not count.

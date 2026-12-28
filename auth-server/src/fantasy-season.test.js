@@ -534,10 +534,20 @@ test("league admins see the teams and can leave a round of a player out", async 
   ok(await api.as(USERS.fan).save(TEAM));
   await finish(db, "r1", 2, 0);
   api.clock.now = LOCKED;
-  const teams = async () => ok(await api.call("GET /fantasy/:leagueId/teams", { user: USERS.leagueAdmin })).teams;
+  const adminView = async () => ok(await api.call("GET /fantasy/:leagueId/teams", { user: USERS.leagueAdmin }));
+  const teams = async () => (await adminView()).teams;
+  // The players of a team, its cost and bank come only after the reveal.
+  assert.equal((await adminView()).revealed, false);
   let [team] = await teams();
   assert.equal(team.points, 4);
+  assert.deepEqual([team.players, team.cost, team.bank], [[], null, null]);
+  api.clock.now = WINDOW2;
+  assert.equal((await adminView()).revealed, true);
+  [team] = await teams();
+  assert.equal(team.players.length, TEAM.length);
+  assert.ok(team.cost > 0);
   const { stint_id: stintId } = team.players.find((player) => player.slot_id === "s8");
+  api.clock.now = LOCKED;
   ok(await api.call("POST /fantasy/:leagueId/teams/:teamId/skip", { user: USERS.leagueAdmin, params: { teamId: team.team_id }, body: { stint_id: stintId, round: 1, reason: "test" } }));
   [team] = await teams();
   assert.equal(team.points, 0);

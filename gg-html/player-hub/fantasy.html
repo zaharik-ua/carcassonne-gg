@@ -1363,17 +1363,22 @@
 
   // ---- Teams: the Registrations table of a tournament
 
-  function downloadCsv(league, teams) {
+  // withPlayers: false until the teams are revealed; then one row per team, without the player columns.
+  function downloadCsv(league, teams, withPlayers) {
     const quote = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
     const rows = [[
       "team_id", "team_name", "user_id", "owner", "bga_nickname", "claimed_bga_nickname", "account_name", "email", "entry_type", "status", "deactivated_at", "deactivation_reason", "deactivated_by", "saved_at", "locked_at",
-      "scoring_from", "record_id", "player", "stage", "price_at_pick", "player_points", "team_points",
+      "scoring_from", ...(withPlayers ? ["record_id", "player", "stage", "price_at_pick", "player_points"] : []), "team_points",
     ]];
     teams.forEach((team) => {
       const base = [
         team.team_id, team.team_name, team.user_id, team.owner, team.bga_nickname, team.claimed_bga_nickname, team.account_name, team.email, team.entry_type, team.state,
         team.deactivated_at, team.deactivation_reason, team.deactivated_by, team.saved_at, team.locked_at, team.scoring_from,
       ];
+      if (!withPlayers) {
+        rows.push([...base, team.points]);
+        return;
+      }
       (team.players.length ? team.players : [null]).forEach((player) => {
         // Points are empty for drafts: only locked teams score.
         rows.push([...base, player?.record_id, player?.player, player?.stage, player?.price_at_pick, player?.points, team.points]);
@@ -1399,6 +1404,8 @@
     const status = el("div", "cp-edit-error");
     const body = el("div", "cp-ccl-body", "Loading teams...");
     let teams = null;
+    // Main stage league: the teams are public. Until then nothing here shows the players of a team.
+    let revealed = false;
     let busy = false;
     let statusFilter = "";
     // The team being deactivated: { team_id, reason, error }.
@@ -1415,7 +1422,7 @@
     const downloadButton = el("button", "cp-btn cp-btn-secondary", "Download CSV");
     downloadButton.type = "button";
     downloadButton.disabled = true;
-    downloadButton.addEventListener("click", () => downloadCsv(league, teams));
+    downloadButton.addEventListener("click", () => downloadCsv(league, teams, !league.reveal_at || revealed));
     tools.append(downloadButton, filterDropdown.root);
     head.append(title, tools);
     root.append(head, status, body);
@@ -1583,7 +1590,7 @@
       const playerSelect = el("select", "cp-tournament-config-input");
       playerSelect.setAttribute("aria-label", "Player");
       team.players.forEach((player) => {
-        const option = el("option", "", player.player || player.slot_id);
+        const option = el("option", "", `${player.player || player.slot_id}${roundsText(player)}`);
         option.value = player.stint_id;
         playerSelect.appendChild(option);
       });
@@ -1592,7 +1599,8 @@
       roundInput.setAttribute("aria-label", "Round number, 6 to 10 are the playoffs");
       const send = (skip) => {
         const round = Number(roundInput.value);
-        const name = playerSelect.selectedOptions[0]?.textContent;
+        const player = team.players.find((item) => String(item.stint_id) === playerSelect.value);
+        const name = player?.player || player?.slot_id;
         if (!round || !window.confirm(`Round ${round} of ${name} will ${skip ? "not count" : "count"} for "${team.team_name}". Save?`)) return;
         run(() => post(team, "skip", { stint_id: Number(playerSelect.value), round, skip }), "Saved.", "Failed to save.");
       };
@@ -1603,7 +1611,7 @@
         node.addEventListener("click", onClick);
         return node;
       };
-      if (team.players.length) wrap.append(playerSelect, roundInput, button("Do not count", () => send(true)), button("Count", () => send(false)));
+      if (revealed && team.players.length) wrap.append(playerSelect, roundInput, button("Do not count", () => send(true)), button("Count", () => send(false)));
       if (team.logo_kind !== "set") {
         wrap.appendChild(button("Remove logo", () => {
           if (window.confirm(`Remove the logo of "${team.team_name}"? The team gets one of our logos.`)) run(() => post(team, "logo-reset", {}), "Logo removed.", "Failed to remove the logo.");
@@ -1615,13 +1623,8 @@
     const renderDetailsRow = (team) => {
       const row = el("tr", "cp-ccl-registration-details");
       const details = el("dl", "cp-ccl-registration-details-list");
-      const players = team.players.map((player) => (
-        `${player.player || player.slot_id} (${player.price_at_pick}${player.points === null ? "" : `, ${player.points} pts`}${roundsText(player)})`
-      )).join(", ");
       [
         ["Account", accountText(team)],
-        ["Players", players || "—"],
-        ["Cost", `${team.cost} of ${league.budget}`],
         ["Points", team.points === null ? "" : String(team.points)],
         ["Saved", formatUtc(team.saved_at)],
         ["Locked", formatUtc(team.locked_at)],
@@ -1670,6 +1673,7 @@
     const load = () => request(leagueUrl(league.id, "/teams"))
       .then((data) => {
         teams = data.teams;
+        revealed = data.revealed === true;
         // Only the statuses the teams have, with how many teams have each.
         filterDropdown.setOptions([{ value: "", label: "All statuses" }].concat(
           TEAM_STATES
