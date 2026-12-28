@@ -30,18 +30,18 @@ test("starting prices: Fantasy Elo and the price scale, as in the sheet", () => 
   // Someone_you_know, f kenta, trinidadec, Helge_H, Pronom feble, Norberts96 and a player without BGA data.
   const known = [
     [{ average: 1842, now: 1872, bgaPeak: 798, duels: 100, duelsYear: 16, from: "Q3" }, 1937.1, 20],
-    [{ average: 1593, now: 1746, bgaPeak: 780, duels: 18, duelsYear: 18, from: "Q3" }, 1752.3, 17.5],
-    [{ average: 1543, now: 1591, bgaPeak: 830, duels: 17, duelsYear: 15, from: "Q1" }, 1626.6, 10.5],
-    [{ average: 1571, now: 1654, bgaPeak: 806, duels: 18, duelsYear: 15, from: "Q2" }, 1647.7, 11.5],
-    [{ average: 1604, now: 1604, bgaPeak: 767, duels: 20, duelsYear: 0, from: "Main" }, 1618.5, 10],
-    [{ average: 1477, now: 1476, bgaPeak: 683, duels: 32, duelsYear: 4, from: "Main" }, 1494.3, 6.5],
-    [{ average: 1500, now: 1500, bgaPeak: null, duels: 0, duelsYear: 0, from: "Main" }, 1500, 6.5],
+    [{ average: 1593, now: 1746, bgaPeak: 780, duels: 18, duelsYear: 18, from: "Q3" }, 1752.3, 17],
+    [{ average: 1543, now: 1591, bgaPeak: 830, duels: 17, duelsYear: 15, from: "Q1" }, 1626.6, 10],
+    [{ average: 1571, now: 1654, bgaPeak: 806, duels: 18, duelsYear: 15, from: "Q2" }, 1647.7, 11],
+    [{ average: 1604, now: 1604, bgaPeak: 767, duels: 20, duelsYear: 0, from: "Main" }, 1618.5, 9.5],
+    [{ average: 1477, now: 1476, bgaPeak: 683, duels: 32, duelsYear: 4, from: "Main" }, 1494.3, 5.5],
+    [{ average: 1500, now: 1500, bgaPeak: null, duels: 0, duelsYear: 0, from: "Main" }, 1500, 6],
   ];
   for (const [input, elo, price] of known) {
     assert.equal(Math.round(fantasyElo(input) * 10) / 10, elo);
     assert.equal(priceByFantasyElo(fantasyElo(input)), price);
   }
-  assert.deepEqual([900, 1350, 1500, 1600, 1700, 1780, 1900, 2100, null, undefined].map(priceByFantasyElo), [5, 5, 6.5, 9, 14, 19, 20, 20, null, null]);
+  assert.deepEqual([900, 1470, 1500, 1600, 1700, 1780, 1900, 2100, null, undefined].map(priceByFantasyElo), [5, 5, 6, 8.5, 13.5, 19, 20, 20, null, null]);
 });
 
 test("the average GG Elo of 2026 is counted by days", () => {

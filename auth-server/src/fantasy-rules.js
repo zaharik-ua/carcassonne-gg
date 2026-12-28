@@ -62,8 +62,8 @@ export function fantasyElo({ average, now, duels, duelsYear, from, bgaPeak }) {
   return base + experience + qualifier + Math.max(-25, Math.min(25, bga));
 }
 
-// Fantasy Elo → credits, straight lines in between.
-const PRICE_SCALE = [[1350, 5], [1500, 6.5], [1600, 9], [1700, 14], [1780, 19], [1900, 20]];
+// Fantasy Elo → credits, straight lines in between; about 10 on average (column "Price: Q3 +60, avg 10" of the sheet).
+const PRICE_SCALE = [[1470, 5], [1600, 8.5], [1700, 13.5], [1780, 19], [1900, 20]];
 
 export function priceByFantasyElo(elo) {
   if (elo === null || elo === undefined || !Number.isFinite(Number(elo))) return null;

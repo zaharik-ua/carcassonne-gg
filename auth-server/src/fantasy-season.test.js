@@ -472,7 +472,7 @@ test("starting prices in one step, until the teams lock", async (t) => {
   assert.deepEqual([elo.s5, elo.s6, elo.s7, elo.s12], [1570, 1605, 1635, 1714]);
   ok(await send({ start: true, apply: true }));
   const price = async (id) => ok(await api.as(null).state()).players.find((player) => player.slot_id === id).price;
-  assert.deepEqual([await price("s6"), await price("s12"), await price("s1")], [9.5, 15, null]);
+  assert.deepEqual([await price("s6"), await price("s12"), await price("s1")], [9, 14.5, null]);
   assert.equal(ok(await send({ start: true })).changes.length, 0);
   refused(await send({ start: true, from: 2 }), 400, /only start now/);
   api.clock.now = LOCKED;
@@ -564,7 +564,7 @@ test("the test league: admins only, its own clock and matches, a whole season", 
   const move = (value) => api.call("POST /fantasy/:leagueId/test-clock", { user: USERS.admin, leagueId: id, body: { at: value } });
   // The prices of the real league; a player without one there has the price by the formula.
   const priceIn = (slot) => body.players.find((player) => player.slot_id === slot).price;
-  assert.deepEqual([priceIn("s1"), priceIn("s5"), priceIn("s12"), priceIn("s14")], [12, 10, 6.5, 6.5]);
+  assert.deepEqual([priceIn("s1"), priceIn("s5"), priceIn("s12"), priceIn("s14")], [12, 10, 6.5, 6]);
   assert.equal(new Set((await all(db, "SELECT logo_index FROM fantasy_teams WHERE league_id = 'CCL-2027-TEST'")).map((row) => row.logo_index)).size, 10);
   body = ok(await move("2027-01-20T12:00:00Z"));
   assert.ok(!JSON.stringify(body).match(/EARTH|SPACE/));
