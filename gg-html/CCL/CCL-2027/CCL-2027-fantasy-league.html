@@ -552,8 +552,17 @@
   };
   const cost = (skip = -1) => S.team.reduce((sum, id, i) => sum + (id && i !== skip ? price(id) : 0), 0);
   const budget = () => (S.wild ? S.wild.budget : mode() === "game" ? team().bank + cost() : D.league.budget);
-  // The most a place can cost: the cheapest price is kept back for every other empty place.
-  const slotMax = (i) => budget() - cost(i) - (mode() === "game" && !S.wild ? 0 : D.min_price * S.team.filter((id, k) => !id && k !== i).length);
+  // A player whose first match has started can no longer join a team that is being built.
+  const lockedNow = (id) => mode() === "build" && started(match(id, 1));
+  // Kept back while place i is filled: the cheapest players left, a different one for every other empty place.
+  const reserve = (i) => {
+    const empty = S.team.filter((id, k) => !id && k !== i).length;
+    return D.players
+      .filter((row) => row.slot_id && row.price !== null && !row.out && !lockedNow(row.player_id) && !S.team.some((id, k) => id === row.player_id && k !== i))
+      .map((row) => price(row.player_id)).sort((a, b) => a - b).slice(0, empty).reduce((sum, value) => sum + value, 0);
+  };
+  // The most a place can cost.
+  const slotMax = (i) => budget() - cost(i) - (mode() === "game" && !S.wild ? 0 : reserve(i));
 
   const match = (id, number) => M.get(`${id}|${number}`) || null;
   const status = (m) => (m.state === "soon" && m.t <= now() ? "live" : m.state);
@@ -740,9 +749,14 @@
 
   function testBar() {
     if (!D.league.is_test) return "";
-    const jumps = [["2026-12-28T13:00:00Z", "No opponents yet"], ["2027-01-03T19:00:00Z", "Draw"], ["2027-01-06T12:20:00Z", "Round 1, players lock"],
-      ["2027-01-09T12:00:00Z", "Teams locked"], ["2027-01-10T14:01:00Z", "Teams reveal"], ["2027-01-11T10:00:00Z", "First transfer window"],
-      ["2027-01-25T10:00:00Z", "Transfer window, R4"], ["2027-01-28T14:00:00Z", "Round 4 in play"], ["2027-02-15T10:00:00Z", "Round of 16"], ["2027-03-16T12:00:00Z", "Season over"]];
+    // Moments of the season by the dates of the league, which are those of the real one.
+    const HOUR = 3600000, league = D.league, first = ms(D.rounds[0].starts_at);
+    const inWindow = (row) => { const from = ms(row.transfer_opens_at); return from + Math.min(9 * HOUR, (ms(row.transfer_closes_at) - from) / 2); };
+    const windows = D.rounds.filter((row) => row.transfer_opens_at), r4 = D.rounds.find((row) => row.short === "R4"), r16 = windows.find((row) => row.short === "R16");
+    const jumps = [[ms(league.opens_at) + HOUR, "No opponents yet"], [first - 5 * HOUR, "Draw"], [first + 60 * HOUR + 20 * 60000, "Round 1, players lock"],
+      [(ms(league.main_deadline) + ms(league.reveal_at)) / 2, "Teams locked"], [ms(league.reveal_at) + 60000, "Teams reveal"], windows[0] && [inWindow(windows[0]), "First transfer window"],
+      r4?.transfer_opens_at && [inWindow(r4), "Transfer window, R4"], r4 && [ms(r4.starts_at) + 86 * HOUR, "Round 4 in play"], r16 && [inWindow(r16), "Round of 16"],
+      [ms(D.rounds.at(-1).ends_at) + 36 * HOUR, "Season over"]].filter(Boolean).map(([time, text]) => [new Date(time).toISOString(), text]);
     const value = new Date(now()).toISOString().slice(0, 16);
     return `<div class="mock"><span>Test league, only admins see it. Go to:</span>
       ${jumps.map(([iso, text]) => button("clock", iso, "mo", `<b>${day(ms(iso))}</b>${text}`)).join("")}
@@ -1006,7 +1020,6 @@
     const showPoints = !D.league.building;
     const r = D.round;
     const build = mode() === "build";
-    const lockedNow = (id) => build && started(match(id, 1));
     const fits = (id) => slot < 0 || price(id) <= max + 0.001;
     const stage = pick && S.stage === "My Team" ? "All" : S.stage;
     const query = S.search.trim().toLowerCase();
@@ -1029,7 +1042,7 @@
     } else if (pick && slot < 0) { title = "Players"; sub = "Your team is full. Press Replace next to a player to swap them."; } else if (pick && out) { title = `Replace ${name(out)}`; sub = `Up to ${c1(max)} credits`; } else if (pick) {
       title = `Choose player ${slot + 1}`;
       const others = S.team.filter((id) => !id).length - 1;
-      sub = `Up to ${c1(max)} credits${others ? `. ${c1(D.min_price)} is kept for ${others === 1 ? "the other empty place" : `each of the other ${others} empty places`}` : ""}`;
+      sub = `Up to ${c1(max)} credits${others ? `. ${c1(reserve(slot))} is kept for the other ${others === 1 ? "empty place" : `${others} empty places`}` : ""}`;
     }
     const columns = phaseRounds(phaseOf(r)).map((row) => row.number);
     const isEarly = early();
@@ -1350,7 +1363,7 @@
     first({ commit }) {
       const nick = !D.viewer.bga_linked;
       return `<h2 id="dlgt">Name your team and choose a logo</h2>${brandFields()}
-        ${nick ? `<div><label class="lab" for="nk">Your BGA nickname</label><input class="inp" id="nk" maxlength="60" data-i="draftNick" value="${esc(S.draft.nick)}"><p class="sm" style="margin-top:4px">It is shown next to your team.</p></div>` : ""}
+        ${nick ? `<div><label class="lab" for="nk">Your BGA nickname</label><input class="inp" id="nk" maxlength="60" data-i="draftNick" value="${esc(S.draft.nick)}" aria-describedby="nkw"><p class="err" id="nkw" style="margin-top:4px">Enter your correct BGA account. Otherwise your team may be deactivated.</p></div>` : ""}
         <p class="sm">You can change the name and the logo later.</p>
         ${acts(back("Cancel"), button("firstOk", commit ? "commit" : "save", "btn", commit ? "Next" : "Save", busy || !draftReady() ? "disabled" : ""))}`;
     },
@@ -1364,7 +1377,7 @@
   // S.draft: { name, nick (first save only), src: "set" | "google" | "upload", index, logos, up, err }.
   const draftReady = () => {
     const d = S.draft;
-    const logoReady = { set: d.index !== null, google: Boolean(D.viewer.picture), upload: Boolean(d.up) }[d.src];
+    const logoReady = { set: d.index !== null, google: Boolean(D.viewer.picture), upload: Boolean(d.up || team()?.uploaded_picture) }[d.src];
     return Boolean(d.name.trim()) && logoReady && (S.modal.type !== "first" || D.viewer.bga_linked || Boolean(d.nick.trim()));
   };
 
@@ -1373,19 +1386,21 @@
     const d = S.draft;
     const u = d.up;
     const picture = D.viewer.picture;
+    const uploaded = team()?.uploaded_picture;
     const empty = '<span class="lg l" aria-hidden="true"></span>';
     const preview = d.src === "google" ? (picture ? logo({ kind: "image", url: picture }, "l") : empty)
-      : d.src === "upload" ? (u ? cropLogo(u, "l") : team() ? logo(team().logo, "l") : empty)
+      : d.src === "upload" ? (u ? cropLogo(u, "l") : uploaded ? logo({ kind: "image", url: uploaded }, "l") : empty)
         : d.index === null ? empty : logo({ kind: "set", index: d.index }, "l");
     let body = "";
     if (d.src === "google") body = `<div class="box" style="display:flex;gap:12px;align-items:center">${picture ? logo({ kind: "image", url: picture }, "m") : ""}<span style="font-size:13px">${picture ? "The photo of the Google account you signed in with. If you change it in Google, it changes here too." : "Your Google account has no photo."}</span></div>`;
     if (d.src === "set") {
       body = !d.logos ? '<p class="sm">Loading logos…</p>'
         : !d.logos.length ? infoBox("All our logos are taken. Use your Google photo or upload your picture.")
-          : `<div><p class="sm" style="margin-bottom:8px">Every team has its own logo. These are free now.</p><div class="lset">${d.logos.map((i) => button("logoSet", i, `lp${d.index === i ? " on" : ""}`, logo({ kind: "set", index: i }, "f"), `aria-label="${esc(LOGO_NAMES[i])}" title="${esc(LOGO_NAMES[i])}" aria-pressed="${d.index === i}"`)).join("")}</div></div>`;
+          : `<div class="lset">${d.logos.map((i) => button("logoSet", i, `lp${d.index === i ? " on" : ""}`, logo({ kind: "set", index: i }, "f"), `aria-label="${esc(LOGO_NAMES[i])}" title="${esc(LOGO_NAMES[i])}" aria-pressed="${d.index === i}"`)).join("")}</div>`;
     }
     const file = '<input type="file" accept="image/png,image/jpeg,image/webp" class="vh" data-i="file">';
-    if (d.src === "upload" && !u) body = `<div class="drop"><b>Upload your picture</b><span class="sm" style="color:#5c6675;font-size:13px">JPG, PNG or WebP, up to 5 MB. You will choose the square part to use.</span><label class="btn">Choose a file${file}</label></div>`;
+    if (d.src === "upload" && !u && uploaded) body = `<div class="box" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">${logo({ kind: "image", url: uploaded }, "m")}<span style="flex:1;min-width:150px;font-size:13px">The picture you uploaded. A new one will replace it.</span><label class="btn light small">Another file${file}</label></div>`;
+    if (d.src === "upload" && !u && !uploaded) body = `<div class="drop"><b>Upload your picture</b><span class="sm" style="color:#5c6675;font-size:13px">JPG, PNG or WebP, up to 5 MB. You will choose the square part to use.</span><label class="btn">Choose a file${file}</label></div>`;
     if (d.src === "upload" && u) {
       body = `<div><p style="font-size:13px;margin-bottom:8px">Drag the square to the part you want to use.</p><div class="stage" data-stage="1" style="width:${Math.round(Math.min(540, (320 * u.w) / u.h))}px;aspect-ratio:${u.w} / ${u.h}"><img src="${u.src}" alt="Your picture" draggable="false"><button type="button" class="sq" data-a="none" data-v="sq" aria-label="Selected part. Move it with the arrow keys" style="${squareStyle(u)}"></button></div>
         <div class="zm"><label for="zm">Size</label><input id="zm" type="range" data-i="cropSize" min="${Math.round(Math.min(u.w, u.h) * 0.15)}" max="${Math.min(u.w, u.h)}" value="${u.size}"><label class="btn light small">Another file${file}</label></div></div>`;
@@ -1413,7 +1428,8 @@
   }
   async function draftLogo() {
     const d = S.draft;
-    if (d.src === "upload") return { kind: "upload", image: await cropImage(d.up) };
+    // Without a new file the picture uploaded before is used.
+    if (d.src === "upload") return d.up ? { kind: "upload", image: await cropImage(d.up) } : { kind: "upload" };
     return d.src === "set" ? { kind: "set", index: d.index } : { kind: "google" };
   }
 

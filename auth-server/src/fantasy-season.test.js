@@ -403,9 +403,29 @@ test("name and logo", async (t) => {
   body = ok(await fan.brand({ team_name: "N", logo: { kind: "upload", image: "data:image/png;base64,iVBORw0KGgo=" } }));
   assert.match(mine(body).logo.url, /^\/public\/fantasy\/logos\/1\.webp\?v=\d+$/);
   assert.equal((await api.call("GET /public/fantasy/logos/:file", { params: { file: "1.webp" } })).headers["Content-Type"], "image/webp");
+  // One picture a team: a new one replaces it; with another kind of logo it stays, and the team can come back to it.
+  const upload = { kind: "upload", image: "data:image/png;base64,iVBORw0KGgo=" };
+  const pictures = async () => (await all(db, "SELECT team_id FROM fantasy_logos")).length;
+  api.clock.now = new Date(api.clock.now.getTime() + 1000);
+  const { url } = mine(ok(await fan.brand({ team_name: "N", logo: upload }))).logo;
+  assert.notEqual(url, mine(body).logo.url);
+  assert.equal(await pictures(), 1);
+  ok(await fan.brand({ team_name: "Only the name" }));
+  assert.equal(await pictures(), 1);
+  for (const logo of [{ kind: "google" }, { kind: "set", index: 4 }]) {
+    body = ok(await fan.brand({ team_name: "N", logo }));
+    assert.notEqual(mine(body).logo.url, url);
+    assert.equal(mine(body).uploaded_picture, url);
+    body = ok(await fan.brand({ team_name: "N", logo: { kind: "upload" } }));
+    assert.equal(mine(body).logo.url, url);
+    assert.equal(await pictures(), 1);
+  }
   refused(await api.call("POST /fantasy/:leagueId/teams/:teamId/logo-reset", { user: USERS.fan, params: { teamId: "1" } }), 403, /Forbidden/);
   ok(await api.call("POST /fantasy/:leagueId/teams/:teamId/logo-reset", { user: USERS.leagueAdmin, params: { teamId: "1" } }));
   assert.equal(mine(ok(await fan.state())).logo.kind, "set");
+  assert.equal(await pictures(), 0);
+  assert.equal(mine(ok(await fan.state())).uploaded_picture, null);
+  refused(await fan.brand({ team_name: "N", logo: { kind: "upload" } }), 400, /Choose a picture/);
 });
 
 test("prices from a CSV: a preview first, then the import, now or from a window", async (t) => {
@@ -542,9 +562,9 @@ test("the test league: admins only, its own clock and matches, a whole season", 
   assert.equal(body.matches.length, 0);
   assert.equal(body.teams_in_game, 10);
   const move = (value) => api.call("POST /fantasy/:leagueId/test-clock", { user: USERS.admin, leagueId: id, body: { at: value } });
-  // The prices are the ones of the formula; p1, unknown to it, has the price of the real league.
+  // The prices of the real league; a player without one there has the price by the formula.
   const priceIn = (slot) => body.players.find((player) => player.slot_id === slot).price;
-  assert.deepEqual([priceIn("s1"), priceIn("s5"), priceIn("s12")], [12, 8.5, 14.5]);
+  assert.deepEqual([priceIn("s1"), priceIn("s5"), priceIn("s12"), priceIn("s14")], [12, 10, 6.5, 6.5]);
   assert.equal(new Set((await all(db, "SELECT logo_index FROM fantasy_teams WHERE league_id = 'CCL-2027-TEST'")).map((row) => row.logo_index)).size, 10);
   body = ok(await move("2027-01-20T12:00:00Z"));
   assert.ok(!JSON.stringify(body).match(/EARTH|SPACE/));
@@ -562,4 +582,23 @@ test("the test league: admins only, its own clock and matches, a whole season", 
   assert.equal(ok(await api.as(null).state()).teams_in_game, 0);
   ok(await create(USERS.admin));
   assert.equal(ok(await state(USERS.admin)).teams_in_game, 10);
+
+  // A restart takes over what was changed in the real league: name, budget, dates, rounds and prices.
+  await exec(db, `
+    UPDATE fantasy_leagues SET name = 'Fantasy X', budget = 55, opens_at = '2026-12-29T17:00:00.000Z', main_deadline = '2027-01-09T06:00:00.000Z',
+      late_deadline = '2027-02-01T00:00:00.000Z', reveal_at = '2027-01-10T18:00:00.000Z' WHERE id = 'CCL-2027';
+    UPDATE fantasy_rounds SET transfer_opens_at = '2027-01-11T05:00:00.000Z', transfer_closes_at = '2027-01-12T09:00:00.000Z' WHERE league_id = 'CCL-2027' AND number = 2;
+    INSERT INTO fantasy_prices (league_id, slot_id, stage, price, effective_from) VALUES
+      ('CCL-2027', 's1', 'Main', 13, '2026-12-28T00:00:00.000Z'), ('CCL-2027', 's1', 'Main', 14, '2027-01-11T05:00:00.000Z');
+  `);
+  ok(await create(USERS.admin));
+  const settings = "team_size, stages, budget, opens_at, main_deadline, late_deadline, reveal_at";
+  const both = await all(db, `SELECT ${settings} FROM fantasy_leagues WHERE id IN ('CCL-2027', 'CCL-2027-TEST') ORDER BY id`);
+  assert.deepEqual(both[1], both[0]);
+  const roundsOf = (league) => all(db, "SELECT number, name, starts_at, ends_at, transfer_opens_at, transfer_closes_at FROM fantasy_rounds WHERE league_id = ? ORDER BY number", [league]);
+  assert.deepEqual(await roundsOf(id), await roundsOf("CCL-2027"));
+  body = ok(await state(USERS.admin));
+  assert.deepEqual([body.league.name, body.league.status, priceIn("s1")], ["Fantasy X (test)", "open", 13]);
+  body = ok(await move("2027-01-11T06:00:00Z"));
+  assert.deepEqual([body.window, priceIn("s1"), priceIn("s2")], [2, 14, 11.5]);
 });

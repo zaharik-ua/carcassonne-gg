@@ -1,9 +1,9 @@
 // A closed copy of the main stage Fantasy league for trying the whole season before it is played: real players and
 // GG Elo, invented matches and results, rival teams, and a clock its admins can move. The matches live in
 // fantasy_test_matches, so nothing outside Fantasy sees them.
-import { dbAll, dbExec, dbRun, halves, idKey, inTransaction, loadLeagueSlots, text } from "./fantasy.js";
+import { dbAll, dbExec, dbRun, halves, idKey, inTransaction, loadLeagueSlots, NO_LATE_DEADLINE, text } from "./fantasy.js";
 import { loadStartPrices } from "./fantasy-prices.js";
-import { defaultRounds, indexMatches, PRICE_MAX, PRICE_MIN, scoreTeam, timeOf } from "./fantasy-rules.js";
+import { indexMatches, PRICE_MAX, PRICE_MIN, scoreTeam, timeOf } from "./fantasy-rules.js";
 
 const TEST_SQL = `
   CREATE TABLE IF NOT EXISTS fantasy_test_matches (
@@ -151,21 +151,24 @@ const RIVALS = [
   "Abbey Road", "Tile Whisperers",
 ];
 
-// Creates the test league of `league`, or starts it again. Its clock starts when team building opens.
-export async function resetTestLeague(db, league, { now, actor, insertRounds, priceHistory }) {
+// Creates the test league of `league`, or starts it again, with the settings, rounds, admins and prices the real one
+// has now. rounds: the ones of the real league. The clock starts when team building opens.
+export async function resetTestLeague(db, league, { now, actor, rounds, insertRounds, priceHistory }) {
   const id = `${league.id}-TEST`;
   const at = now.toISOString();
   const slots = await loadLeagueSlots(db, league);
   if (slots.length < 10) throw Object.assign(new Error("The League Stage has too few players"), { status: 409 });
-  const rounds = defaultRounds();
-  const real = new Map((await dbAll(
+  const prices = await dbAll(
     db,
-    "SELECT slot_id, price FROM fantasy_prices WHERE upper(trim(league_id)) = upper(trim(?)) ORDER BY effective_from DESC",
+    "SELECT slot_id, stage, price, effective_from FROM fantasy_prices WHERE upper(trim(league_id)) = upper(trim(?)) ORDER BY effective_from",
     [league.id]
-  )).map((row) => [idKey(row.slot_id), Number(row.price)]));
-  // The starting prices by the formula; for a player it does not know, the price of the real league.
+  );
+  // The starting prices of the real league; until it has them, the ones by the formula.
+  const real = new Map(prices.filter((row) => row.effective_from <= league.main_deadline).map((row) => [idKey(row.slot_id), Number(row.price)]));
   const start = await loadStartPrices(db, slots, priceHistory);
-  const priced = slots.map((slot) => ({ slot, price: start.get(idKey(slot.slot_id))?.price ?? real.get(idKey(slot.slot_id)) ?? PRICE_MIN }));
+  const priced = slots.map((slot) => ({ slot, price: real.get(idKey(slot.slot_id)) ?? start.get(idKey(slot.slot_id))?.price ?? PRICE_MIN }));
+  // The changes at the transfer windows are invented until the real league has some.
+  const later = prices.filter((row) => row.effective_from > league.main_deadline);
   const { matches, pick, random } = inventSeason(slots.map((slot) => ({ id: text(slot.player_id), elo: slot.gg_elo })), rounds);
   const insert = (table, row) => dbRun(
     db,
@@ -183,11 +186,10 @@ export async function resetTestLeague(db, league, { now, actor, insertRounds, pr
       await dbRun(db, `DELETE FROM ${table} WHERE league_id = ?`, [id]);
     }
     await dbRun(db, "DELETE FROM fantasy_leagues WHERE id = ?", [id]);
-    const opens = "2026-12-28T12:00:00.000Z";
     await insert("fantasy_leagues", {
       id, tournament_id: league.tournament_id, name: `${league.name} (test)`, stages: league.stages.join(","), team_size: league.team_size,
-      budget: league.budget, opens_at: opens, main_deadline: "2027-01-08T23:59:59.000Z", late_deadline: "9999-12-31T23:59:59.000Z",
-      reveal_at: "2027-01-10T14:00:00.000Z", is_test: 1, clock_offset_ms: Date.parse(opens) + 60000 - now.getTime(), updated_by: actor,
+      budget: league.budget, opens_at: league.opens_at, main_deadline: league.main_deadline, late_deadline: league.late_deadline || NO_LATE_DEADLINE,
+      reveal_at: league.reveal_at, is_test: 1, clock_offset_ms: timeOf(league.opens_at) + 60000 - now.getTime(), updated_by: actor,
     });
     for (const admin of admins) await insert("fantasy_league_admins", { league_id: id, user_id: admin.user_id, added_by: actor });
     await insertRounds(db, id, rounds);
@@ -196,8 +198,8 @@ export async function resetTestLeague(db, league, { now, actor, insertRounds, pr
     }
     for (const row of priced) {
       let { price } = row;
-      await insert("fantasy_prices", { league_id: id, slot_id: row.slot.slot_id, stage: "Main", price, effective_from: "2026-12-27T00:00:00.000Z", imported_by: actor });
-      for (const round of rounds.filter((item) => item.transfer_opens_at)) {
+      await insert("fantasy_prices", { league_id: id, slot_id: row.slot.slot_id, stage: "Main", price, effective_from: iso(timeOf(league.opens_at) - DAY), imported_by: actor });
+      for (const round of later.length ? [] : rounds.filter((item) => item.transfer_opens_at)) {
         const step = random() < 0.4 ? pick([-1, -0.5, 0.5, 1]) : 0;
         const next = Math.min(PRICE_MAX, Math.max(PRICE_MIN, price + step));
         if (next === price) continue;
@@ -205,6 +207,7 @@ export async function resetTestLeague(db, league, { now, actor, insertRounds, pr
         await insert("fantasy_prices", { league_id: id, slot_id: row.slot.slot_id, stage: "Main", price, effective_from: round.transfer_opens_at, imported_by: actor });
       }
     }
+    for (const row of later) await insert("fantasy_prices", { league_id: id, ...row, imported_by: actor });
     for (const [position, name] of RIVALS.entries()) {
       const team = pickTeam(priced, league, pick);
       if (!team) continue;
@@ -215,7 +218,7 @@ export async function resetTestLeague(db, league, { now, actor, insertRounds, pr
       });
       for (const { slot, price } of team) {
         await insert("fantasy_stints", {
-          team_id: lastID, slot_id: slot.slot_id, player_id: text(slot.player_id), price_in: price, joined_at: opens, from_round: 1,
+          team_id: lastID, slot_id: slot.slot_id, player_id: text(slot.player_id), price_in: price, joined_at: league.opens_at, from_round: 1,
         });
       }
     }

@@ -353,11 +353,11 @@ const sumHalves = (values) => values.reduce((sum, value) => sum + halves(value),
 
 // ---- Views
 
+const pictureUrl = (team) => (team.logo_updated_at ? `/public/fantasy/logos/${team.id}.webp?v=${Date.parse(team.logo_updated_at) || 0}` : null);
+
 function logoView(team) {
   if (team.logo_kind === "google" && team.picture) return { kind: "image", url: team.picture };
-  if (team.logo_kind === "upload" && team.logo_updated_at) {
-    return { kind: "image", url: `/public/fantasy/logos/${team.id}.webp?v=${Date.parse(team.logo_updated_at) || 0}` };
-  }
+  if (team.logo_kind === "upload" && team.logo_updated_at) return { kind: "image", url: pictureUrl(team) };
   if (team.logo_kind !== "google" && team.logo_kind !== "upload" && isSetLogo(team.logo_index)) return { kind: "set", index: team.logo_index };
   // All our logos are taken, or the Google photo is gone.
   return { kind: "letter", letter: [...text(team.team_name)][0]?.toUpperCase() || "?" };
@@ -390,6 +390,8 @@ function teamView(season, entry) {
     deactivation_reason: team.deactivated_at ? team.deactivation_reason || null : null,
     logo: logoView(team),
     logo_kind: team.logo_kind || "set",
+    // The uploaded picture, also while the team has another logo.
+    uploaded_picture: pictureUrl(team),
     bank: entry.bank,
     roster: entry.roster.map((stint) => ({ slot_id: stint.slot_id, player_id: stint.player_id, price_in: Number(stint.price_in) })),
     withdrawn: entry.withdrawn.map((stint) => stint.player_id),
@@ -621,7 +623,7 @@ export function registerFantasySeasonRoutes(app, {
       round: season.round,
       window: season.window?.number ?? null,
       next_window: season.over ? null : next?.number ?? null,
-      // Kept back for every other empty place while a team is built.
+      // Only for pages opened before 28 Dec 2026: now the page itself counts what to keep back.
       min_price: Number.isFinite(minPrice) ? minPrice : 0,
       players: await playersView(db, season),
       matches: season.matches.filter((match) => match.round && match.player_1_id && match.player_2_id).map(matchView(season)),
@@ -777,7 +779,8 @@ export function registerFantasySeasonRoutes(app, {
     const holder = logo?.kind === "set" && season.teams.find(({ team }) => (team.logo_kind || "set") === "set" && team.logo_index === logo.index);
     if (holder && holder !== mine) throw requestError(409, "Another team has just taken this logo. Choose another one", { logo_taken: true });
   };
-  // With a Google photo or an own picture the team gives its place in our set back.
+  // With a Google photo or an own picture the team gives its place in our set back. A team has one uploaded picture
+  // at most: a new one replaces it; with another kind of logo it stays, so the team can come back to it.
   const writeLogo = async (teamId, logo) => {
     await dbRun(db, "UPDATE fantasy_teams SET logo_kind = ?, logo_index = ? WHERE id = ?", [logo.kind, logo.index, teamId]);
     if (!logo.image) return;
@@ -1357,7 +1360,9 @@ export function registerFantasySeasonRoutes(app, {
   app.post("/fantasy/:leagueId/test-league", requireAuthenticated, requireTrustedJsonRequest, forSeason("Failed to create the test league", async (req, res, league) => {
     if (!isGlobalAdmin(req.user)) throw requestError(403, "Only site admins can do this");
     if (league.is_test) throw requestError(400, "Reset the test league from the real one");
-    const created = await serial(() => resetTestLeague(db, league, { now: now(), actor: actorLabel(req.user), insertRounds, priceHistory }));
+    const created = await serial(async () => resetTestLeague(db, league, {
+      now: now(), actor: actorLabel(req.user), rounds: await loadRounds(db, league.id), insertRounds, priceHistory,
+    }));
     return res.json({ ok: true, league_id: created });
   }));
 
