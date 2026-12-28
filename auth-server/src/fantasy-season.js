@@ -504,6 +504,9 @@ const matchView = (season) => (match) => ({
 
 const roundView = ({ league_id: _league, ...round }) => round;
 
+// Every team that was created, drafts too, from the first to the last (loadSeason orders them by id).
+const createdTeams = (season) => season.teams.filter((entry) => entry.state !== "deactivated");
+
 function leaderboardRows(season) {
   return rankSeasonTeams(season.teams.filter((entry) => entry.plays).map((entry) => ({
     team_id: entry.team.id,
@@ -608,7 +611,6 @@ export function registerFantasySeasonRoutes(app, {
     const season = await loadSeason(db, league, clockOf(league));
     const accountId = userId(req.user);
     const mine = accountId === null ? null : season.teams.find((entry) => Number(entry.team.user_id) === accountId) || null;
-    const inGame = season.teams.filter((entry) => entry.plays || entry.state === "complete").length;
     const board = season.revealed && mine?.plays ? leaderboardRows(season) : null;
     const next = nextWindow(season.rounds, season.now);
     const minPrice = Math.min(...season.slots.map((slot) => season.prices.get(idKey(slot.slot_id))?.price ?? Infinity));
@@ -627,7 +629,8 @@ export function registerFantasySeasonRoutes(app, {
       min_price: Number.isFinite(minPrice) ? minPrice : 0,
       players: await playersView(db, season),
       matches: season.matches.filter((match) => match.round && match.player_1_id && match.player_2_id).map(matchView(season)),
-      teams_in_game: inGame,
+      // Shown until the reveal, above the created teams.
+      teams_in_game: createdTeams(season).length,
       viewer: {
         authenticated: Boolean(req.user),
         name: req.user ? ownerName(req.user) : null,
@@ -655,13 +658,18 @@ export function registerFantasySeasonRoutes(app, {
 
   app.get("/public/fantasy/:leagueId/season/leaderboard", forSeason("Failed to load the leaderboard", async (req, res, league) => {
     const season = await loadSeason(db, league, clockOf(league));
-    if (!season.revealed) return res.json({ ok: true, available: false, reveal_at: league.reveal_at, teams: [] });
+    if (!season.revealed) {
+      // Until the reveal only the names and logos of the teams, drafts too: nothing about the players, the owner
+      // or the points.
+      const created = createdTeams(season).map(({ team }) => ({ team_name: team.team_name, logo: logoView(team) }));
+      return res.json({ ok: true, available: false, reveal_at: league.reveal_at, created, teams: [] });
+    }
     const accountId = userId(req.user);
     const mine = accountId === null ? null : season.teams.find((entry) => entry.plays && Number(entry.team.user_id) === accountId);
     return res.json({ ok: true, available: true, round: season.round, my_team_id: mine?.team.id ?? null, teams: leaderboardRows(season) });
   }));
 
-  // A team opened in the leaderboard. Before the reveal nobody learns that a team exists.
+  // A team opened in the leaderboard. Before the reveal it cannot be opened: only its name and logo are known.
   app.get("/public/fantasy/:leagueId/season/teams/:teamId", forSeason("Failed to load the team", async (req, res, league) => {
     const season = await loadSeason(db, league, clockOf(league));
     const entry = season.revealed ? season.teams.find((item) => item.plays && Number(item.team.id) === Number(req.params.teamId)) : null;

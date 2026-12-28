@@ -206,15 +206,26 @@ test("a player replaced in the draw list before the season frees the place and t
   assert.equal(mine(ok(await fan.save(TEAM))).state, "complete");
 });
 
-test("nobody sees teams before the reveal; the old page's routes are closed", async (t) => {
+test("before the reveal only names and logos of teams are seen; the old page's routes are closed", async (t) => {
   const db = await createDatabase(t);
   await match(db, "m1", 1, "p8", "p1", "2027-01-05T10:00:00Z");
   const api = createApi(db);
   ok(await api.as(USERS.fan).save(TEAM));
-  ok(await api.as(USERS.player).save(["s1", "s9", "s10", "s11", "s12"]));
+  ok(await api.as(USERS.player).save(["s1", "s9", "s10", "s11", "s12"], { team_name: "Second" }));
+  // A draft is among the created teams, a deactivated team is not.
+  ok(await api.as(USERS.other).save(["s8"], { team_name: "Draft" }));
+  const early = ok(await api.call("GET /public/fantasy/:leagueId/season/leaderboard"));
+  assert.deepEqual(early.created.map((row) => row.team_name), ["Meeples", "Second", "Draft"]);
+  assert.equal(ok(await api.as(USERS.fan).state()).teams_in_game, 3);
   await finish(db, "m1", 2, 0);
   api.clock.now = LOCKED;
-  assert.equal(ok(await api.as(USERS.other).board()).available, false);
+  const hidden = ok(await api.as(USERS.other).board());
+  assert.equal(hidden.available, false);
+  assert.deepEqual(hidden.teams, []);
+  assert.deepEqual(hidden.created.map((row) => row.team_name), ["Meeples", "Second", "Draft"]);
+  hidden.created.forEach((row) => assert.deepEqual(Object.keys(row).sort(), ["logo", "team_name"]));
+  await all(db, "UPDATE fantasy_teams SET deactivated_at = '2027-01-09T01:00:00.000Z' WHERE team_name = 'Draft'");
+  assert.deepEqual(ok(await api.as(USERS.other).board()).created.map((row) => row.team_name), ["Meeples", "Second"]);
   assert.equal(mine(ok(await api.as(USERS.fan).state())).state, "locked");
   refused(await api.call("GET /public/fantasy/:leagueId/season/teams/:teamId", { params: { teamId: "1" } }), 404, /not found/);
   assert.equal(ok(await api.call("GET /public/fantasy/:leagueId/leaderboard")).available, false);
