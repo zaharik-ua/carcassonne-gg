@@ -405,16 +405,21 @@
   const TEAM_SIZE = 5;
   const REFRESH_MS = 120000;
   // Our logos by number: auth-server/src/fantasy-logos/00.svg … 99.svg.
+  // Browsers keep a logo for a week: raise the version when pictures change under the same numbers.
+  const LOGO_VERSION = 2;
   const LOGO_NAMES = [
-    "Meeple", "Castle", "Cloister", "Shield", "Road", "River", "Forest", "Sun", "Crown", "Wheat", "Flag", "Tiles",
-    "Crossed swords", "Knight shield", "Battle axe", "Bow", "Knight", "Tower", "Queen", "Bishop", "Mace", "Spear",
-    "Horse", "Sheep", "Pig", "Cow", "Owl", "Duck", "Elephant", "Dolphin", "Bee", "Turtle", "Unicorn", "Penguin",
-    "Kangaroo", "Koala", "Panda", "Shark", "Jellyfish", "Rabbit", "Mouse", "Cat", "Dog", "Bat", "Spider", "Butterfly",
-    "Ladybird", "Bird", "Fish", "Snake", "Snail", "Scales", "Donkey", "Turkey", "Paw", "Anchor", "Mushroom", "Grapes",
-    "Cherries", "Apple", "Carrot", "Corn", "Cheese", "Pumpkin", "Pretzel", "Bread", "Wizard hat", "Treasure", "Key",
-    "Bell", "Candle", "Compass", "Feather", "Potion", "Ghost", "Hammer", "Ship", "Telescope", "Tent", "Torch",
-    "Volcano", "Horseshoe", "Puzzle", "Dice", "Lighthouse", "Bridge", "Fountain", "Fire", "Snowflake", "Lightning",
-    "Moon", "Tulip", "Clover", "Oak", "Cactus", "Palm", "Pirate", "Guitar", "Trophy", "Crystal ball",
+    "Meeple", "Castle", "Cloister", "Shield", "Owl", "Duck", "Elephant", "Dolphin", "Crown", "Wheat", "Turtle",
+    "Unicorn", "Crossed swords", "Knight shield", "Battle axe", "Bow", "Knight", "Tower", "Queen", "Bishop",
+    "Penguin", "Kangaroo", "Horse", "Sheep", "Pig", "Cow", "Straight road", "Road bend", "Crossroads", "Three roads",
+    "City wall", "City corner", "Long city", "Royal city", "Twin cities", "City and road", "Monastery",
+    "Monastery road", "River bend", "River bridge", "Spring", "City gate", "Golden meeple", "Big meeple", "Farmer",
+    "Two meeples", "Abbot", "Meeple tower", "Meeple king", "Knight in the city", "Highwayman", "Koala", "Phantom",
+    "Two-colour meeple", "Score track", "Tile stack", "Landscape", "Wine barrel", "Cathedral", "Inn on the lake",
+    "Meeple heart", "Five meeples", "Twenty-sided die", "Two dice", "Wooden die", "Ace of spades", "Hand of cards",
+    "Panda", "Shark", "Poker chip", "Hourglass", "Jellyfish", "Rabbit", "Pawn", "King", "Draughts", "Cat", "Dominoes",
+    "Island of hexes", "Dog", "Go", "Backgammon", "Puzzle", "Bat", "Reversi", "Butterfly", "Bird",
+    "Noughts and crosses", "Nine men's morris", "Ludo", "Snake", "Snakes and ladders", "Pawns", "Wooden cubes",
+    "Four in a row", "Tangram", "Snail", "Mahjong tile", "Trophy", "Spinner",
   ];
   const MIN = 60000;
   const DAY = 86400000;
@@ -711,7 +716,7 @@
       return `<span class="lg ${size}" aria-hidden="true"><img class="lw" src="${esc(url)}" alt="" referrerpolicy="no-referrer"></span>`;
     }
     if (value?.kind !== "set") return `<span class="lg ${size}" aria-hidden="true"><i class="lc">${esc(value?.letter || "?")}</i></span>`;
-    return `<span class="lg ${size}" aria-hidden="true"><img class="lw" src="${API_BASE}/public/fantasy/logo-set/${String(value.index).padStart(2, "0")}.svg" alt=""></span>`;
+    return `<span class="lg ${size}" aria-hidden="true"><img class="lw" src="${API_BASE}/public/fantasy/logo-set/${String(value.index).padStart(2, "0")}.svg?v=${LOGO_VERSION}" alt=""></span>`;
   };
   const who = (id, extra = "") => `<div class="who">${flag(id)}<b>${esc(name(id))}</b>${extra}</div>`;
   const stageTag = (id) => `<span class="tag">${esc(player(id).stage || "")}</span>`;

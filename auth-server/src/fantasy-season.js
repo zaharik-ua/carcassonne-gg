@@ -685,7 +685,7 @@ export function registerFantasySeasonRoutes(app, {
     }
   });
 
-  // Our logos, the same for every league. A changed picture needs a new number: browsers keep them for a week.
+  // Our logos, the same for every league. Browsers keep them for a week; the page adds a version to the address.
   app.get("/public/fantasy/logo-set/:file", async (req, res) => {
     const [, number] = /^(\d{2})\.svg$/.exec(req.params.file) || [];
     if (!number) return res.status(404).json({ ok: false, message: "Logo not found" });
