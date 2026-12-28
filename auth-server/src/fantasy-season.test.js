@@ -468,8 +468,8 @@ test("starting prices in one step, until the teams lock", async (t) => {
   assert.equal(plan.changes.length, 11);
   assert.deepEqual(plan.missing, ["P1"]);
   const elo = Object.fromEntries(plan.changes.map((row) => [row.slot_id, row.fantasy_elo]));
-  // p5: 1580 now, 1560 on average. p6: +15 for Q1. p7: +25 at most for the BGA Elo. p12: +0.5 and +1.3 for one duel.
-  assert.deepEqual([elo.s5, elo.s6, elo.s7, elo.s12], [1570, 1605, 1635, 1714]);
+  // p5: 1580 now, 1560 on average. p6: +15 for Q1. p7: +100 at most for the BGA Elo. p12: +0.5 and +1.3 for one duel.
+  assert.deepEqual([elo.s5, elo.s6, elo.s7, elo.s12], [1570, 1605, 1710, 1714]);
   ok(await send({ start: true, apply: true }));
   const price = async (id) => ok(await api.as(null).state()).players.find((player) => player.slot_id === id).price;
   assert.deepEqual([await price("s6"), await price("s12"), await price("s1")], [9, 14.5, null]);

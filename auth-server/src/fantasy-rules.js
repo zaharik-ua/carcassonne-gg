@@ -49,7 +49,7 @@ export const PRICE_MAX = 20;
 const QUALIFIER_BONUS = { Q1: 15, Q3: 60 };
 
 // Fantasy Elo: how strong a player is expected to be in the main stage. The scheme by adrear, agreed on 27 December
-// 2026 (sheet "CCL Fantasy. Players price", column "Fantasy Elo (Q3 +60)", details on the tab "Pricing method").
+// 2026 (sheet "CCL Fantasy. Players price", column "Fantasy Elo (Q3 +60, BGA ±100)", details on the tab "Pricing method").
 // average, now: GG Elo, the average of 2026 and today's; duels, duelsYear: Elo duels ever and in 2026;
 // from: the stage the player came from; bgaPeak: the best BGA Elo of 2026, or null.
 export function fantasyElo({ average, now, duels, duelsYear, from, bgaPeak }) {
@@ -58,11 +58,11 @@ export function fantasyElo({ average, now, duels, duelsYear, from, bgaPeak }) {
   const qualifier = QUALIFIER_BONUS[from] ?? 0;
   // The BGA Elo against the one usual for this GG Elo. It says more about players with few duels.
   const bga = bgaPeak === null || bgaPeak === undefined ? 0
-    : (bgaPeak - (729.1 + 0.523 * (base - 1584))) * (0.15 + 0.2 * Math.exp(-duels / 25));
-  return base + experience + qualifier + Math.max(-25, Math.min(25, bga));
+    : (bgaPeak - (729.1 + 0.523 * (base - 1584))) * (0.3 + 0.5 * Math.exp(-duels / 25));
+  return base + experience + qualifier + Math.max(-100, Math.min(100, bga));
 }
 
-// Fantasy Elo → credits, straight lines in between; about 10 on average (column "Price: Q3 +60, avg 10" of the sheet).
+// Fantasy Elo → credits, straight lines in between; about 10 on average (column "Price: BGA ±100, avg 10" of the sheet).
 const PRICE_SCALE = [[1470, 5], [1600, 8.5], [1700, 13.5], [1780, 19], [1900, 20]];
 
 export function priceByFantasyElo(elo) {

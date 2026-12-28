@@ -29,12 +29,12 @@ test("points by the format of the match", () => {
 test("starting prices: Fantasy Elo and the price scale, as in the sheet", () => {
   // Someone_you_know, f kenta, trinidadec, Helge_H, Pronom feble, Norberts96 and a player without BGA data.
   const known = [
-    [{ average: 1842, now: 1872, bgaPeak: 798, duels: 100, duelsYear: 16, from: "Q3" }, 1937.1, 20],
-    [{ average: 1593, now: 1746, bgaPeak: 780, duels: 18, duelsYear: 18, from: "Q3" }, 1752.3, 17],
-    [{ average: 1543, now: 1591, bgaPeak: 830, duels: 17, duelsYear: 15, from: "Q1" }, 1626.6, 10],
-    [{ average: 1571, now: 1654, bgaPeak: 806, duels: 18, duelsYear: 15, from: "Q2" }, 1647.7, 11],
-    [{ average: 1604, now: 1604, bgaPeak: 767, duels: 20, duelsYear: 0, from: "Main" }, 1618.5, 9.5],
-    [{ average: 1477, now: 1476, bgaPeak: 683, duels: 32, duelsYear: 4, from: "Main" }, 1494.3, 5.5],
+    [{ average: 1842, now: 1872, bgaPeak: 798, duels: 100, duelsYear: 16, from: "Q3" }, 1925.6, 20],
+    [{ average: 1593, now: 1746, bgaPeak: 780, duels: 18, duelsYear: 18, from: "Q3" }, 1754.1, 17],
+    [{ average: 1543, now: 1591, bgaPeak: 830, duels: 17, duelsYear: 15, from: "Q1" }, 1662.3, 11.5],
+    [{ average: 1571, now: 1654, bgaPeak: 806, duels: 18, duelsYear: 15, from: "Q2" }, 1666.1, 12],
+    [{ average: 1604, now: 1604, bgaPeak: 767, duels: 20, duelsYear: 0, from: "Main" }, 1626.3, 10],
+    [{ average: 1477, now: 1476, bgaPeak: 683, duels: 32, duelsYear: 4, from: "Main" }, 1496.6, 5.5],
     [{ average: 1500, now: 1500, bgaPeak: null, duels: 0, duelsYear: 0, from: "Main" }, 1500, 6],
   ];
   for (const [input, elo, price] of known) {
