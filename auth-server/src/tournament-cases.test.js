@@ -196,6 +196,29 @@ test("adds reported_player_id back to a table that was rebuilt without it", asyn
   assert.equal(row.details, "Player other did not show up");
 });
 
+test("lets submitted_by_player_id be empty in a table that required it, keeping the rows", async (t) => {
+  const db = await createDatabase(t);
+  const [{ sql }] = await all(db, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'cases'");
+  const required = sql.replace("submitted_by_player_id TEXT,", "submitted_by_player_id TEXT NOT NULL,");
+  assert.notEqual(required, sql);
+  await exec(db, `
+    DROP TABLE cases;
+    ${required};
+    INSERT INTO cases (id, case_type, status, details, submitted_by_player_id, resolution_code, reopened_count)
+      VALUES (12, 'feedback', 'closed', 'Kept', 'reporter', 'answered', 2);
+  `);
+  await ensureTournamentCasesSchema(db);
+  await ensureTournamentCasesSchema(db); // a second start changes nothing
+  const column = (await all(db, "PRAGMA table_info(cases)")).find((entry) => entry.name === "submitted_by_player_id");
+  assert.equal(column.notnull, 0);
+  assert.deepEqual(
+    await all(db, "SELECT id, status, details, submitted_by_player_id, resolution_code, reopened_count FROM cases"),
+    [{ id: 12, status: "closed", details: "Kept", submitted_by_player_id: "reporter", resolution_code: "answered", reopened_count: 2 }]
+  );
+  const insert = await run(db, "INSERT INTO cases (case_type, submitted_by_user_id) VALUES ('feedback', 1)");
+  assert.equal(insert.lastID, 13);
+});
+
 test("a player's open case on a duel takes new details of the same category as a comment", async (t) => {
   const db = await createDatabase(t);
   const base = {
@@ -408,7 +431,20 @@ test("POST /fantasy/:leagueId/cases sends feedback about a Fantasy league; its a
   assert.equal(complaint.status, 400);
   assert.equal((await api.call(route, { user, params: { leagueId: "CCL-2027-Q" }, body: { details: " " } })).status, 400);
   assert.equal((await api.call(route, { user, params: { leagueId: "NOPE" }, body: { details: "x" } })).status, 404);
-  assert.equal((await api.call(route, { user: { id: 1 }, params: { leagueId: "CCL-2027-Q" }, body: { details: "x" } })).status, 403);
+
+  // A user without a linked BGA profile sends feedback too: admins see the name of their account, and they
+  // open the case themselves.
+  await run(db, "INSERT INTO users (id, name) VALUES (7, 'Google Name')");
+  const unlinked = await api.call(route, { user: { id: 7 }, params: { leagueId: "CCL-2027-Q" }, body: { details: "No BGA profile" } });
+  assert.equal(unlinked.status, 201, JSON.stringify(unlinked.body));
+  const [stored] = await all(db, "SELECT submitted_by_user_id, submitted_by_player_id FROM cases WHERE id = ?", [unlinked.body.case.id]);
+  assert.deepEqual(stored, { submitted_by_user_id: 7, submitted_by_player_id: null });
+  const view = "GET /tournament-cases/:caseId";
+  const asAdmin = await api.call(view, { user: { id: 2 }, params: { caseId: String(unlinked.body.case.id) } });
+  assert.deepEqual(asAdmin.body.case.submitted_by, { id: null, name: "Google Name" });
+  const asReporter = await api.call(view, { user: { id: 7 }, params: { caseId: String(unlinked.body.case.id) } });
+  assert.equal(asReporter.body.viewer_role, "reporter");
+  assert.equal((await api.call(view, { user: { id: 8 }, params: { caseId: String(unlinked.body.case.id) } })).status, 404);
 
   const other = await api.call(route, { user, params: { leagueId: "OTHER-F" }, body: { details: "Other league" } });
   const close = "POST /tournament-cases/:caseId/close";

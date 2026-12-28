@@ -1100,6 +1100,8 @@ function mountCclFantasy(LEAGUE_ID, root) {
   const FEEDBACK_URL = `${API_BASE}/fantasy/${encodeURIComponent(LEAGUE_ID)}/cases`;
   const FEEDBACK_MAX_LENGTH = 5000;
   const DASHBOARD_URL = "https://carcassonne.gg/player-hub/dashboard/";
+  // My cases on the Dashboard needs a linked BGA profile; the cases page does not.
+  const CASES_URL = "https://carcassonne.gg/player-hub/cases";
   const teamDetailsUrl = (teamId) => `${STATE_URL}/teams/${encodeURIComponent(teamId)}`;
 
   let data = null;
@@ -2536,10 +2538,6 @@ function mountCclFantasy(LEAGUE_ID, root) {
       feedbackNote(panel, "Sign in to send feedback to the league organisers.", signInButton());
       return;
     }
-    if (!data.viewer?.bga_linked) {
-      feedbackNote(panel, "Link your BGA profile on carcassonne.gg to send feedback to the league organisers.");
-      return;
-    }
     const form = el("form");
     form.noValidate = true;
 
@@ -2608,7 +2606,7 @@ function mountCclFantasy(LEAGUE_ID, root) {
   function showFeedbackSent(panel) {
     panel.innerHTML = "";
     const text = el("div", "ff-note ok");
-    text.append("Thank you! Your feedback was sent to the league organisers. You can follow it on the ", topLink(DASHBOARD_URL, "Dashboard"), ".");
+    text.append("Thank you! Your feedback was sent to the league organisers. You can follow it on the ", data.viewer?.bga_linked ? topLink(DASHBOARD_URL, "Dashboard") : topLink(CASES_URL, "Cases page"), ".");
     const again = el("button", "ff-btn light", "Send another");
     again.type = "button";
     again.addEventListener("click", () => fillFeedbackForm(panel));
@@ -2913,9 +2911,8 @@ function mountCclFantasy(LEAGUE_ID, root) {
         if (!result?.ok || !Array.isArray(result.players)) throw new Error("Failed to load Fantasy");
         // Keep unsaved picks when the state reloads for the same viewer (e.g. at a deadline).
         const keepDraft = draft && data && data.viewer?.authenticated === result.viewer?.authenticated && isDirty();
-        // An open Feedback form follows a sign-in, sign-out or a newly linked BGA profile.
-        const viewerChanged = !data || data.viewer?.authenticated !== result.viewer?.authenticated
-          || data.viewer?.bga_linked !== result.viewer?.bga_linked;
+        // An open Feedback form follows a sign-in or sign-out.
+        const viewerChanged = !data || data.viewer?.authenticated !== result.viewer?.authenticated;
         data = result;
         if (feedbackPanel && viewerChanged) fillFeedbackForm(feedbackPanel);
         if (!keepDraft) draft = savedDraft();

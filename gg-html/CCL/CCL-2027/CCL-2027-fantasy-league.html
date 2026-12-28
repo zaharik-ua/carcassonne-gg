@@ -401,6 +401,8 @@
 (function () {
   const API_BASE = "https://api.carcassonne.gg";
   const DASHBOARD_URL = "https://carcassonne.gg/player-hub/dashboard/";
+  // My cases on the Dashboard needs a linked BGA profile; the cases page does not.
+  const CASES_URL = "https://carcassonne.gg/player-hub/cases";
   const LEAGUE = "CCL-2027";
   const TEAM_SIZE = 5;
   const REFRESH_MS = 120000;
@@ -783,9 +785,8 @@
     if (!S.fb) return "";
     const box = (title, body) => `<section class="panel fb"><h2>${title}</h2>${body}</section>`;
     if (!D.viewer.authenticated) return box("Feedback", `<p class="sm">Sign in to send feedback to the league organisers.</p><div>${signIn()}</div>`);
-    if (!D.viewer.bga_linked) return box("Feedback", '<p class="sm">Link your BGA profile on carcassonne.gg to send feedback to the league organisers.</p>');
     if (S.fb === "sent") {
-      return box("Feedback sent", `<div class="okbox">Thank you! Your feedback was sent to the league organisers. You can follow it on the <a href="${DASHBOARD_URL}" target="_top">Dashboard</a>.</div>
+      return box("Feedback sent", `<div class="okbox">Thank you! Your feedback was sent to the league organisers. You can follow it on the ${D.viewer.bga_linked ? `<a href="${DASHBOARD_URL}" target="_top">Dashboard</a>` : `<a href="${CASES_URL}" target="_top">Cases page</a>`}.</div>
         <div class="acts" style="justify-content:flex-start">${button("fbAgain", "", "btn light", "Send another")}${button("fb", "", "btn light", "Close")}</div>`);
     }
     return box("Feedback", `<div><label class="lab" for="fbt">Type</label><input class="inp" id="fbt" value="Feedback" readonly></div>

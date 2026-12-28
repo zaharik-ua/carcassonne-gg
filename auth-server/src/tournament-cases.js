@@ -159,7 +159,7 @@ const TABLE_SQL = (name) => `
     priority TEXT NOT NULL DEFAULT 'normal',
     details TEXT NOT NULL DEFAULT '',
     submitted_by_user_id INTEGER,
-    submitted_by_player_id TEXT NOT NULL,
+    submitted_by_player_id TEXT,
     responsible_user_id INTEGER,
     reported_player_id TEXT,
     match_id TEXT,
@@ -246,13 +246,16 @@ async function renameLegacyTable(db) {
 // reported_player_id; phase 2 adds the waiting status and the columns of the case lifecycle. SQLite
 // cannot drop a column or change a CHECK in place, so the table is rebuilt: subject is dropped without
 // moving its data (details already holds the text), reported_player_id is kept, or added back empty.
+// submitted_by_player_id was NOT NULL before Fantasy feedback from users without a BGA profile.
 async function needsRebuild(db) {
   const table = await dbGet(db, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", [CASES_TABLE]);
   if (!table) return false;
-  const columns = new Set((await dbAll(db, `PRAGMA table_info(${CASES_TABLE})`)).map((column) => column.name));
+  const info = await dbAll(db, `PRAGMA table_info(${CASES_TABLE})`);
+  const columns = new Set(info.map((column) => column.name));
   const sql = String(table.sql || "");
   return columns.has("subject") || !columns.has("reported_player_id") || !sql.includes("'feedback'")
-    || !sql.includes("'waiting'") || !columns.has("resolution_code");
+    || !sql.includes("'waiting'") || !columns.has("resolution_code")
+    || info.some((column) => column.name === "submitted_by_player_id" && Number(column.notnull) === 1);
 }
 
 // Phase 2 columns of the cases that existed before them: withdrawn cases get their code, the first public
@@ -322,6 +325,7 @@ async function migrateDetailsToComments(db) {
   }
 }
 
+// Keeps the rows, their ids and the AUTOINCREMENT counter, so the id of a removed case is not used again.
 async function rebuildTable(db) {
   const columns = new Set((await dbAll(db, `PRAGMA table_info(${CASES_TABLE})`)).map((column) => column.name));
   const copied = KEPT_COLUMNS.filter((column) => columns.has(column)).join(", ");
@@ -334,6 +338,8 @@ async function rebuildTable(db) {
       DROP TABLE IF EXISTS cases__rebuilt;
       ${TABLE_SQL("cases__rebuilt")};
       INSERT INTO cases__rebuilt (${copied}) SELECT ${copied} FROM ${CASES_TABLE};
+      DELETE FROM sqlite_sequence WHERE name = 'cases__rebuilt';
+      INSERT INTO sqlite_sequence (name, seq) SELECT 'cases__rebuilt', seq FROM sqlite_sequence WHERE name = '${CASES_TABLE}';
       DROP TABLE ${CASES_TABLE};
       ALTER TABLE cases__rebuilt RENAME TO ${CASES_TABLE};
     `);
@@ -448,7 +454,7 @@ export async function createOrAppendTournamentCase(db, fields) {
     `,
     [
       fields.case_type, category, fields.details,
-      fields.submitted_by_user_id ?? null, playerId, text(fields.reported_player_id) || null,
+      fields.submitted_by_user_id ?? null, playerId || null, text(fields.reported_player_id) || null,
       text(fields.match_id) || null, duelId, text(fields.tournament_id) || null,
       text(fields.challenge_period_id) || null,
       text(fields.related_entity_type) || null, text(fields.related_entity_id) || null,
@@ -815,7 +821,7 @@ export async function loadCaseView(db, row, role, { now = new Date(), globalAdmi
       SELECT t.name AS tournament_name, t.short_title AS tournament_short_title,
         cp.name AS period_name, cp.short_name AS period_short_name,
         ${fantasy ? "fl.name" : "NULL"} AS fantasy_league_name,
-        ru.name AS responsible_name,
+        ru.name AS responsible_name, su.name AS submitted_user_name,
         sp.bga_nickname AS submitted_nickname, sp.name AS submitted_name,
         rp.bga_nickname AS reported_nickname, rp.name AS reported_name,
         d.match_id AS duel_match_id, d.status AS duel_status, d.time_utc AS duel_time_utc,
@@ -826,6 +832,7 @@ export async function loadCaseView(db, row, role, { now = new Date(), globalAdmi
       LEFT JOIN challenge_periods cp ON cp.id = c.challenge_period_id
       ${fantasy ? `LEFT JOIN fantasy_leagues fl ON c.related_entity_type = '${FANTASY_LEAGUE_ENTITY}' AND upper(trim(fl.id)) = upper(trim(c.related_entity_id))` : ""}
       LEFT JOIN users ru ON ru.id = c.responsible_user_id
+      LEFT JOIN users su ON su.id = c.submitted_by_user_id
       LEFT JOIN profiles sp ON sp.id = c.submitted_by_player_id
       LEFT JOIN profiles rp ON rp.id = c.reported_player_id
       LEFT JOIN duels d ON d.id = c.duel_id
@@ -837,6 +844,10 @@ export async function loadCaseView(db, row, role, { now = new Date(), globalAdmi
   ) || {};
   const agent = role === "agent";
   const counterparty = role === "counterparty";
+  // A user without a BGA profile (Fantasy feedback) is shown by the name of their Google account.
+  const submittedUserName = text(context.submitted_user_name);
+  const submittedBy = person(row.submitted_by_player_id, context.submitted_nickname, context.submitted_name)
+    || (submittedUserName ? { id: null, name: submittedUserName } : null);
   const counterpartyId = await caseCounterpartyPlayerId(db, row);
   const resolutionVisible = !counterparty || RESOLVED_STATUSES.includes(row.status);
   const tournamentId = text(row.tournament_id);
@@ -890,7 +901,7 @@ export async function loadCaseView(db, row, role, { now = new Date(), globalAdmi
         : null,
       fantasy_league: fantasyLeagueId ? { id: fantasyLeagueId, name: text(context.fantasy_league_name) || fantasyLeagueId } : null,
       duel,
-      submitted_by: agent ? person(row.submitted_by_player_id, context.submitted_nickname, context.submitted_name) : null,
+      submitted_by: agent ? submittedBy : null,
       reported_player: agent ? person(row.reported_player_id, context.reported_nickname, context.reported_name) : null,
       counterparty_player_id: agent ? counterpartyId : null,
       context_link: buildCaseContextLink({ ...row, duel_match_id: context.duel_match_id }, { manage: agent }),
@@ -1047,7 +1058,8 @@ export function createCaseCommentAdapter({ now = () => new Date() } = {}) {
 }
 
 // POST /tournaments/:tournamentId/cases — a case without a match, from the tournament Rules page.
-// POST /fantasy/:leagueId/cases — feedback about a Fantasy league, from the Fantasy page.
+// POST /fantasy/:leagueId/cases — feedback about a Fantasy league, from the Fantasy page; any signed-in user,
+// a linked BGA profile is not needed.
 // GET /tournament-cases — the cases page list (listViewerCases).
 // GET /tournament-cases/:caseId — the case page: the case as the viewer may see it and their permissions.
 // PATCH /tournament-cases/:caseId — an admin changes the status (Take, On hold, Resolve, Close, Reopen),
@@ -1119,10 +1131,6 @@ export function registerTournamentCaseRoutes(app, {
 
   app.post("/fantasy/:leagueId/cases", requireAuthenticated, requireTrustedJsonRequest, async (req, res) => {
     try {
-      const playerId = actorPlayerId(req.user);
-      if (!playerId) {
-        return res.status(403).json({ ok: false, code: "profile_required", message: "Link your BGA profile to send feedback" });
-      }
       const league = await dbGet(
         db,
         "SELECT id FROM fantasy_leagues WHERE upper(trim(id)) = upper(trim(?)) LIMIT 1",
@@ -1139,7 +1147,7 @@ export function registerTournamentCaseRoutes(app, {
         ...choice,
         details: details.value,
         submitted_by_user_id: actorUserId(req.user),
-        submitted_by_player_id: playerId,
+        submitted_by_player_id: actorPlayerId(req.user) || null,
         related_entity_type: FANTASY_LEAGUE_ENTITY,
         related_entity_id: league.id,
       });
