@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Roboto+Condensed:wght@400;600;700&display=block" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:700px;background:#f1ede0;font-family:'Roboto Condensed',sans-serif;color:#1f2d4b;overflow:hidden}
+.o{font-family:'Oswald';text-transform:uppercase}
+.panel{margin:16px 12px;background:#fbfaf4;border:2px solid #d9d3bf;border-radius:16px;position:relative}
+h1{font:700 28px/1 'Oswald';text-transform:uppercase;letter-spacing:.5px;text-align:center;padding-top:22px}
+.tl{display:grid;grid-template-columns:repeat(5,1fr);padding:22px 8px 0;position:relative;text-align:center}
+.tl:before{content:'';position:absolute;left:10%;right:10%;top:102px;height:6px;background:#3d7a37}
+.tl:after{content:'';position:absolute;left:70%;right:10%;top:102px;height:6px;background:#d3ccb4}
+.n{position:relative;z-index:1}
+.d{font:700 24px/1 'Oswald';white-space:nowrap}
+.dot{width:58px;height:58px;border-radius:50%;margin:28px auto 0;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 0 0 2px currentColor}
+.dot svg{width:28px;height:28px}
+.l{font:600 19px/1.2 'Oswald';text-transform:uppercase;color:#1f2d4b;margin-top:16px}
+.t{font-size:20px;color:#5b6478;margin-top:5px}
+.cards{display:grid;gap:14px;padding:20px 16px}
+.c{background:var(--a);border:2px solid var(--a);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.c h2{flex:none;font:700 27px/1 'Oswald';letter-spacing:.8px;text-transform:uppercase;color:#fff;background:var(--a);height:54px;display:flex;align-items:center;justify-content:center;gap:12px}
+.c h2 span{background:#fff;color:var(--a);border-radius:99px;font-size:20px;padding:5px 12px;text-transform:none;letter-spacing:0}
+.b{flex:1;background:#fbfaf4;border-radius:0 0 13px 13px;display:flex;flex-direction:column;align-items:center;padding:18px 10px;text-align:center}
+.pic{height:76px;display:flex;align-items:center;justify-content:center}
+.lead{font:600 25px/1.15 'Oswald';text-transform:uppercase}
+.note{font-size:21px;line-height:1.25;color:#5b6478}
+.row{display:flex;align-items:center;gap:12px;margin-top:8px}
+.s{font:600 21px/33px 'Oswald';width:64px;border-radius:7px;background:#eef0f5;text-align:center}
+.w .s{background:#dfe8f3}.p{font:700 23px/33px 'Oswald';width:18px;text-align:center}
+body{height:330px}</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="meeple" viewBox="0 0 100 100"><path d="M50 8c-9 0-15 7-15 15 0 5 2 8 4 10-12 2-30 6-34 12-3 4 2 8 8 9l14 3c-2 9-10 25-13 33-1 4 1 6 4 6h20c3 0 4-2 5-4l7-14 7 14c1 2 2 4 5 4h20c3 0 5-2 4-6-3-8-11-24-13-33l14-3c6-1 11-5 8-9-4-6-22-10-34-12 2-2 4-5 4-10 0-8-6-15-15-15z"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><circle cx="7.5" cy="8.5" r="1.7" fill="#fff"/></symbol>
+    <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="9" cy="9" r="1.6" fill="#fff"/><circle cx="15" cy="15" r="1.6" fill="#fff"/><circle cx="15" cy="9" r="1.6" fill="#fff"/><circle cx="9" cy="15" r="1.6" fill="#fff"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="#fff"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="#fff"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#fff" stroke-width="2.4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="12" cy="12" r="3.2" fill="#fff"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-swap-dark" viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4" fill="none" stroke="#c98d14" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3" fill="none" stroke="#3d7a37" stroke-width="2"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" fill="none" stroke="#3d7a37" stroke-width="2"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#f2b93b" stroke="#d99a17" stroke-width="1.5"/><path d="M12 5.5l1.9 4 4.4.5-3.3 3 .9 4.3L12 15.1l-3.9 2.2.9-4.3-3.3-3 4.4-.5z" fill="#fff"/></symbol>
+  </defs>
+</svg>
+<div class="panel" style="height:298px"><h1>Fantasy League: key dates</h1><div class="tl"><div class="n" style="color:#3d7a37"><div class="d">28 Dec</div><div class="dot" style="background:#3d7a37"><svg><use href="#i-tag"/></svg></div><div class="l">Team building<br>opens</div></div><div class="n" style="color:#1f2d4b"><div class="d">3 Jan</div><div class="dot" style="background:#1f2d4b"><svg><use href="#i-dice"/></svg></div><div class="l">League Stage<br>draw</div></div><div class="n" style="color:#2c6890"><div class="d">4 Jan</div><div class="dot" style="background:#2c6890"><svg><use href="#i-play"/></svg></div><div class="l">Round 1<br>starts</div></div><div class="n" style="color:#b4483a"><div class="d">8 Jan</div><div class="dot" style="background:#b4483a"><svg><use href="#i-lock"/></svg></div><div class="l">Teams<br>lock</div><div class="t">23:59 UTC</div></div><div class="n" style="color:#c98d14"><div class="d">10 Jan</div><div class="dot" style="background:#c98d14"><svg><use href="#i-eye"/></svg></div><div class="l">Teams<br>revealed</div><div class="t">14:00 UTC</div></div></div></div>
+</body></html>

@@ -17,6 +17,33 @@
     font-family: 'Montserrat', sans-serif;
   }
 
+  .tab-container {
+    display: flex;
+    gap: 0px;
+    padding: 10px 0px;
+    flex-wrap: wrap;
+  }
+
+  .tab {
+    padding: 6px 12px;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    color: #333333;
+    background-color: transparent;
+    border: 0;
+    border-radius: 0px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+  }
+
+  .tab.active,
+  .tab:hover {
+    background-color: var(--main-bg-color);
+    color: var(--accent-text-color);
+  }
+
   .group-section {
     margin: 5px 0;
   }
@@ -208,8 +235,13 @@
     display: inline-block;
   }
 
+  .seeding-icon.pot-icon {
+    width: 12px;
+  }
+
   .seeding-legend {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     font-size: 13px;
@@ -278,6 +310,7 @@
 </style>
 
 <!-- HTML -->
+<div class="tab-container" id="tab-container"></div>
 <div id="tab-players-content"></div>
 
 <!-- СКРИПТ -->
@@ -285,8 +318,24 @@
   // --- DATA SOURCE: auth-server public API (CCL slots) ---
   const API_BASE = window.AUTH_BASE_URL || "https://api.carcassonne.gg";
   const currentTournamentId = "CCL-2027";
+  // "main": Main Stage line-up (direct slots + qualified players) with the Elo and pots of the main draw.
+  // "all": every slot of the tournament with the Elo and seeding of the qualification draws.
+  const PLAYER_VIEWS = [
+    { id: "main", label: "Main Stage" },
+    { id: "all", label: "All Players" }
+  ];
+  let currentView = "main";
   let players = [];
+  let leaguePlayers = [];
   let phases = {};
+  const SEEDING_ICONS = [
+    { value: "Seeded", src: "https://carcassonne.gg/gallery/green-dot.png" },
+    { value: "Unseeded", src: "https://carcassonne.gg/gallery/red-dot.png" }
+  ];
+  const POT_ICONS = [1, 2, 3, 4, 5].map(number => ({
+    value: `Pot ${number}`,
+    src: `https://carcassonne.gg/gallery/Pot${number}.svg`
+  }));
   const PLAYER_STAGE_FILTERS = ["Main", "Q1", "Q2", "Q3"];
   const PLAYER_RESULT_FILTERS = [
     { value: "qualified", label: "Qualified" },
@@ -316,7 +365,7 @@
         return r.json();
       })
       .then(data => {
-        if (!data || !data.ok || !Array.isArray(data.all_players)) {
+        if (!data || !data.ok || !Array.isArray(data.all_players) || !Array.isArray(data.league_players)) {
           const playersContainer = document.getElementById("tab-players-content");
           if (playersContainer) {
             playersContainer.textContent = "❌ Failed to load tournament data";
@@ -324,8 +373,10 @@
           return;
         }
 
-        // Rows come sorted by the server: association → stage → player; slots without association last.
+        // Rows come sorted by the server: association → stage (all players only) → player;
+        // slots without association last.
         players = data.all_players;
+        leaguePlayers = data.league_players;
         phases = data.phases || {};
         initAndRenderTournamentContent();
       })
@@ -342,10 +393,38 @@
     const playersContainer = document.getElementById("tab-players-content");
     if (playersContainer) {
       playersContainer.style.display = "block";
+      const requestedView = new URLSearchParams(window.location.search).get("tab");
+      if (PLAYER_VIEWS.some(view => view.id === requestedView)) currentView = requestedView;
+      renderViewTabs();
       renderPlayersTable();
     }
+  }
 
-    return;
+  function renderViewTabs() {
+    const tabContainer = document.getElementById("tab-container");
+    if (!tabContainer) return;
+
+    tabContainer.innerHTML = "";
+    PLAYER_VIEWS.forEach(view => {
+      const isActive = view.id === currentView;
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "tab" + (isActive ? " active" : "");
+      tab.textContent = view.label;
+      tab.setAttribute("aria-pressed", isActive ? "true" : "false");
+      tab.addEventListener("click", () => showView(view.id));
+      tabContainer.appendChild(tab);
+    });
+  }
+
+  function showView(viewId) {
+    if (viewId === currentView) return;
+    currentView = viewId;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", viewId);
+    window.history.replaceState(null, "", url.toString());
+    renderViewTabs();
+    renderPlayersTable();
   }
 
   // Same as players/player-card.html: profiles keep the BGA avatar hash, not a URL.
@@ -435,13 +514,15 @@
 
     playersContainer.innerHTML = "";
 
-    const tp = players || [];
+    const isMainView = currentView === "main";
+    const tp = isMainView ? leaguePlayers : players;
     if (!tp.length) {
       playersContainer.textContent = "No registered players yet.";
       return;
     }
 
-    let filtered = tp.filter(entry => {
+    // The filters belong to the list of all players.
+    let filtered = isMainView ? tp : tp.filter(entry => {
       if (playersFilterState.registeredOnly && !(entry.player || "").trim()) {
         return false;
       }
@@ -480,36 +561,40 @@
       : `Players: ${visibleCount} / ${totalCount}`;
     headerRow.appendChild(title);
 
-    const filtersWrapper = document.createElement("div");
-    filtersWrapper.className = "players-filters";
+    if (!isMainView) {
+      const filtersWrapper = document.createElement("div");
+      filtersWrapper.className = "players-filters";
 
-    const registeredGroup = document.createElement("div");
-    registeredGroup.className = "filter-group";
-    registeredGroup.appendChild(createFilterChip("Registered", playersFilterState.registeredOnly, () => {
-      playersFilterState.registeredOnly = !playersFilterState.registeredOnly;
-      renderPlayersTable();
-    }));
-    filtersWrapper.appendChild(registeredGroup);
+      const registeredGroup = document.createElement("div");
+      registeredGroup.className = "filter-group";
+      registeredGroup.appendChild(createFilterChip("Registered", playersFilterState.registeredOnly, () => {
+        playersFilterState.registeredOnly = !playersFilterState.registeredOnly;
+        renderPlayersTable();
+      }));
+      filtersWrapper.appendChild(registeredGroup);
 
-    filtersWrapper.appendChild(createChipFilterGroup(
-      "Stage:",
-      PLAYER_STAGE_FILTERS.map(stage => ({ value: stage, label: stage })),
-      playersFilterState.stages
-    ));
+      filtersWrapper.appendChild(createChipFilterGroup(
+        "Stage:",
+        PLAYER_STAGE_FILTERS.map(stage => ({ value: stage, label: stage })),
+        playersFilterState.stages
+      ));
 
-    // Qualification results appear once admins start marking them.
-    if (tp.some(entry => entry.league_status) || playersFilterState.results.size > 0) {
-      filtersWrapper.appendChild(createChipFilterGroup("Result:", PLAYER_RESULT_FILTERS, playersFilterState.results));
+      // Qualification results appear once admins start marking them.
+      if (tp.some(entry => entry.league_status) || playersFilterState.results.size > 0) {
+        filtersWrapper.appendChild(createChipFilterGroup("Result:", PLAYER_RESULT_FILTERS, playersFilterState.results));
+      }
+
+      headerRow.appendChild(filtersWrapper);
     }
-
-    headerRow.appendChild(filtersWrapper);
     section.appendChild(headerRow);
 
     const table = document.createElement("table");
     table.className = "group-table";
 
     const headTr = document.createElement("tr");
-    ["Country", "Player", "Elo *", "Qualified by", "Stage"].forEach(label => {
+    const columns = ["Country", "Player", "Elo *", "Qualified by"];
+    if (!isMainView) columns.push("Stage");
+    columns.forEach(label => {
       const th = document.createElement("th");
       th.textContent = label;
       if (label === "Elo *") {
@@ -541,7 +626,7 @@
     if (!filtered.length) {
       const emptyRow = document.createElement("tr");
       const emptyCell = document.createElement("td");
-      emptyCell.colSpan = 5;
+      emptyCell.colSpan = columns.length;
       emptyCell.style.textAlign = "center";
       emptyCell.style.padding = "12px";
       emptyCell.textContent = "No players match filters.";
@@ -560,6 +645,7 @@
       return acc;
     }, {});
     const countryUsage = {};
+    const seedingIcons = isMainView ? POT_ICONS : SEEDING_ICONS;
 
     filtered.forEach(entry => {
       const tr = document.createElement("tr");
@@ -617,7 +703,7 @@
       playerTd.appendChild(playerWrap);
       tr.appendChild(playerTd);
 
-      // Elo is shown for Q slots once admins set it; the icon appears once pots are formed.
+      // Elo is shown once admins set it (all players: Q slots only); the icon appears once pots are formed.
       const eloTd = document.createElement("td");
       eloTd.style.textAlign = "center";
       if (entry.elo_fixed) {
@@ -630,16 +716,9 @@
         }
         eloTd.appendChild(eloValue);
 
-        const seedingStatus = entry.seeding;
-        if (seedingStatus === "Seeded" || seedingStatus === "Unseeded") {
-          const seedingIcon = document.createElement("img");
-          seedingIcon.src = seedingStatus === "Seeded"
-            ? "https://carcassonne.gg/gallery/green-dot.png"
-            : "https://carcassonne.gg/gallery/red-dot.png";
-          seedingIcon.alt = `${seedingStatus} status icon`;
-          seedingIcon.className = "seeding-icon";
-          eloTd.appendChild(seedingIcon);
-        }
+        const seedingStatus = isMainView ? entry.pot : entry.seeding;
+        const seeding = seedingIcons.find(icon => icon.value === seedingStatus);
+        if (seeding) eloTd.appendChild(createSeedingIcon(seeding));
       }
       tr.appendChild(eloTd);
 
@@ -670,9 +749,11 @@
       qualifiedTd.appendChild(qualifiedWrap);
       tr.appendChild(qualifiedTd);
 
-      const stageTd = document.createElement("td");
-      stageTd.textContent = entry.stage || "-";
-      tr.appendChild(stageTd);
+      if (!isMainView) {
+        const stageTd = document.createElement("td");
+        stageTd.textContent = entry.stage || "-";
+        tr.appendChild(stageTd);
+      }
 
       table.appendChild(tr);
     });
@@ -680,6 +761,44 @@
     section.appendChild(table);
     playersContainer.appendChild(section);
 
+    const commentBlock = document.createElement("div");
+    commentBlock.className = "elo-comment";
+    commentBlock.textContent = isMainView ? getMainEloComment() : getQualificationEloComment();
+    playersContainer.appendChild(commentBlock);
+
+    const legendBlock = document.createElement("div");
+    legendBlock.className = "seeding-legend";
+    seedingIcons.forEach(seeding => {
+      const item = document.createElement("div");
+      item.className = "seeding-legend-item";
+      const icon = createSeedingIcon(seeding);
+      icon.style.marginLeft = "0";
+      const label = document.createElement("span");
+      label.textContent = seeding.value;
+      item.appendChild(icon);
+      item.appendChild(label);
+      legendBlock.appendChild(item);
+    });
+    playersContainer.appendChild(legendBlock);
+  }
+
+  function createSeedingIcon(seeding) {
+    const icon = document.createElement("img");
+    icon.src = seeding.src;
+    icon.alt = seeding.value;
+    icon.title = seeding.value;
+    icon.className = "seeding-icon" + (POT_ICONS.includes(seeding) ? " pot-icon" : "");
+    return icon;
+  }
+
+  function getMainEloComment() {
+    const eloDate = formatEloDate(phases?.league?.elo_set_at);
+    return eloDate
+      ? `* player's GG Elo on ${eloDate}.`
+      : "* player's GG Elo. It is shown once it is fixed for the Main Stage draw.";
+  }
+
+  function getQualificationEloComment() {
     // Every path fixes Elo separately; show each date that is set, one date when they all match.
     const eloDates = [["Q1", phases?.q1], ["Q2", phases?.q2], ["Q3", phases?.q3]]
       .map(([label, phase]) => [label, formatEloDate(phase?.elo_set_at)])
@@ -687,35 +806,9 @@
     const eloDate = eloDates.length === 3 && eloDates.every(([, date]) => date === eloDates[0][1])
       ? eloDates[0][1]
       : eloDates.map(([label, date]) => `${date} (${label})`).join(", ");
-    const commentBlock = document.createElement("div");
-    commentBlock.className = "elo-comment";
-    commentBlock.textContent = eloDate
+    return eloDate
       ? `* player's GG Elo on ${eloDate}. Elo is shown for qualification players only.`
       : "* player's GG Elo. It is shown for qualification players once it is fixed for the draw.";
-    playersContainer.appendChild(commentBlock);
-
-    const legendBlock = document.createElement("div");
-    legendBlock.className = "seeding-legend";
-
-    const makeLegendItem = (iconSrc, text, altText) => {
-      const item = document.createElement("div");
-      item.className = "seeding-legend-item";
-      const icon = document.createElement("img");
-      icon.src = iconSrc;
-      icon.alt = altText;
-      icon.className = "seeding-icon";
-      icon.style.marginLeft = "0";
-      const label = document.createElement("span");
-      label.textContent = text;
-      item.appendChild(icon);
-      item.appendChild(label);
-      return item;
-    };
-
-    legendBlock.appendChild(makeLegendItem("https://carcassonne.gg/gallery/green-dot.png", "Seeded", "Seeded icon"));
-    legendBlock.appendChild(makeLegendItem("https://carcassonne.gg/gallery/red-dot.png", "Unseeded", "Unseeded icon"));
-
-    playersContainer.appendChild(legendBlock);
   }
 
   function runWhenReady(callback) {
