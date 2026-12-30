@@ -23,6 +23,7 @@ import {
   getImpersonationUserSummary,
   normalizeImpersonationState,
 } from "./impersonation.js";
+import { ensureGgBotUser, getActorPlayerId, isGgBotUser, withPublicNewsAuthor } from "./gg-bot.js";
 import {
   SECRET_LINEUP_SIZE,
   calculateLineupDeadlineUtc,
@@ -5070,6 +5071,9 @@ function ensureUsersSchema() {
         if (indexErr) {
           console.error("Failed to ensure unique index for users.bga_id", indexErr);
         }
+        ensureGgBotUser(db, (botErr) => {
+          if (botErr) console.error("Failed to ensure the GG Bot user", botErr);
+        });
       }
     );
   });
@@ -8030,7 +8034,9 @@ function getAuditActor(user) {
     actor_email: normalizeNullableText(actorUser?.email),
     effective_user_id: Number.isInteger(Number(effectiveUser?.id)) ? Number(effectiveUser.id) : null,
     effective_player_id: normalizeNullableText(effectiveUser?.player_id ?? effectiveUser?.bga_id),
-    effective_bga_nickname: normalizeNullableText(effectiveUser?.bga_nickname),
+    effective_bga_nickname: normalizeNullableText(
+      isGgBotUser(effectiveUser) ? effectiveUser.name : effectiveUser?.bga_nickname
+    ),
     effective_email: normalizeNullableText(effectiveUser?.email),
     impersonation_id: normalizeNullableText(authContext?.impersonation?.id),
   };
@@ -9188,7 +9194,7 @@ app.post("/profiles", (req, res) => {
   const isAdmin = Number(req.user.admin) === 1;
   const isTeamCaptain = Number(req.user.team_captain) === 1;
   const userAssociation = String(req.user.association || "").trim().toUpperCase();
-  const actorPlayerId = String(req.user.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   const payload = req.body && typeof req.body === "object" ? req.body : {};
   const hasNameInPayload = Object.prototype.hasOwnProperty.call(payload, "name");
   const hasTeamCaptainInPayload = Object.prototype.hasOwnProperty.call(payload, "team_captain");
@@ -9957,7 +9963,7 @@ app.get("/local-websites", (_req, res, next) => {
 
 app.post("/local-websites", requireAdmin, async (req, res) => {
   try {
-    const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+    const actorPlayerId = getActorPlayerId(req.user);
     const name = normalizeLocalWebsiteName(req.body?.name ?? req.body?.url);
     const countryId = await resolveAssociationId(req.body?.country_id ?? req.body?.countryId ?? req.body?.country);
 
@@ -9990,7 +9996,7 @@ app.patch("/local-websites/:id", requireAdmin, async (req, res) => {
   try {
     const localWebsiteId = normalizePositiveInteger(req.params.id);
     const payloadId = normalizePositiveInteger(req.body?.id);
-    const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+    const actorPlayerId = getActorPlayerId(req.user);
     const name = normalizeLocalWebsiteName(req.body?.name ?? req.body?.url);
     const countryId = await resolveAssociationId(req.body?.country_id ?? req.body?.countryId ?? req.body?.country);
 
@@ -16280,7 +16286,7 @@ app.get("/streamers", (req, res, next) => {
 });
 
 app.post("/streamers", requireAdmin, (req, res) => {
-  const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   const name = String(req.body?.name || "").trim();
   const shortName = String(req.body?.short_name || "").trim() || name;
   const avatar = String(req.body?.avatar || "").trim() || null;
@@ -16381,7 +16387,7 @@ app.post("/streamers", requireAdmin, (req, res) => {
 });
 
 app.patch("/streamers/:id", requireAdmin, (req, res) => {
-  const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   const streamerId = normalizePositiveInteger(req.params.id);
   const payloadId = normalizePositiveInteger(req.body?.id);
   const name = String(req.body?.name || "").trim();
@@ -16518,7 +16524,7 @@ app.delete("/streamers/:id", requireAdmin, (req, res) => {
     return res.status(400).json({ ok: false, message: "Invalid streamer id" });
   }
 
-  const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   return db.run(
     `
       UPDATE streamers
@@ -16971,7 +16977,7 @@ app.get("/public/news", async (req, res) => {
       params
     );
 
-    return res.json({ ok: true, news: rows || [] });
+    return res.json({ ok: true, news: (rows || []).map(withPublicNewsAuthor) });
   } catch (error) {
     console.error("Failed to load public news", error);
     return res.status(500).json({ ok: false, message: "Failed to load news" });
@@ -16997,7 +17003,7 @@ app.get("/public/news/:id", async (req, res) => {
       ...publicRow
     } = row;
 
-    return res.json({ ok: true, news: publicRow });
+    return res.json({ ok: true, news: withPublicNewsAuthor(publicRow) });
   } catch (error) {
     console.error("Failed to load public news item", error);
     return res.status(500).json({ ok: false, message: "Failed to load news" });
@@ -17187,7 +17193,7 @@ app.post("/news", async (req, res) => {
     }
     const isProposalSubmission = isNewsProposalSubmitter(access);
 
-    const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+    const actorPlayerId = getActorPlayerId(req.user);
     const status = isProposalSubmission ? "Draft" : normalizeNewsStatus(req.body?.status);
     const requestedCategory = normalizeCategoryName(req.body?.category);
     const category = await resolveNewsCategory(requestedCategory);
@@ -17404,7 +17410,7 @@ app.patch("/news/:id", async (req, res) => {
 
     const newsId = normalizePositiveInteger(req.params.id);
     const payloadId = normalizePositiveInteger(req.body?.id);
-    const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+    const actorPlayerId = getActorPlayerId(req.user);
     if (!newsId) {
       return res.status(400).json({ ok: false, message: "Invalid news id" });
     }
@@ -17660,7 +17666,7 @@ app.delete("/news/:id", async (req, res) => {
       });
     }
 
-    const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+    const actorPlayerId = getActorPlayerId(req.user);
     const updateResult = await dbRunAsync(
       `
         UPDATE news
@@ -17698,7 +17704,7 @@ app.delete("/news/:id", async (req, res) => {
 
 app.post("/news-editors", requireAdmin, async (req, res) => {
   try {
-    const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+    const actorPlayerId = getActorPlayerId(req.user);
     const profileId = String(req.body?.profile_id || "").trim();
     const accessType = normalizeNewsEditorAccessType(req.body?.access_type);
     const tournamentIdRaw = String(req.body?.tournament_id || "").trim();
@@ -17858,7 +17864,7 @@ app.patch("/news-editors/:id", requireAdmin, async (req, res) => {
   try {
     const newsEditorId = normalizePositiveInteger(req.params.id);
     const payloadId = normalizePositiveInteger(req.body?.id);
-    const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+    const actorPlayerId = getActorPlayerId(req.user);
     const profileId = String(req.body?.profile_id || "").trim();
     const accessType = normalizeNewsEditorAccessType(req.body?.access_type);
     const tournamentIdRaw = String(req.body?.tournament_id || "").trim();
@@ -19517,7 +19523,7 @@ app.post("/duels/:id/games/save", (req, res) => {
 
   const payload = req.body && typeof req.body === "object" ? req.body : {};
   const games = Array.isArray(payload.games) ? payload.games : [];
-  const actorPlayerId = String(req.user.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   const isAdmin = Number(req.user.admin) === 1;
 
   const normalizeZeroOneOrNull = (value) => {
@@ -19895,7 +19901,7 @@ app.post("/duels/:id/fix", (req, res) => {
   const payload = req.body && typeof req.body === "object" ? req.body : {};
   const action = String(payload.action || "").trim();
   const replacementPlayerId = normalizeNullableText(payload.replacement_player_id);
-  const actorPlayerId = String(req.user.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
 
   return db.get(
     `
@@ -20156,7 +20162,7 @@ app.post("/duels/:id/refetch-results", (req, res) => {
     return res.status(400).json({ ok: false, message: "Duel id is required" });
   }
 
-  const actorPlayerId = String(req.user.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   const authServerRoot = path.resolve(__dirname, "..");
   const updateScriptPath = path.resolve(authServerRoot, "run_update_matches.py");
   const pythonBin = String(process.env.PYTHON_BIN || "python3").trim() || "python3";
@@ -20384,7 +20390,7 @@ app.post("/duels/bulk-upsert", async (req, res) => {
   const isAdmin = Number(req.user.admin) === 1;
   const isTeamCaptain = Number(req.user.team_captain) === 1;
   const userAssociation = String(req.user.association || "").trim().toUpperCase();
-  const actorPlayerId = String(req.user.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   let ggRatingContext;
   try {
     ggRatingContext = await loadGgRatingContext();
@@ -24064,7 +24070,7 @@ app.post("/matches", (req, res) => {
   const isAdmin = Number(req.user.admin) === 1;
   const isTeamCaptain = Number(req.user.team_captain) === 1;
   const userAssociation = String(req.user.association || "").trim().toUpperCase();
-  const actorPlayerId = String(req.user.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
 
   const payload = req.body && typeof req.body === "object" ? req.body : {};
   const normalizeCode = (value) => String(value || "").trim().toUpperCase();
@@ -24574,7 +24580,7 @@ app.patch("/matches/:id", (req, res) => {
   const isAdmin = Number(req.user.admin) === 1;
   const isTeamCaptain = Number(req.user.team_captain) === 1;
   const userAssociation = String(req.user.association || "").trim().toUpperCase();
-  const actorPlayerId = String(req.user.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
 
   const payload = req.body && typeof req.body === "object" ? req.body : {};
   const normalizeCode = (value) => String(value || "").trim().toUpperCase();
@@ -25372,7 +25378,7 @@ app.delete("/matches/:id", (req, res) => {
   const isAdmin = Number(req.user.admin) === 1;
   const isTeamCaptain = Number(req.user.team_captain) === 1;
   const userAssociation = String(req.user.association || "").trim().toUpperCase();
-  const actorPlayerId = String(req.user.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
 
   return db.get(
     `
@@ -25557,7 +25563,7 @@ app.post("/matches/:id/get-results", requireAdmin, async (req, res) => {
     return res.status(400).json({ ok: false, message: "Match id is required" });
   }
 
-  const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   const authServerRoot = path.resolve(__dirname, "..");
   const updateScriptPath = path.resolve(authServerRoot, "run_update_matches.py");
   const pythonBin = String(process.env.PYTHON_BIN || "python3").trim() || "python3";
@@ -26230,7 +26236,6 @@ app.get("/auth/me", (req, res) => {
     name,
     picture,
     player_id,
-    bga_id,
     admin,
     bga_nickname,
     profile_name,
@@ -26240,6 +26245,8 @@ app.get("/auth/me", (req, res) => {
     master_title_date,
     team_captain,
   } = req.user;
+  // The bot's bga_id is its author id, not a player.
+  const bga_id = isGgBotUser(req.user) ? null : req.user.bga_id;
   const myProfileUrl = player_id
     ? `${SITE_BASE_URL}/player/?id=${encodeURIComponent(player_id)}`
     : `${SITE_BASE_URL}/player/?id=noprofile`;
@@ -26382,7 +26389,7 @@ app.patch("/profiles/:playerId", (req, res) => {
   }
 
   const linkedPlayerId = String(req.user.player_id || "").trim();
-  const actorPlayerId = linkedPlayerId || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   const isAdmin = Number(req.user.admin) === 1;
   const isTeamCaptain = Number(req.user.team_captain) === 1;
   const userAssociation = String(req.user.association || "").trim().toLowerCase();
@@ -26773,7 +26780,7 @@ app.post("/profiles/:playerId/get-bga-data", requireAdmin, async (req, res) => {
   }
 
   const actor = getAuditActor(req.user);
-  const actorPlayerId = String(req.user?.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   const authServerRoot = path.resolve(__dirname, "..");
   const updateScriptPath = path.resolve(authServerRoot, "run_update_profile_bga_data.py");
   const pythonBin = String(process.env.PYTHON_BIN || "python3").trim() || "python3";
@@ -26928,7 +26935,7 @@ app.get("/profiles/:playerId/delete-check", (req, res) => {
     return res.status(400).json({ ok: false, message: "playerId is required" });
   }
 
-  const actorPlayerId = String(req.user.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   const isAdmin = Number(req.user.admin) === 1;
 
   return db.get(
@@ -27013,7 +27020,7 @@ app.delete("/profiles/:playerId", (req, res) => {
     return res.status(400).json({ ok: false, message: "playerId is required" });
   }
 
-  const actorPlayerId = String(req.user.player_id || "").trim() || null;
+  const actorPlayerId = getActorPlayerId(req.user);
   const isAdmin = Number(req.user.admin) === 1;
 
   return db.get(

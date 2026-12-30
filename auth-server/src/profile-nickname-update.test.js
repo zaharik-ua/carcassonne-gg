@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import sqlite3 from "sqlite3";
+import { getActorPlayerId } from "./gg-bot.js";
 
 const serverSource = readFileSync(new URL("./server.js", import.meta.url), "utf8");
 const routeSource = serverSource.slice(
@@ -44,7 +45,7 @@ async function createContext(t) {
   // Load the actual route without starting the server or its background jobs.
   new Function(
     "app", "db", "syncUsersBgaIdForProfile", "syncCaptainNewsEditorForProfile",
-    "getAuditActor", "logAuditEvent",
+    "getAuditActor", "logAuditEvent", "getActorPlayerId",
     `${auditFieldsSource}\n${auditSource}\n${routeSource}`
   )(
     { patch: (_path, callback) => { handler = callback; } },
@@ -52,7 +53,8 @@ async function createContext(t) {
     (_id, _email, _options, done) => done(null),
     async () => {},
     () => ({}),
-    (entry, done) => { auditEvents.push(entry); done(); }
+    (entry, done) => { auditEvents.push(entry); done(); },
+    getActorPlayerId
   );
   assert.equal(typeof handler, "function");
 

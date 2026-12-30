@@ -5,6 +5,7 @@ import test from "node:test";
 import sqlite3 from "sqlite3";
 import * as classification from "./tournament-classification.js";
 import { calculateLineupDeadlineUtc } from "./secret-lineups.js";
+import { getActorPlayerId } from "./gg-bot.js";
 
 const source = readFileSync(new URL("./server.js", import.meta.url), "utf8");
 const between = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
@@ -66,6 +67,7 @@ async function createContext(t) {
       },
     },
     randomUUID,
+    getActorPlayerId,
     loadTournamentAccessForUser(id, user, done) {
       done(null, {
         id, type: "Teams", category: id === "T" ? "ETCOC" : "Friendly", lineup_type: "Open",
