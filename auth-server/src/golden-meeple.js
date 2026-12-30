@@ -245,7 +245,7 @@ export function registerGoldenMeepleRoutes(app, {
   const loadVotingCaptains = (year) => dbAll(
     db,
     `
-      SELECT p.id, p.bga_nickname, p.name, p.association
+      SELECT p.id, p.bga_nickname, p.name, p.association, p.email
       FROM profiles p
       WHERE COALESCE(p.team_captain, 0) = 1 AND p.deleted_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM golden_meeple_voters v WHERE v.award_year = ? AND v.player_id = trim(p.id))
@@ -434,6 +434,41 @@ export function registerGoldenMeepleRoutes(app, {
     });
   };
 
+  // Everyone who can still cast a missing vote: all captains of an association without a vote and the added voters.
+  // Login Email (profiles.email) is the one a voter signs in with.
+  const loadNotVoted = async (year) => {
+    const associations = await loadAssociations(db);
+    const votes = await dbAll(
+      db,
+      "SELECT association_id FROM golden_meeple_votes WHERE award_year = ? AND association_id IS NOT NULL",
+      [year]
+    );
+    const votedAssociations = new Set(votes.map((row) => idKey(row.association_id)));
+    const captains = (await loadVotingCaptains(year))
+      .map((row) => ({ ...row, role: "captain", association: associations.find(row.association) }))
+      .filter((row) => row.association && !votedAssociations.has(idKey(row.association.id)));
+    const voters = await dbAll(
+      db,
+      `
+        SELECT v.player_id, v.role, p.bga_nickname, p.name, p.association, p.email
+        FROM golden_meeple_voters v
+        LEFT JOIN profiles p ON p.id = v.player_id AND p.deleted_at IS NULL
+        WHERE v.award_year = ? AND NOT EXISTS (SELECT 1 FROM golden_meeple_votes b WHERE b.voter_id = v.id)
+        ORDER BY v.role, p.bga_nickname COLLATE NOCASE
+      `,
+      [year]
+    );
+    return [...captains, ...voters.map((row) => ({ ...row, association: associations.find(row.association) }))]
+      .map((row) => ({
+        name: displayName(row),
+        role: row.role,
+        association: row.association,
+        login_email: text(row.email) || null,
+      }));
+  };
+
+  const votersResponse = async (year) => ({ ok: true, voters: await loadVoters(year), not_voted: await loadNotVoted(year) });
+
   const loadVoter = async (req, year) => {
     const voter = await dbGet(
       db,
@@ -444,10 +479,11 @@ export function registerGoldenMeepleRoutes(app, {
     return voter;
   };
 
-  // Global admins: the voters other than captains. Shows who has voted, never the choice.
+  // Global admins: the voters other than captains and the Login Emails of everyone who has not voted.
+  // Shows who has voted, never the choice.
   app.get("/golden-meeple/:year/voters", requireAdmin, handle("Failed to load voters", async (req, res) => {
     const { year } = loadSeason(req);
-    return res.json({ ok: true, voters: await loadVoters(year) });
+    return res.json(await votersResponse(year));
   }));
 
   app.post(
@@ -479,7 +515,7 @@ export function registerGoldenMeepleRoutes(app, {
         record_id: String(result.lastID),
         metadata: { award_year: year, player_id: profile.id, ...input.value, icon },
       });
-      return res.status(201).json({ ok: true, voters: await loadVoters(year) });
+      return res.status(201).json(await votersResponse(year));
     })
   );
 
@@ -510,7 +546,7 @@ export function registerGoldenMeepleRoutes(app, {
         },
         metadata: { award_year: year, player_id: voter.player_id },
       });
-      return res.json({ ok: true, voters: await loadVoters(year) });
+      return res.json(await votersResponse(year));
     })
   );
 
@@ -538,7 +574,7 @@ export function registerGoldenMeepleRoutes(app, {
           deleted_vote: vote ? votePlayerIds(vote) : null,
         },
       });
-      return res.json({ ok: true, voters: await loadVoters(year) });
+      return res.json(await votersResponse(year));
     })
   );
 }

@@ -41,8 +41,8 @@ async function createApi(t, now = OPEN) {
       ('LVA', 'Latvia', 'lv.png'), ('JPN', 'Japan', 'jp.png');
     CREATE TABLE icons (id INTEGER PRIMARY KEY, name TEXT, icon_link TEXT);
     INSERT INTO icons (name, icon_link) VALUES ('Twitch', '/uploads/twitch.webp'), ('YouTube', '/uploads/youtube.webp');
-    CREATE TABLE profiles (id TEXT, bga_nickname TEXT, name TEXT, association TEXT, team_captain INTEGER, deleted_at TEXT);
-    INSERT INTO profiles VALUES
+    CREATE TABLE profiles (id TEXT, bga_nickname TEXT, name TEXT, association TEXT, team_captain INTEGER, deleted_at TEXT, email TEXT);
+    INSERT INTO profiles (id, bga_nickname, name, association, team_captain, deleted_at) VALUES
       ('ua1', 'Taras', NULL, 'UKR', 1, NULL), ('ua2', 'Olha', NULL, 'Ukraine', 1, NULL),
       ('pl1', 'Jan', NULL, 'Poland', 1, NULL), ('es1', 'Ana', NULL, 'ESP', 0, NULL),
       ('es2', 'Luis', NULL, 'Spain', 0, NULL), ('lv1', 'Janis', NULL, 'LVA', 0, NULL),
@@ -269,13 +269,48 @@ test("a captain with another role votes personally, another captain votes for th
   // The only captain of Poland gets a role: the admin has to mark another captain.
   const polish = (await addVoter("pl1", { role: "organizer" })).body.voters.find((row) => row.player_id === "pl1");
   assert.equal(polish.association_needs_captain, true);
-  await exec(db, "INSERT INTO profiles VALUES ('pl2', 'Ola', NULL, 'POL', 1, NULL)");
+  await exec(db, "INSERT INTO profiles (id, bga_nickname, association, team_captain) VALUES ('pl2', 'Ola', 'POL', 1)");
   const { body } = await call("GET /golden-meeple/:year/voters", USERS.admin);
   assert.equal(body.voters.find((row) => row.player_id === "pl1").association_needs_captain, false);
 
   // Without the role the captain shares the association's ballot again.
   await call("DELETE /golden-meeple/:year/voters/:id", USERS.admin, { id: String(added.body.voters[0].id) });
   assert.equal((await view(USERS.captainUa)).ballot.type, "association");
+});
+
+test("the admin gets the Login Emails of everyone who has not voted", async (t) => {
+  const { db, call, vote, addVoter } = await createApi(t);
+  await exec(db, `
+    UPDATE profiles SET email = id || '@example.com' WHERE id <> 'es2';
+    INSERT INTO profiles (id, bga_nickname, association, team_captain, email) VALUES ('no1', 'Nobody', NULL, 1, 'no1@example.com');
+  `);
+  const notVoted = async () => (await call("GET /golden-meeple/:year/voters", USERS.admin)).body.not_voted
+    .map((row) => [row.name, row.role, row.association?.id, row.login_email]);
+  assert.equal((await call("GET /golden-meeple/:year/voters", USERS.captainUa)).status, 403);
+
+  await addVoter("es1");
+  await addVoter("es2", { role: "organizer" });
+  const added = await addVoter("ua1", { role: "developer" });
+  // A captain with a role of their own is listed once; a captain without an association cannot vote.
+  assert.deepEqual(await notVoted(), [
+    ["Jan", "captain", "POL", "pl1@example.com"],
+    ["Olha", "captain", "UKR", "ua2@example.com"],
+    ["Taras", "developer", "UKR", "ua1@example.com"],
+    ["Luis", "organizer", "ESP", null],
+    ["Ana", "streamer", "ESP", "es1@example.com"],
+  ]);
+  assert.equal(added.body.not_voted.length, 5);
+
+  await vote(USERS.streamer, ["jp1", "jp2", "lv1", "ua1", "pl1"]);
+  await vote(USERS.captainPl, BALLOT);
+  assert.deepEqual((await notVoted()).map((row) => row[0]), ["Olha", "Taras", "Luis"]);
+
+  // One vote is enough for all captains of the association.
+  await call("DELETE /golden-meeple/:year/voters/:id", USERS.admin, { id: String(added.body.voters.find((row) => row.player_id === "ua1").id) });
+  assert.deepEqual((await notVoted()).map((row) => row[0]), ["Olha", "Taras", "Luis"]);
+  await vote(USERS.captainUa, BALLOT);
+  assert.deepEqual((await notVoted()).map((row) => row[0]), ["Luis"]);
+  assert.ok(!JSON.stringify((await call("GET /public/golden-meeple/:year", null)).body).includes("@example.com"));
 });
 
 test("after the deadline the ballot is read-only", async (t) => {

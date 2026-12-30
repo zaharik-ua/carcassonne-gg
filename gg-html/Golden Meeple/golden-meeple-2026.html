@@ -291,6 +291,8 @@
 
   .gm-admin-actions { display: flex; gap: 6px; padding-top: 19px; }
 
+  .gm-reminder { display: grid; gap: 8px; justify-items: start; margin-bottom: 20px; }
+
   .gm-voters { display: grid; }
 
   .gm-voter-row {
@@ -746,6 +748,12 @@
   </section>
 
   <section class="gm-admin" id="gmAdmin" hidden>
+    <div class="gm-reminder" id="gmNotVoted" hidden>
+      <h2 class="gm-h2">Who has not voted yet</h2>
+      <div class="gm-muted" id="gmNotVotedText"></div>
+      <button type="button" class="gm-btn" id="gmCopyEmails" hidden></button>
+      <div class="gm-error" id="gmNoEmail"></div>
+    </div>
     <h2 class="gm-h2">Voters other than captains</h2>
     <div class="gm-muted">Only global admins see this section. Team Captains vote automatically, by the Team Captain mark in their profile. A captain added here votes personally, so another captain has to vote for the association. Once a person has voted, everyone sees their name, Icon and Details on this page.</div>
     <form class="gm-admin-form" id="gmAdminForm" novalidate>
@@ -1444,6 +1452,8 @@
 
   // ---------- Admin: voters ----------
   let voters = [];
+  // Everyone who has not voted: { name, role, association, login_email }.
+  let notVoted = [];
   let editedVoter = null;
   let adminDropdown = null;
   let iconDropdown = null;
@@ -1484,12 +1494,65 @@
         });
         $("gmAdminIcon").appendChild(iconDropdown.root);
       }
-      voters = (await request(`${API_URL}/voters`)).voters;
-      renderVoters();
+      setVoters(await request(`${API_URL}/voters`));
     } catch (error) {
       $("gmAdminError").textContent = error.message;
     }
   }
+
+  function setVoters(result) {
+    voters = result.voters;
+    renderVoters();
+    // Absent until the server is updated.
+    $("gmNotVoted").hidden = !result.not_voted;
+    if (!result.not_voted) return;
+    notVoted = result.not_voted;
+    renderNotVoted();
+  }
+
+  const loginEmails = () => [...new Set(notVoted.map((row) => row.login_email?.toLowerCase()).filter(Boolean))];
+
+  function renderNotVoted() {
+    const captains = notVoted.filter((row) => row.role === "captain");
+    const associations = new Set(captains.map((row) => row.association.id)).size;
+    const others = notVoted.length - captains.length;
+    const emails = loginEmails();
+    $("gmNotVotedText").textContent = notVoted.length
+      ? `Associations without a vote: ${associations} (captains: ${captains.length}). Other voters without a vote: ${others}. Paste the emails into Bcc, so the voters do not see each other's addresses.`
+      : "Everyone has voted.";
+    const button = $("gmCopyEmails");
+    button.hidden = !emails.length;
+    button.textContent = `Copy Login Emails (${emails.length})`;
+    const noEmail = notVoted.filter((row) => !row.login_email)
+      .map((row) => `${row.name} (${row.role === "captain" ? row.association.name : ROLES[row.role]})`);
+    $("gmNoEmail").textContent = noEmail.length ? `No Login Email, so they cannot sign in and vote: ${noEmail.join(", ")}.` : "";
+  }
+
+  // The clipboard API may be blocked inside an iframe; the old command still works there.
+  async function copyText(value) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch (_error) {
+      const area = el("textarea");
+      area.value = value;
+      area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+      document.body.appendChild(area);
+      area.select();
+      const copied = document.execCommand("copy");
+      area.remove();
+      return copied;
+    }
+  }
+
+  let copyTimer = null;
+  $("gmCopyEmails").addEventListener("click", async () => {
+    const button = $("gmCopyEmails");
+    const copied = await copyText(loginEmails().join(", "));
+    button.textContent = copied ? "Copied" : "Could not copy";
+    window.clearTimeout(copyTimer);
+    copyTimer = window.setTimeout(renderNotVoted, 2000);
+  });
 
   function editVoter(voter) {
     editedVoter = voter;
@@ -1543,9 +1606,9 @@
     button.disabled = true;
     $("gmAdminError").textContent = "";
     try {
-      voters = (await request(`${API_URL}/voters/${voter.id}`, { method: "DELETE" })).voters;
+      const result = await request(`${API_URL}/voters/${voter.id}`, { method: "DELETE" });
       if (editedVoter?.id === voter.id) editVoter(null);
-      renderVoters();
+      setVoters(result);
       loadViewer();
     } catch (error) {
       button.disabled = false;
@@ -1575,12 +1638,12 @@
     const save = $("gmAdminSave");
     save.disabled = true;
     try {
-      voters = (await request(
+      const result = await request(
         editedVoter ? `${API_URL}/voters/${editedVoter.id}` : `${API_URL}/voters`,
         { method: editedVoter ? "PATCH" : "POST", body }
-      )).voters;
+      );
       editVoter(null);
-      renderVoters();
+      setVoters(result);
       loadViewer();
     } catch (error) {
       $("gmAdminError").textContent = error.message;
