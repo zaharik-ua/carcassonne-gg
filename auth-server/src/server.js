@@ -26245,8 +26245,10 @@ app.get("/auth/me", (req, res) => {
     master_title_date,
     team_captain,
   } = req.user;
-  // The bot's bga_id is its author id, not a player.
+  // The bot's bga_id is its author id, not a player. Player Hub pages open only for users with profile.id,
+  // so the bot gets its author id there and works like any other global admin.
   const bga_id = isGgBotUser(req.user) ? null : req.user.bga_id;
+  const profileId = isGgBotUser(req.user) ? getActorPlayerId(req.user) : player_id || bga_id || null;
   const myProfileUrl = player_id
     ? `${SITE_BASE_URL}/player/?id=${encodeURIComponent(player_id)}`
     : `${SITE_BASE_URL}/player/?id=noprofile`;
@@ -26281,7 +26283,7 @@ app.get("/auth/me", (req, res) => {
       myProfileUrl,
       adminPanelUrl: isAdmin ? `${SITE_BASE_URL}/admin` : null,
       profile: {
-        id: player_id || bga_id || null,
+        id: profileId,
         player_id: player_id || null,
         bga_id: bga_id || null,
         bgaNickname: bga_nickname || null,
